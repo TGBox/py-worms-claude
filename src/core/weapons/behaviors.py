@@ -4,9 +4,9 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from src.core.constants import MAX_SHOT_SPEED, WORM_RADIUS
-from src.core.entities import Projectile, Worm
-from src.core.events import Tracer
+from src.core.constants import GIRDER_REACH, MAX_SHOT_SPEED, TOOL_ANGLES, WORM_RADIUS
+from src.core.entities import ClusterSpec, MapObject, ObjectKind, Projectile, Worm, WormState
+from src.core.events import MeleeHit, Teleported, Tracer
 from src.core.weapons.definitions import WeaponDef
 from src.core.weapons.registry import register_behavior
 
@@ -24,6 +24,10 @@ class FireContext:
     power: float = 1.0  # charge 0..1 for CHARGED weapons
     target_x: float | None = None
     strength: float = 1.0  # damage multiplier from the scheme
+    target_y: float | None = None
+    fuse: float | None = None  # chosen fuse (s) for weapons with an adjustable fuse
+    bounce_low: bool = False  # chosen low bounce for weapons with an adjustable fuse
+    rotation: int = 0  # girder rotation step (0 .. TOOL_ANGLES - 1)
 
     @classmethod
     def for_worm(
@@ -34,8 +38,9 @@ class FireContext:
         power: float = 1.0,
         target_x: float | None = None,
         strength: float = 1.0,
+        **options: object,
     ) -> "FireContext":
-        return cls(world, worm, weapon, worm.facing, worm.aim, power, target_x, strength)
+        return cls(world, worm, weapon, worm.facing, worm.aim, power, target_x, strength, **options)  # type: ignore[arg-type]
 
     def direction(self) -> tuple[float, float]:
         return (math.cos(self.aim) * self.facing, -math.sin(self.aim))
@@ -45,7 +50,8 @@ class FireContext:
 
 
 class Behavior:
-    def fire(self, ctx: FireContext) -> None:
+    def fire(self, ctx: FireContext) -> bool:
+        """Use the weapon; False means it could not be used (invalid target): no turn spent."""
         raise NotImplementedError
 
     def preview(self, ctx: FireContext) -> list[Projectile]:
@@ -62,6 +68,11 @@ class Ballistic(Behavior):
         dx, dy = ctx.direction()
         speed = max(0.05, min(1.0, ctx.power)) * MAX_SHOT_SPEED
         offset = WORM_RADIUS + 4
+        fuse, bounce = w.param("fuse"), w.param("bounce")
+        if w.param("adjustable") and fuse is not None:
+            fuse = ctx.fuse if ctx.fuse is not None else fuse
+            if ctx.bounce_low and bounce is not None:
+                bounce = round(bounce * LOW_BOUNCE, 3)
         return [
             Projectile(
                 w.key,
@@ -72,15 +83,53 @@ class Ballistic(Behavior):
                 explosion_radius=w.param("radius", 40),
                 damage=ctx.damage(w.param("damage", 50)),
                 wind_factor=w.param("wind", 0.0),
-                fuse=w.param("fuse"),
-                bounce=w.param("bounce"),
+                fuse=fuse,
+                bounce=bounce,
                 owner=ctx.shooter,
+                cluster=_cluster_spec(ctx),
             )
         ]
 
-    def fire(self, ctx: FireContext) -> None:
+    def fire(self, ctx: FireContext) -> bool:
         for projectile in self.preview(ctx):
             ctx.world.add_projectile(projectile)
+        return True
+
+
+LOW_BOUNCE = 0.4  # factor on the bounce of adjustable weapons when "-" was chosen
+
+
+def _cluster_spec(ctx: FireContext) -> ClusterSpec | None:
+    w = ctx.weapon
+    count = w.param("children", 0)
+    if not count:
+        return None
+    return ClusterSpec(
+        count=count,
+        radius=w.param("child_radius", 20),
+        damage=ctx.damage(w.param("child_damage", 20)),
+        speed=w.param("child_speed", 220),
+        fuse=w.param("child_fuse"),
+        bounce=w.param("child_bounce"),
+        spread=w.param("child_spread", 1.3),
+    )
+
+
+@register_behavior("cluster")
+class Cluster(Ballistic):
+    """Ballistic projectile that releases child bomblets when it detonates."""
+
+
+@register_behavior("homing")
+class Homing(Ballistic):
+    """Ballistic launch, then the missile steers towards the chosen target point."""
+
+    def preview(self, ctx: FireContext) -> list[Projectile]:
+        projectiles = super().preview(ctx)
+        if ctx.target_x is not None and ctx.target_y is not None:
+            for projectile in projectiles:
+                projectile.homing_target = (ctx.target_x, ctx.target_y)
+        return projectiles
 
 
 @register_behavior("hitscan")
@@ -95,6 +144,7 @@ class Hitscan(Behavior):
         ctx.world.bus.emit(Tracer(start[0], start[1], x, y))
         if hit:
             ctx.world.explode(x, y, w.param("radius", 14), ctx.damage(w.param("damage", 25)))
+        return True
 
 
 @register_behavior("airstrike")
@@ -125,6 +175,192 @@ class Airstrike(Behavior):
             )
         return missiles
 
-    def fire(self, ctx: FireContext) -> None:
+    def fire(self, ctx: FireContext) -> bool:
         for projectile in self.preview(ctx):
             ctx.world.add_projectile(projectile)
+        return True
+
+
+@register_behavior("multi_shot")
+class MultiShot(Behavior):
+    """A burst of bullets (Uzi): small blasts with little knockback, fanned slightly."""
+
+    def fire(self, ctx: FireContext) -> bool:
+        w = ctx.weapon
+        world = ctx.world
+        bullets = w.param("bullets", 10)
+        spread = w.param("spread", 0.12)
+        for i in range(bullets):
+            offset = (((i * 5) % bullets) / max(1, bullets - 1) - 0.5) * spread
+            angle = ctx.aim + offset
+            dx, dy = math.cos(angle) * ctx.facing, -math.sin(angle)
+            start = (ctx.shooter.x + dx * (WORM_RADIUS + 2), ctx.shooter.y + dy * (WORM_RADIUS + 2))
+            x, y, hit = world.trace_line(start, (dx, dy), w.param("range", 600), ctx.shooter)
+            world.bus.emit(Tracer(start[0], start[1], x, y))
+            if hit:
+                world.explode(
+                    x,
+                    y,
+                    w.param("radius", 5),
+                    ctx.damage(w.param("damage", 5)),
+                    knockback=w.param("knockback", 0.12),
+                )
+        return True
+
+
+def _melee_targets(ctx: FireContext, reach: float) -> list[Worm | MapObject]:
+    """Worms and objects in a half-disc of `reach` in front of the shooter."""
+    shooter = ctx.shooter
+    found: list[Worm | MapObject] = []
+    for body in [*ctx.world.worms, *ctx.world.objects]:
+        if body is shooter or not body.alive:
+            continue
+        dx, dy = body.x - shooter.x, body.y - shooter.y
+        if dx * ctx.facing < -2 or dx * dx + dy * dy > reach * reach:
+            continue
+        found.append(body)
+    return found
+
+
+@register_behavior("melee")
+class Melee(Behavior):
+    """Fire punch / baseball bat: hits everything right in front of the worm with an impulse.
+
+    params: reach, damage, impulse, angle (fixed launch angle; None = the aim angle),
+    lift (upward speed of the shooter, fire punch).
+    """
+
+    def fire(self, ctx: FireContext) -> bool:
+        w = ctx.weapon
+        world = ctx.world
+        angle = w.param("angle")
+        angle = ctx.aim if angle is None else angle
+        impulse = w.param("impulse", 400)
+        hits = _melee_targets(ctx, w.param("reach", 22))
+        for body in hits:
+            body.wake()
+            body.vx = math.cos(angle) * ctx.facing * impulse / body.mass
+            body.vy = -math.sin(angle) * impulse / body.mass
+            if isinstance(body, Worm):
+                world.damage_worm(body, ctx.damage(w.param("damage", 30)))
+                body.grounded = False
+                body.set_state(WormState.FALL)
+            elif body.kind == ObjectKind.BARREL:
+                body.hp -= 1  # bats move barrels, they do not set them off
+        lift = w.param("lift", 0.0)
+        if lift:
+            shooter = ctx.shooter
+            shooter.vy = -lift
+            shooter.vx = 0.0
+            shooter.grounded = False
+            shooter.set_state(WormState.HIGH_JUMP)
+        px = ctx.shooter.x + ctx.facing * 12
+        world.bus.emit(MeleeHit(px, ctx.shooter.y, len(hits)))
+        return True
+
+
+@register_behavior("placed")
+class Placed(Behavior):
+    """Dropped in front of the worm: dynamite (fuse projectile) or a mine (map object)."""
+
+    def preview(self, ctx: FireContext) -> list[Projectile]:
+        w = ctx.weapon
+        if w.param("object") == "mine":
+            return []
+        return [
+            Projectile(
+                w.key,
+                x=ctx.shooter.x + ctx.facing * 6,
+                y=ctx.shooter.y,
+                vx=ctx.facing * 35.0,
+                vy=-40.0,
+                explosion_radius=w.param("radius", 70),
+                damage=ctx.damage(w.param("damage", 75)),
+                fuse=w.param("fuse", 5.0),
+                bounce=w.param("bounce", 0.1),
+                owner=ctx.shooter,
+            )
+        ]
+
+    def fire(self, ctx: FireContext) -> bool:
+        if ctx.weapon.param("object") == "mine":
+            mine = ctx.world.lay_mine(ctx.shooter.x + ctx.facing * 6, ctx.shooter.y, ctx.shooter)
+            mine.vx, mine.vy = ctx.facing * 35.0, -40.0
+            return True
+        for projectile in self.preview(ctx):
+            ctx.world.add_projectile(projectile)
+        return True
+
+
+@register_behavior("teleport")
+class Teleport(Behavior):
+    """Move the worm to a free spot of the map."""
+
+    def fire(self, ctx: FireContext) -> bool:
+        x, y = ctx.target_x, ctx.target_y
+        if x is None or y is None or not ctx.world.can_stand(x, y):
+            return False
+        worm = ctx.shooter
+        ctx.world.bus.emit(Teleported(worm, worm.x, worm.y, x, y))
+        worm.x, worm.y = x, y
+        worm.vx = worm.vy = 0.0
+        worm.grounded = False
+        worm.set_state(WormState.FALL)
+        return True
+
+
+def girder_segment(
+    x: float, y: float, rotation: int, length: float
+) -> tuple[float, float, float, float]:
+    angle = math.pi * (rotation % TOOL_ANGLES) / TOOL_ANGLES
+    hx, hy = math.cos(angle) * length / 2, math.sin(angle) * length / 2
+    return (x - hx, y - hy, x + hx, y + hy)
+
+
+def girder_fits(ctx: FireContext) -> bool:
+    x, y = ctx.target_x, ctx.target_y
+    if x is None or y is None:
+        return False
+    shooter = ctx.shooter
+    if (x - shooter.x) ** 2 + (y - shooter.y) ** 2 > GIRDER_REACH * GIRDER_REACH:
+        return False
+    w = ctx.weapon
+    thickness = w.param("thickness", 7)
+    x0, y0, x1, y1 = girder_segment(x, y, ctx.rotation, w.param("length", 70))
+    world = ctx.world
+    if not (0 <= min(x0, x1) and max(x0, x1) < world.terrain.width and max(y0, y1) > 0):
+        return False
+    for worm in world.worms:
+        if not worm.alive:
+            continue
+        dx, dy = x1 - x0, y1 - y0
+        t = max(0.0, min(1.0, ((worm.x - x0) * dx + (worm.y - y0) * dy) / (dx * dx + dy * dy)))
+        ex, ey = worm.x - (x0 + t * dx), worm.y - (y0 + t * dy)
+        if ex * ex + ey * ey < (worm.radius + thickness / 2 + 1) ** 2:
+            return False
+    return world.terrain.segment_is_free(x0, y0, x1, y1, thickness)
+
+
+@register_behavior("girder")
+class Girder(Behavior):
+    """Build an indestructible beam at the target point (rotatable)."""
+
+    def fire(self, ctx: FireContext) -> bool:
+        if not girder_fits(ctx):
+            return False
+        assert ctx.target_x is not None and ctx.target_y is not None
+        w = ctx.weapon
+        x0, y0, x1, y1 = girder_segment(
+            ctx.target_x, ctx.target_y, ctx.rotation, w.param("length", 70)
+        )
+        ctx.world.terrain.fill_segment(x0, y0, x1, y1, w.param("thickness", 7))
+        return True
+
+
+@register_behavior("parachute")
+class Parachute(Behavior):
+    """Open (or arm) a parachute: slow descent, drifts with the wind, no fall damage."""
+
+    def fire(self, ctx: FireContext) -> bool:
+        ctx.shooter.parachute = True
+        return True

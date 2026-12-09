@@ -4,8 +4,9 @@ import math
 
 import pygame
 
+from src.core.constants import TOOL_ANGLES
 from src.core.match import Match, Phase
-from src.core.weapons import AimMode, all_weapons
+from src.core.weapons import AimMode
 from src.render import fonts
 from src.render.weapon_icons import draw_icon
 from src.settings import COLOR_ACCENT, COLOR_MUTED, COLOR_PRIMARY, COLOR_TEXT
@@ -74,41 +75,60 @@ class Hud:
             canvas.blit(hp, (rect.left + 146 + bar_width, y + 2))
 
     def _draw_weapons(self, canvas: pygame.Surface) -> None:
+        """Compact panel: the selected weapon, its ammo and its settings."""
         match = self.match
-        weapons = all_weapons()
-        rect = pygame.Rect(10, 0, 250, 18 + 26 * len(weapons))
+        team = match.active_team
+        weapon = match.weapon
+        rect = pygame.Rect(10, 0, 340, 74)
         rect.bottom = self.height - 10
         _panel(canvas, rect)
-        team = match.active_team
-        for i, weapon in enumerate(weapons):
-            y = rect.top + 10 + i * 26
-            ammo = match.ammo(weapon)
-            available = match.is_available(weapon)
-            selected = weapon.key == team.weapon_key
-            if selected:
-                pygame.draw.rect(
-                    canvas, (56, 70, 100), (rect.left + 4, y - 3, rect.width - 8, 24), 0, 5
-                )
-            color = COLOR_MUTED if not available else (COLOR_TEXT if selected else (200, 205, 215))
-            draw_icon(canvas, weapon.icon or weapon.key, (rect.left + 20, y + 8), 16)
-            label = fonts.text(f"{i + 1}  {weapon.name}", 22, color)
-            canvas.blit(label, (rect.left + 34, y))
-            delay = match.scheme.weapon(weapon.key).delay
-            if ammo != 0 and match.round_number <= delay:
-                info = f"ab R{delay + 1}"
-            else:
-                info = "" if ammo < 0 else f"{ammo}x"
-            count = fonts.text(info, 20, COLOR_MUTED)
-            canvas.blit(count, count.get_rect(topright=(rect.right - 12, y + 2)))
+        draw_icon(canvas, weapon.icon or weapon.key, (rect.left + 26, rect.top + 24), 28)
+        canvas.blit(fonts.text(weapon.name, 26, COLOR_TEXT), (rect.left + 52, rect.top + 8))
+        ammo = match.ammo(weapon)
+        count = fonts.text("" if ammo < 0 else f"{ammo}x", 22, COLOR_MUTED)
+        canvas.blit(count, count.get_rect(topright=(rect.right - 12, rect.top + 10)))
+        details = self._weapon_details()
+        if details:
+            canvas.blit(fonts.text(details, 18, COLOR_PRIMARY), (rect.left + 52, rect.top + 33))
+        menu = fonts.text("Tab / Rechtsklick: Waffen  ·  F1-F8: Kategorie", 17, COLOR_MUTED)
+        canvas.blit(menu, (rect.left + 10, rect.top + 54))
         if match.phase == Phase.AIMING and not team.is_ai:
-            hint = {
-                AimMode.CHARGED: "Leertaste halten zum Laden",
-                AimMode.ANGLE: "Leertaste: Schießen",
-                AimMode.TARGET_POINT: "Linksklick: Ziel wählen",
-                AimMode.NONE: "Leertaste: Benutzen",
-            }[match.weapon.aim]
-            label = fonts.outlined(hint, 20, COLOR_TEXT)
+            label = fonts.outlined(self._hint(), 20, COLOR_TEXT)
             canvas.blit(label, (rect.left + 4, rect.top - 24))
+
+    def _weapon_details(self) -> str:
+        match = self.match
+        weapon = match.weapon
+        parts = []
+        if weapon.param("adjustable"):
+            bounce = "niedrig" if match.bounce_low else "hoch"
+            parts.append(f"Zünder {match.fuse} s (1-5) · Abprall {bounce} (+/-)")
+        if weapon.behavior == "girder":
+            parts.append(f"Drehung {match.tool_rotation * 180 // TOOL_ANGLES}°  (Q/E, Mausrad)")
+        if weapon.needs_target:
+            parts.append("Ziel gesetzt" if match.target else "Ziel: Linksklick")
+        if weapon.shots_per_turn > 1:
+            left = match.shots_left or weapon.shots_per_turn
+            parts.append(f"{left} von {weapon.shots_per_turn} Schüssen")
+        return "  ·  ".join(parts)
+
+    def _hint(self) -> str:
+        match = self.match
+        weapon = match.weapon
+        if weapon.needs_target and match.target is None:
+            return "Linksklick: Ziel markieren"
+        return {
+            AimMode.CHARGED: "Leertaste halten zum Laden",
+            AimMode.ANGLE: "Leertaste: Schießen",
+            AimMode.TARGET_POINT: "Linksklick: Ziel wählen",
+            AimMode.NONE: "Leertaste: Benutzen",
+        }[weapon.aim]
+
+    def draw_message(self, canvas: pygame.Surface, text: str, alpha: float) -> None:
+        """Big centred announcement (chains, crates)."""
+        label = fonts.outlined(text, 44, COLOR_ACCENT)
+        label.set_alpha(int(255 * max(0.0, min(1.0, alpha))))
+        canvas.blit(label, label.get_rect(center=(self.width // 2, 120)))
 
     def _draw_wind(self, canvas: pygame.Surface) -> None:
         wind = self.match.world.wind

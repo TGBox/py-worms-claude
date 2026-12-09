@@ -20,6 +20,7 @@ STAND_Y = GROUND - WORM_RADIUS - 1
 def world_with(collision: str = "ueberkriechen", jump_strength: float = 1.0) -> World:
     scheme = GameScheme()
     scheme.terrain.water_level = 380
+    scheme.crates.chance = 0.0
     scheme.worms.collision = collision
     scheme.worms.jump_strength = jump_strength
     terrain = Terrain(800, 400)

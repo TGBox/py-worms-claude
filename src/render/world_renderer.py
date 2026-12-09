@@ -5,13 +5,14 @@ import random
 
 import pygame
 
-from src.core.entities import Worm
+from src.core.entities import MapObject, ObjectKind, Projectile, Worm
 from src.core.match import Match, Phase
 from src.core.weapons import AimMode
 from src.render import fonts
 from src.render.camera import Camera
 from src.render.effects import Effects
 from src.render.terrain_view import TerrainView
+from src.render.weapon_icons import draw_weapon
 from src.render.worm_animator import WormAnimator
 from src.settings import COLOR_SKY_BOTTOM, COLOR_SKY_TOP, COLOR_TEXT, COLOR_WATER
 
@@ -74,23 +75,17 @@ class WorldRenderer:
         self.terrain_view.sync()
         canvas.blit(self.terrain_view.surface, (-round(camera.x), -round(camera.y)))
 
+        for obj in world.objects:
+            self._draw_object(canvas, camera, obj)
         for worm in world.worms:
             if worm.alive:
+                if worm.parachute and not worm.grounded and worm.vy > 0:
+                    self._draw_parachute(canvas, camera.to_screen(worm.x, worm.y - 4), 1.0)
                 self.animator.draw(canvas, camera, worm)
         for projectile in world.projectiles:
-            sx, sy = camera.to_screen(projectile.x, projectile.y)
-            if projectile.weapon_key == "grenade":
-                pygame.draw.circle(canvas, (40, 110, 40), (sx, sy), 4)
-                pygame.draw.circle(canvas, (20, 50, 20), (sx, sy), 4, 1)
-                if projectile.fuse is not None:
-                    label = fonts.outlined(str(max(1, math.ceil(projectile.fuse))), 18, COLOR_TEXT)
-                    canvas.blit(label, label.get_rect(center=(sx, sy - 14)))
-            else:
-                angle = math.atan2(projectile.vy, projectile.vx)
-                tail = (sx - math.cos(angle) * 9, sy - math.sin(angle) * 9)
-                pygame.draw.line(canvas, (60, 60, 70), tail, (sx, sy), 5)
-                pygame.draw.circle(canvas, (220, 60, 50), (sx, sy), 3)
-                effects.smoke_trail(projectile.x - math.cos(angle) * 8, projectile.y)
+            self._draw_projectile(canvas, camera, effects, projectile)
+        self._draw_fires(canvas, camera)
+        self._draw_target(canvas, camera)
 
         effects.draw(canvas, camera)
         self._draw_aim(canvas, camera)
@@ -98,6 +93,102 @@ class WorldRenderer:
         for worm in world.worms:
             if worm.alive:
                 self._draw_label(canvas, camera, worm)
+
+    def _draw_projectile(
+        self, canvas: pygame.Surface, camera: Camera, effects: Effects, p: Projectile
+    ) -> None:
+        sx, sy = camera.to_screen(p.x, p.y)
+        key = p.weapon_key
+        if key.endswith(":child"):
+            color = (250, 214, 60) if key.startswith("banana") else (70, 70, 80)
+            pygame.draw.circle(canvas, color, (sx, sy), 3)
+            return
+        if p.fuse is not None:  # thrown or placed explosives with a visible countdown
+            draw_weapon(canvas, key, (sx - 5, sy), 0.0, 1.0)
+            label = fonts.outlined(str(max(1, math.ceil(p.fuse))), 18, COLOR_TEXT)
+            canvas.blit(label, label.get_rect(center=(sx, sy - 14)))
+            return
+        angle = math.atan2(p.vy, p.vx)
+        tail = (sx - math.cos(angle) * 9, sy - math.sin(angle) * 9)
+        body = (90, 100, 140) if key == "homing" else (60, 60, 70)
+        pygame.draw.line(canvas, body, tail, (sx, sy), 6 if key == "mortar" else 5)
+        tip = (90, 170, 255) if key == "homing" else (220, 60, 50)
+        pygame.draw.circle(canvas, tip, (sx, sy), 3)
+        effects.smoke_trail(p.x - math.cos(angle) * 8, p.y)
+
+    def _draw_object(self, canvas: pygame.Surface, camera: Camera, obj: MapObject) -> None:
+        sx, sy = camera.to_screen(obj.x, obj.y)
+        if obj.kind == ObjectKind.MINE:
+            pygame.draw.ellipse(canvas, (56, 60, 68), (sx - 7, sy - 3, 14, 9))
+            pygame.draw.ellipse(canvas, (20, 22, 28), (sx - 7, sy - 3, 14, 9), 1)
+            blink = obj.fuse is not None and int(self.time * 8) % 2 == 0
+            light = (255, 60, 60) if blink or (not obj.dud and obj.arm_time <= 0) else (90, 40, 40)
+            if obj.dud:
+                light = (110, 110, 110)
+            pygame.draw.circle(canvas, light, (sx, sy - 3), 2)
+            if obj.fuse is not None:
+                label = fonts.outlined(str(max(1, math.ceil(obj.fuse))), 16, COLOR_TEXT)
+                canvas.blit(label, label.get_rect(center=(sx, sy - 14)))
+        elif obj.kind == ObjectKind.BARREL:
+            rect = pygame.Rect(sx - 6, sy - 8, 12, 15)
+            pygame.draw.rect(canvas, (176, 52, 40), rect, 0, 3)
+            pygame.draw.rect(canvas, (90, 24, 20), rect, 1, 3)
+            for y in (rect.top + 4, rect.bottom - 5):
+                pygame.draw.line(canvas, (120, 34, 28), (rect.left, y), (rect.right - 1, y), 1)
+            pygame.draw.circle(canvas, (250, 214, 60), (sx, sy), 2)
+        else:  # crate
+            if obj.parachute:
+                self._draw_parachute(canvas, (sx, sy - 4), 1.3)
+            rect = pygame.Rect(sx - 8, sy - 8, 16, 16)
+            color = {"gesundheit": (226, 232, 240), "werkzeug": (90, 130, 200)}.get(
+                obj.content.kind if obj.content else "", (176, 124, 64)
+            )
+            pygame.draw.rect(canvas, color, rect, 0, 2)
+            pygame.draw.rect(canvas, (60, 40, 20), rect, 1, 2)
+            if obj.content and obj.content.kind == "gesundheit":
+                pygame.draw.line(canvas, (220, 40, 40), (sx, sy - 5), (sx, sy + 4), 3)
+                pygame.draw.line(canvas, (220, 40, 40), (sx - 5, sy), (sx + 4, sy), 3)
+            else:
+                pygame.draw.line(canvas, (60, 40, 20), rect.topleft, rect.bottomright, 1)
+                pygame.draw.line(canvas, (60, 40, 20), rect.topright, rect.bottomleft, 1)
+
+    def _draw_parachute(
+        self, canvas: pygame.Surface, anchor: tuple[float, float], scale: float
+    ) -> None:
+        x, y = anchor
+        width, top = 14 * scale, y - 26 * scale
+        canopy = [
+            (x - width, top + 8 * scale),
+            (x - width * 0.6, top),
+            (x, top - 3 * scale),
+            (x + width * 0.6, top),
+            (x + width, top + 8 * scale),
+        ]
+        pygame.draw.polygon(canvas, (230, 90, 90), canopy)
+        pygame.draw.lines(canvas, (120, 30, 30), False, canopy, 1)
+        for end in (canopy[0], canopy[-1]):
+            pygame.draw.line(canvas, (230, 230, 230), end, (x, y), 1)
+
+    def _draw_fires(self, canvas: pygame.Surface, camera: Camera) -> None:
+        for i, fire in enumerate(self.match.world.fires):
+            sx, sy = camera.to_screen(fire.x, fire.y)
+            flicker = math.sin(self.time * 18 + i * 1.7)
+            height = 9 + 3 * flicker
+            fade = min(1.0, fire.life)
+            outer = [(sx - 5 * fade, sy), (sx, sy - height * fade), (sx + 5 * fade, sy)]
+            inner = [(sx - 3 * fade, sy), (sx, sy - height * 0.6 * fade), (sx + 3 * fade, sy)]
+            pygame.draw.polygon(canvas, (255, 120, 30), outer)
+            pygame.draw.polygon(canvas, (255, 220, 90), inner)
+
+    def _draw_target(self, canvas: pygame.Surface, camera: Camera) -> None:
+        target = self.match.target
+        if target is None or self.match.phase != Phase.AIMING:
+            return
+        sx, sy = camera.to_screen(*target)
+        pulse = 10 + 3 * math.sin(self.time * 6)
+        pygame.draw.circle(canvas, (90, 170, 255), (sx, sy), pulse, 2)
+        pygame.draw.line(canvas, (90, 170, 255), (sx - 16, sy), (sx + 16, sy), 1)
+        pygame.draw.line(canvas, (90, 170, 255), (sx, sy - 16), (sx, sy + 16), 1)
 
     def _draw_label(self, canvas: pygame.Surface, camera: Camera, worm: Worm) -> None:
         sx, sy = camera.to_screen(worm.x, worm.y)

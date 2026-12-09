@@ -34,6 +34,31 @@ AIM_MIN = -1.45  # rad, relative to the horizon (negative = down)
 AIM_MAX = 1.45
 PROJECTILE_MAX_AGE = 20.0
 
+# Weapons (wave 1)
+HOMING_DELAY = 0.5  # s of free flight before a homing missile starts steering
+HOMING_TURN_RATE = 4.5  # rad / s
+HOMING_SPEED = 520.0  # px / s while steering
+PARACHUTE_SPEED = 70.0  # px / s maximum descent with an open parachute
+PARACHUTE_DRIFT = 40.0  # px / s sideways at wind 1.0
+TOOL_ANGLES = 8  # girder rotation steps over 180 degrees
+GIRDER_REACH = 170.0  # px from the worm to the girder centre
+
+# Map objects (Phase 3)
+MINE_TRIGGER_RADIUS = 24.0  # px between mine and worm centre that starts the fuse
+MINE_ARM_TIME = 1.5  # s before a freshly laid mine reacts to worms
+MINE_BLAST = (40.0, 45)  # radius, damage
+BARREL_BLAST = (52.0, 40)
+BARREL_HP = 25
+BARREL_FIRES = 6
+CRATE_BLAST = (34.0, 30)
+CRATE_PARACHUTE_SPEED = 85.0
+OBJECT_BOUNCE = 0.3
+FIRE_LIFE = (3.0, 5.0)  # s, random range
+FIRE_RADIUS = 11.0  # px around a flame that hurts worms
+FIRE_TICK = 0.4  # s between damage ticks of one flame
+FIRE_DAMAGE = 3
+SPAWN_CLEARANCE = 60.0  # px between map objects placed at start and any worm
+
 # Turn flow
 SETTLE_MIN_TIME = 0.6
 SIM_DT = 1 / 60  # fixed simulation step used by the game loop, replays and tests

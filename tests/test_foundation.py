@@ -47,6 +47,7 @@ def isolated_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def flat_world(scheme: GameScheme | None = None, width: int = 800) -> World:
     scheme = scheme or GameScheme()
     scheme.terrain.water_level = 380
+    scheme.crates.chance = 0.0  # crates have their own tests (test_objects.py)
     terrain = Terrain(width, 400)
     for x in range(width):
         terrain.fill_column(x, 300)

@@ -4,11 +4,13 @@ import random
 
 import pygame
 
-from src.core.terrain import Terrain
+from src.core.terrain import HARD, Terrain
 from src.settings import COLOR_GRASS, COLOR_SOIL, COLOR_SOIL_DARK
 
 GRASS_DEPTH = 5
 _ALPHA_TABLE = bytes([0, 255] + [255] * 254)
+GIRDER_COLOR = (150, 158, 172)
+GIRDER_EDGE = (84, 90, 104)
 
 
 def _lerp(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
@@ -84,4 +86,23 @@ class TerrainView:
             rect = pygame.Rect(x0, y0, x1 - x0, y1 - y0)
             self.surface.fill((0, 0, 0, 0), rect)
             self.surface.blit(pygame.image.frombytes(bytes(patch), rect.size, "RGBA"), rect)
+            if HARD in alpha:  # keep girders steel-coloured next to fresh craters
+                self._paint_hard(x0, y0, x1, y1)
         self.terrain.carved.clear()
+        for x0, y0, x1, y1 in self.terrain.added:
+            self._paint_hard(x0, y0, x1, y1)
+        self.terrain.added.clear()
+
+    def _paint_hard(self, x0: int, y0: int, x1: int, y1: int) -> None:
+        """Draw hard material (girders) in steel colours on top of the terrain surface."""
+        width, height, data = self.terrain.width, self.terrain.height, self.terrain.data
+        for y in range(y0, y1):
+            row = y * width
+            for x in range(x0, x1):
+                if data[row + x] != HARD:
+                    continue
+                edge = any(
+                    not (0 <= nx < width and 0 <= ny < height) or data[ny * width + nx] != HARD
+                    for nx, ny in ((x, y - 1), (x, y + 1), (x - 1, y), (x + 1, y))
+                )
+                self.surface.set_at((x, y), (*(GIRDER_EDGE if edge else GIRDER_COLOR), 255))

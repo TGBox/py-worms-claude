@@ -1,10 +1,15 @@
-"""Destructible pixel terrain stored as a flat bytearray (1 = solid, 0 = air)."""
+"""Destructible pixel terrain stored as a flat bytearray (0 = air, 1 = solid, 2 = hard).
+
+Hard material (girders) collides like soil but is never removed by explosions.
+"""
 
 import ctypes
 import math
 
 from src.core import native
 from src.core.geometry import CIRCLE_POINTS
+
+AIR, SOIL, HARD = 0, 1, 2
 
 
 class Terrain:
@@ -22,6 +27,8 @@ class Terrain:
             raise ValueError("terrain data size does not match dimensions")
         # Circles (x, y, r) removed since the renderer last synced; consumed by the renderer.
         self.carved: list[tuple[int, int, int]] = []
+        # Bounding boxes (x0, y0, x1, y1) of material added since the last sync (girders).
+        self.added: list[tuple[int, int, int, int]] = []
         self._address = 0
 
     @property
@@ -55,7 +62,7 @@ class Terrain:
         yi = int(y)
         if xi >= self.width or yi >= self.height:
             return False
-        return self.data[yi * self.width + xi] == 1
+        return self.data[yi * self.width + xi] != 0
 
     def circle_collides(self, cx: float, cy: float, radius: float) -> bool:
         kernel = native.kernel
@@ -71,7 +78,7 @@ class Terrain:
             if x < 0 or y < 0:
                 continue
             xi, yi = int(x), int(y)
-            if xi < width and yi < height and data[yi * width + xi] == 1:
+            if xi < width and yi < height and data[yi * width + xi] != 0:
                 return True
         return False
 
@@ -92,7 +99,12 @@ class Terrain:
             if x1 <= x0:
                 continue
             start = y * self.width
-            self.data[start + x0 : start + x1] = bytes([value]) * (x1 - x0)
+            segment = self.data[start + x0 : start + x1]
+            if HARD in segment:  # hard material is never changed (same as the kernel)
+                segment = bytes(HARD if c == HARD else value for c in segment)
+            else:
+                segment = bytes([value]) * (x1 - x0)
+            self.data[start + x0 : start + x1] = segment
 
     def carve_circle(self, cx: float, cy: float, radius: float) -> None:
         self._set_circle(cx, cy, radius, 0)
@@ -100,6 +112,41 @@ class Terrain:
 
     def fill_circle(self, cx: float, cy: float, radius: float) -> None:
         self._set_circle(cx, cy, radius, 1)
+
+    def fill_segment(
+        self, x0: float, y0: float, x1: float, y1: float, thickness: float, value: int = HARD
+    ) -> tuple[int, int, int, int]:
+        """Fill a thick line (a rotated rectangle) with `value`; returns its bounding box."""
+        half = thickness / 2
+        dx, dy = x1 - x0, y1 - y0
+        length_sq = dx * dx + dy * dy or 1.0
+        bx0 = max(0, int(min(x0, x1) - half) - 1)
+        bx1 = min(self.width, int(max(x0, x1) + half) + 2)
+        by0 = max(0, int(min(y0, y1) - half) - 1)
+        by1 = min(self.height, int(max(y0, y1) + half) + 2)
+        for y in range(by0, by1):
+            row = y * self.width
+            for x in range(bx0, bx1):
+                px, py = x + 0.5 - x0, y + 0.5 - y0
+                t = max(0.0, min(1.0, (px * dx + py * dy) / length_sq))
+                ex, ey = px - t * dx, py - t * dy
+                if ex * ex + ey * ey <= half * half:
+                    self.data[row + x] = value
+        box = (bx0, by0, bx1, by1)
+        self.added.append(box)
+        return box
+
+    def segment_is_free(self, x0: float, y0: float, x1: float, y1: float, thickness: float) -> bool:
+        """No hard material along the segment (girders must not overlap other girders)."""
+        steps = int(math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2) / 2) + 1
+        for i in range(steps + 1):
+            t = i / steps
+            x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+            xi, yi = int(x), int(y)
+            inside = 0 <= xi < self.width and 0 <= yi < self.height
+            if inside and self.data[yi * self.width + xi] == HARD:
+                return False
+        return True
 
     def fill_column(self, x: int, top: int) -> None:
         """Make column x solid from row `top` down to the bottom edge."""
@@ -116,8 +163,9 @@ class Terrain:
         if not 0 <= xi < self.width:
             return None
         column = self.data[xi :: self.width]
-        index = column.find(1, max(0, start_y))
-        return None if index < 0 else index
+        start = max(0, start_y)
+        found = [i for i in (column.find(SOIL, start), column.find(HARD, start)) if i >= 0]
+        return min(found) if found else None
 
     def normal_at(self, x: float, y: float, radius: int = 5) -> tuple[float, float]:
         """Approximate surface normal pointing away from solid ground."""
@@ -138,4 +186,4 @@ class Terrain:
         return (nx / length, ny / length)
 
     def solid_count(self) -> int:
-        return self.data.count(1)
+        return len(self.data) - self.data.count(AIR)

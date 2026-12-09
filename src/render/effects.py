@@ -8,10 +8,16 @@ import pygame
 
 from src.core.constants import GRAVITY
 from src.core.events import (
+    ChainReaction,
+    CrateCollected,
     Damage,
     Event,
     Explosion,
+    MeleeHit,
+    MineDud,
+    MineTriggered,
     Splash,
+    Teleported,
     Tracer,
     WormDied,
     WormDrowned,
@@ -46,6 +52,8 @@ class TimedEffect:
     x2: float = 0.0
     y2: float = 0.0
     value: int = 0
+    text: str = ""
+    color: tuple[int, int, int] = COLOR_TEXT
 
 
 @dataclass
@@ -60,6 +68,7 @@ class Effects:
         self.particles: list[Particle] = []
         self.timed: list[TimedEffect] = []
         self.gravestones: list[Gravestone] = []
+        self.banner: tuple[str, float] | None = None  # big announcement and its remaining time
 
     def spawn(self, event: Event) -> None:
         rng = self.rng
@@ -120,6 +129,41 @@ class Effects:
                 )
         elif isinstance(event, WormDied):
             self.gravestones.append(Gravestone(event.x, event.y))
+        elif isinstance(event, ChainReaction):
+            self.banner = (f"{event.count}er-Kette!", 2.0)
+        elif isinstance(event, CrateCollected):
+            self._text(event.x, event.y - 24, event.label, (250, 204, 21), 2.0)
+        elif isinstance(event, MineDud):
+            self._text(event.x, event.y - 18, "Blindgänger", (180, 180, 190), 1.6)
+        elif isinstance(event, MineTriggered):
+            self._text(event.x, event.y - 16, "!", (255, 90, 90), 0.8)
+        elif isinstance(event, MeleeHit):
+            self._text(
+                event.x, event.y - 10, "POW!" if event.hits else "Wusch", (255, 170, 60), 0.7
+            )
+        elif isinstance(event, Teleported):
+            for x, y in ((event.x, event.y), (event.x2, event.y2)):
+                for _ in range(18):
+                    angle = rng.uniform(0, math.tau)
+                    speed = rng.uniform(30, 120)
+                    self.particles.append(
+                        Particle(
+                            x,
+                            y,
+                            math.cos(angle) * speed,
+                            math.sin(angle) * speed,
+                            life := rng.uniform(0.4, 0.8),
+                            life,
+                            (190, 140, 255),
+                            rng.uniform(1.5, 3),
+                            gravity=0.0,
+                        )
+                    )
+
+    def _text(
+        self, x: float, y: float, text: str, color: tuple[int, int, int], life: float
+    ) -> None:
+        self.timed.append(TimedEffect("text", x, y, life, life, text=text, color=color))
 
     def smoke_trail(self, x: float, y: float) -> None:
         if self.rng.random() < 0.6:
@@ -136,8 +180,11 @@ class Effects:
         self.particles = [p for p in self.particles if p.life > 0]
         for effect in self.timed:
             effect.life -= dt
-            if effect.kind == "number":
+            if effect.kind in ("number", "text"):
                 effect.y -= 25 * dt
+        if self.banner is not None:
+            text, life = self.banner
+            self.banner = (text, life - dt) if life > dt else None
         self.timed = [e for e in self.timed if e.life > 0]
         for stone in self.gravestones:  # let gravestones drop when the ground is blown away
             if not terrain.is_solid(stone.x, stone.y + 8) and stone.y < water_level + 20:
@@ -173,6 +220,9 @@ class Effects:
                 canvas.blit(sink, (sx - 12, sy - 15 + int((1 - t) * 40)))
             elif effect.kind == "number":
                 label = fonts.outlined(f"-{effect.value}", 24, COLOR_TEXT)
+                canvas.blit(label, label.get_rect(center=(sx, sy)))
+            elif effect.kind == "text":
+                label = fonts.outlined(effect.text, 24, effect.color)
                 canvas.blit(label, label.get_rect(center=(sx, sy)))
         for p in self.particles:
             sx, sy = camera.to_screen(p.x, p.y)

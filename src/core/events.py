@@ -83,6 +83,57 @@ class GameOver(Event):
     winner_index: int | None
 
 
+@dataclass(frozen=True, eq=False)
+class ChainReaction(Event):
+    """Several map objects exploded in one cascade (statistics, "3er-Kette!")."""
+
+    count: int
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, eq=False)
+class CrateSpawned(Event):
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, eq=False)
+class CrateCollected(Event):
+    worm: "Worm"
+    label: str
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, eq=False)
+class MineTriggered(Event):
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, eq=False)
+class MineDud(Event):
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, eq=False)
+class Teleported(Event):
+    worm: "Worm"
+    x: float
+    y: float
+    x2: float
+    y2: float
+
+
+@dataclass(frozen=True, eq=False)
+class MeleeHit(Event):
+    x: float
+    y: float
+    hits: int
+
+
 E = TypeVar("E", bound=Event)
 
 

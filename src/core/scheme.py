@@ -58,6 +58,26 @@ class WeaponOptions:
     ammo: int = option(-1, "Munition (-1 = unbegrenzt)", min=-1, max=9, step=1)
     delay: int = option(0, "Verfügbar ab Runde", min=0, max=20, step=1)
     power: float = option(1.0, "Stärke", min=0.25, max=3.0, step=0.25)
+    crate_weight: int = option(1, "Kisten-Gewicht", min=0, max=20, step=1)
+
+
+@dataclass
+class ObjectOptions:
+    mines: int = option(4, "Minen beim Start", min=0, max=30, step=1)
+    mine_fuse: float = option(2.0, "Minen-Zünder (s)", min=0.0, max=5.0, step=0.5)
+    mine_dud_chance: float = option(0.1, "Blindgänger-Chance", min=0.0, max=1.0, step=0.05)
+    barrels: int = option(3, "Ölfässer beim Start", min=0, max=30, step=1)
+
+
+@dataclass
+class CrateOptions:
+    chance: float = option(0.35, "Kisten-Chance pro Zug", min=0.0, max=1.0, step=0.05)
+    max_on_map: int = option(4, "Kisten gleichzeitig", min=0, max=12, step=1)
+    weight_weapon: int = option(55, "Gewicht Waffenkiste", min=0, max=100, step=5)
+    weight_health: int = option(30, "Gewicht Gesundheitskiste", min=0, max=100, step=5)
+    weight_tool: int = option(15, "Gewicht Werkzeugkiste", min=0, max=100, step=5)
+    health_amount: int = option(25, "Gesundheit pro Kiste", min=5, max=100, step=5)
+    trap_chance: float = option(0.05, "Fallen-Chance", min=0.0, max=1.0, step=0.05)
 
 
 GROUPS: dict[str, type] = {
@@ -65,6 +85,8 @@ GROUPS: dict[str, type] = {
     "worms": WormOptions,
     "terrain": TerrainOptions,
     "environment": EnvironmentOptions,
+    "objects": ObjectOptions,
+    "crates": CrateOptions,
 }
 
 
@@ -75,6 +97,8 @@ class GameScheme:
     worms: WormOptions = field(default_factory=WormOptions)
     terrain: TerrainOptions = field(default_factory=TerrainOptions)
     environment: EnvironmentOptions = field(default_factory=EnvironmentOptions)
+    objects: ObjectOptions = field(default_factory=ObjectOptions)
+    crates: CrateOptions = field(default_factory=CrateOptions)
     weapons: dict[str, WeaponOptions] = field(default_factory=dict)
 
     def weapon(self, key: str) -> WeaponOptions:
@@ -84,7 +108,9 @@ class GameScheme:
 
             definition = get_weapon(key)
             self.weapons[key] = WeaponOptions(
-                ammo=definition.default_ammo, delay=definition.default_delay
+                ammo=definition.default_ammo,
+                delay=definition.default_delay,
+                crate_weight=definition.crate_weight,
             )
         return self.weapons[key]
 
@@ -108,13 +134,18 @@ class GameScheme:
         for group, group_type in GROUPS.items():
             setattr(scheme, group, _load_group(group_type, data.get(group, {})))
         for key, values in dict(data.get("weapons", {})).items():
-            scheme.weapons[key] = _load_group(WeaponOptions, values)
+            base = None
+            try:
+                base = GameScheme().weapon(key)  # catalog defaults for missing fields
+            except KeyError:
+                pass  # weapon not registered (e.g. from a mod): plain defaults
+            scheme.weapons[key] = _load_group(WeaponOptions, values, base)
         return scheme
 
 
-def _load_group(group_type: type, values: Any) -> Any:
+def _load_group(group_type: type, values: Any, base: Any = None) -> Any:
     """Build a group dataclass, coercing known fields and ignoring unknown ones."""
-    instance = group_type()
+    instance = copy.copy(base) if base is not None else group_type()
     if not isinstance(values, dict):
         return instance
     for f in dataclasses.fields(group_type):

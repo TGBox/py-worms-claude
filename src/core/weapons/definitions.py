@@ -27,6 +27,9 @@ class AIKind(Enum):
     SIMULATE = "simulate"  # AI dry-runs the projectiles the behavior would launch
     DIRECT = "direct"  # straight line of fire towards a target
     TARGET_POINT = "target_point"  # AI picks a map position
+    MELEE = "melee"  # enemy must stand within reach in front of the worm
+    PLACED = "placed"  # dropped at the worm's position; the AI retreats afterwards
+    HOMING = "homing"  # target point plus a launch direction
 
 
 @dataclass(frozen=True)
@@ -49,6 +52,8 @@ class WeaponDef:
     icon: str = ""
     default_ammo: int = -1  # -1 = unlimited; the scheme may override
     default_delay: int = 0
+    crate_weight: int = 1  # relative chance in weapon/tool crates (0 = never in crates)
+    needs_target: bool = False  # a map point must be chosen before firing (homing missile)
 
     def param(self, name: str, default: Any = None) -> Any:
         return self.params.get(name, default)

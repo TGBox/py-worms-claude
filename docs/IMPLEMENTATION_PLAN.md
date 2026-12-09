@@ -1,12 +1,18 @@
 # Implementierungsplan: py-worms-claude 0.2 → 1.0
 
-Stand: 2026-10-31 · Ausgangsbasis: v0.2.0 (Commit `3245615`, „feat: add first draft“)
+Stand: 2026-12-09 · Ausgangsbasis: v0.2.0 (Commit `3245615`, „feat: add first draft“) ·
+**Umgesetzt: Phase 0, 1, 1b, 2, 3** · Nächster Schritt: **Phase 3b** (Spielgefühl und Balance)
 
-Dieses Dokument hat drei Teile:
+Überarbeitung 2026-12-09: Ergebnisse der zweiten Ideenrunde eingearbeitet (A.3b). Neu sind
+Phase 3b (Spielgefühl und Balance) und Phase 5b (Partien per Datei), Erweiterungen der Phasen 4, 5
+und 10, die Spezifikation B.7 (Turnier, Karten-Codes, Zugdateien) und Teil D (nach 1.0).
+
+Dieses Dokument hat vier Teile:
 
 - **Teil A – Ideen (Ideate):** Was das Spiel zusätzlich spaßig machen kann, bewertet und gefiltert.
 - **Teil B – Spezifikation (Spec):** Zielarchitektur, Datenformate und Verträge zwischen den Modulen.
 - **Teil C – Umsetzungsreihenfolge:** Phasen mit Aufgaben, Abnahmekriterien und Tests.
+- **Teil D – Nach 1.0:** Bewusst verschobene Themen mit erstem Schritt.
 
 Architekturentscheidungen stehen als ADRs in [`docs/adr/`](adr/).
 
@@ -64,6 +70,29 @@ Was steckt im Kleinen? Was skaliert?
 | **Online/LAN-Mehrspieler** (Lockstep auf der deterministischen Simulation) | Freunde ohne Hotseat | XL | ⏸ nach 1.0, Determinismus ab Phase 0 vorhalten |
 | **Gamepad-Steuerung** | Couch-Spiel | S | ✅ Phase 9 (Aktions-Mapping ab Phase 0) |
 
+### A.3b Zweite Ideenrunde (2026-12-09, nach Phase 3)
+
+Leitfrage: *Wie machen wir aus einem funktionierenden Worms-Klon eines, das man **wieder spielen
+und anderen zeigen** will?* Aufgenommen wurde nur, was der Plan noch nicht enthielt.
+
+| Idee | Warum | Aufwand | Einordnung |
+| --- | --- | --- | --- |
+| **Spieltest + Balance-Labor** (KI-Turniere ohne Grafik, Statistik pro Waffe) | Phase 2/3 sind ungespielt; Balance nach Zahlen statt Gefühl | S–M | ✅ Phase 3b |
+| **Spielgefühl**: Bildschirmwackeln, Trefferstopp, Erdbrocken, Glut, Wellen, Flugspur | Treffer fühlen sich wuchtig an | S | ✅ Phase 3b |
+| **Zug-Zusammenfassung** („Boggy −45 · Kurt ertrunken · 3er-Kette!“) | Man versteht, was passiert ist | S | ✅ Phase 3b |
+| **Determinismus zwischen Rechnern** (Windows ↔ Linux) | Voraussetzung für Partien per Datei und geteilte Replays | S–M | ✅ Phase 3b |
+| **Karten-Codes** (`INSEL-4821-SCHNELL`) | Karten teilen ohne Datei | S | ✅ Phase 4 |
+| **Party-Regeln** (zufällige Regel pro Runde) | Chaos als Spielmodus, fast nur Schema | S–M | ✅ Phase 4 |
+| **KI-Persönlichkeiten** (Pyromane, Feigling, Rächer) | Gegner mit Charakter | M | ✅ Phase 5 |
+| **Rache-Gedächtnis** der Würmer | Kleine Geschichten im Spiel | S | ✅ Phase 5 |
+| **Handicap pro Team** | Faire Hotseat-Partien mit Kindern/Neulingen | S | ✅ Phase 5 |
+| **Partien per Datei** (Play-by-Mail über das Eingabeprotokoll) | Mehrspieler über Distanz ohne Server | M | ✅ Phase 5b |
+| **Zuschauermodus** (KI gegen KI im Hauptmenü) | Lebendiger erster Eindruck | S | ✅ Phase 10 |
+| **GIF-Export** der letzten Runde | Große Momente teilen | M | ✅ Phase 10 |
+| **Barrierefreiheit** (Farbenblind-Paletten + Muster, HUD-Größe, Effekte reduzieren) | Mehr Menschen können mitspielen | S | ✅ Phase 10 |
+| **Browser-Version** (pygbag) | Link statt Installation | M–L | ⏸ Teil D: Rust fehlt dort, Leistung unbewiesen |
+| **Nachrutschendes Terrain** (lose Brocken fallen) | Spektakulär | L | ⏸ Teil D: Leistungs- und Determinismus-Risiko |
+
 ### A.4 Stresstest und versteckte Annahmen
 
 **Worauf wir wetten:**
@@ -72,11 +101,20 @@ Was steckt im Kleinen? Was skaliert?
    steigt die Last. Gegenmaßnahmen: Ruhende Objekte schlafen lassen, Kollisionen über ein Raster
    vorfiltern, ein Leistungsbudget-Test pro Phase (siehe C.0). Fällt die Wette, verschieben wir
    Hotspots in `numpy` oder Cython. Das ist wegen der Kapselung in `src/core/` lokal begrenzt.
+   *Stand 2026-12-09:* durch den Rust-Kernel (ADR-0008) entschärft. Kritisch bleiben viele aktive
+   Objekte in Phase 7 (Läufer, Schwärme).
 2. **Prozedurale Grafik reicht für Charme.** Dazu gehören Animation, Gesichter und Hüte. Ohne Sprites
    hängt viel an Bewegung und Effekten, deshalb kommen Animationen früh (Phase 1).
 3. **Daten statt Code.** Eine Waffe muss sich aus wenigen Verhaltensbausteinen zusammensetzen lassen.
    Für die ca. 10 % Sonderfälle (gesteuertes Raketen-Schaf, Seil) gibt es Python-Klassen im selben
    Register.
+4. **Determinismus gilt auch zwischen Rechnern.** Rust und Python sind auf *einem* Rechner bitgleich.
+   `math.atan2`, `sin` und `cos` (Lenkrakete, Explosionen) kommen aber aus der C-Bibliothek des
+   Betriebssystems und können zwischen Windows und Linux im letzten Bit abweichen. Partien per Datei
+   (Phase 5b) und geteilte Replays hängen daran. Prüfung in Phase 3b.6.
+5. **Die KI taugt als Balance-Messgerät.** Nur bedingt: Sie kommt selten nah an Gegner heran, ihre
+   Statistik unterschätzt Nahkampf und Minen. Das Turnier weist deshalb Einsätze pro Waffe aus und
+   bewertet Schaden *pro Einsatz*, nicht Gesamtschaden.
 
 **Was das Projekt gefährden kann:**
 
@@ -99,7 +137,10 @@ Ereignisbus, Missionstrigger) trägt alle Inhalte. Die Reihenfolge folgt drei Re
 
 ### A.6 Nicht im Umfang bis 1.0 (bewusste Abgrenzung)
 
-- Online/LAN-Mehrspieler, Fahrzeuge, Waffen-Basteln
+- Live-Online/LAN-Mehrspieler, Fahrzeuge, Waffen-Basteln (Partien per Datei sind dagegen Teil von
+  Phase 5b)
+- Browser-Version und nachrutschendes Terrain (siehe Teil D)
+- Weitere Waffen über den Katalog in B.3 hinaus: Tiefe vor Breite
 - Bild-Sprites und Sprachaufnahmen von außen (alles bleibt prozedural; eigene PNGs sind optional möglich)
 - 3D, Mod-Skriptsprache, Steam-/Store-Integration
 - Mehr als 8 Teams oder mehr als 8 Würmer pro Team
@@ -334,6 +375,18 @@ Umsetzung über `AIProfile` (Datenklasse) und `AIHint` in der Waffendefinition (
 Waffe nach Kandidaten und bewertet sie mit derselben Schadensfunktion wie bisher, erweitert um
 Wasser-Kills (Rückstoß ins Wasser) und Kettenreaktionen.
 
+**Persönlichkeiten (ab Phase 5, unabhängig von der Stufe):** Ein `AIProfile` hat zusätzlich
+`personality` mit Gewichten, die in die Bewertung eingehen.
+
+| Persönlichkeit | Wirkung auf die Bewertung |
+| --- | --- |
+| Ausgewogen (Standard) | keine Änderung |
+| Pyromane | +40 % für Explosionen nahe Fässern/Minen, bevorzugt Cluster und Feuer |
+| Feigling | Eigenschaden ×3, bevorzugt Abstand > 300 px, flieht weiter |
+| Rächer | +50 % gegen den Wurm, der ihn zuletzt verletzt hat (Rache-Gedächtnis) |
+| Draufgänger | +30 % für Nahkampf und gelegte Waffen, läuft weiter auf Gegner zu |
+| Sammler | Kisten in Reichweite zählen wie 25 Schadenspunkte |
+
 ### B.6 Persistenz
 
 - Nutzerdaten: Windows `%APPDATA%\py-worms-claude\`, sonst `~/.local/share/py-worms-claude/`. Darin
@@ -344,6 +397,59 @@ Wasser-Kills (Rückstoß ins Wasser) und Kettenreaktionen.
 - Jede Datei hat `"version"`. `persistence.load()` migriert Schritt für Schritt und lehnt unbekannte
   Felder nicht ab (Vorwärtskompatibilität).
 - Schreiben atomar (temporäre Datei + Umbenennen), damit ein Absturz nichts beschädigt.
+
+### B.7 Statistik, Turnier, Karten-Codes und Zugdateien (ab Phase 3b)
+
+**Statistik (`src/core/stats.py`, rein):** `MatchStats` abonniert den Ereignisbus und zählt pro
+Waffe und Team: Einsätze, Schaden an Gegnern, Eigen- und Teamschaden, Kills, Ertrunkene,
+Kettenreaktionen, eingesammelte Kisten. Dieselbe Klasse speist die Zug-Zusammenfassung (3b.5), das
+Turnier (3b.2), die Team-Statistik (5.3) und die Erfolge (5.6). Damit Schaden einer Waffe
+zugeordnet werden kann, tragen `Damage`, `WormDied` und `WormDrowned` künftig `source` (Schlüssel der
+auslösenden Waffe oder `"fall"`, `"fire"`, `"mine"`, `"barrel"`, `"water"`).
+
+**Turnier (`uv run tournament`):**
+
+```text
+uv run tournament --games 200 --seed 1 --scheme Standard --teams 2 --worms 3 --out turnier
+```
+
+Ausgabe: `turnier.csv` (eine Zeile pro Waffe: Einsätze, Schaden/Einsatz, Eigenschaden-Quote,
+Kill-Quote) und `turnier.md` (Zusammenfassung, Partielängen, Siegquote pro Startposition). Läuft
+ohne pygame, mit Fortschrittsanzeige. Jede Partie bricht nach 60 Zügen als Unentschieden ab.
+
+**Karten-Code (Phase 4):** `THEMA-SEED-SCHEMA[-PRÜFZEICHEN]`, z. B. `INSEL-4821-SCHNELL-K`.
+
+- Das Thema benennt den Generator bzw. eine mitgelieferte PNG-Karte (`INSEL`, `CANYON`, …).
+- Der Seed ist eine Zahl bis 999999.
+- Das Schema ist der Name eines mitgelieferten Schemas *oder* `X` + Base32 eines komprimierten
+  Schema-Diffs zum Standard.
+- Das Prüfzeichen (CRC mod 32) fängt Tippfehler ab.
+- Groß- und Kleinschreibung ist egal.
+- Eigene PNG-Karten lassen sich nicht kodieren. Für sie gibt es die Kartendatei.
+
+**Zugdatei (Phase 5b), `*.wurmzug` (JSON, versioniert wie B.6):**
+
+```json
+{
+  "version": 1,
+  "kind": "turn",
+  "game_id": "b3f1…",
+  "game_version": "0.8.2",
+  "kernel": "rust-5",
+  "setup": {"map_code": "INSEL-4821-STANDARD-K", "seed": 4821,
+            "scheme": {"…": "vollständiges Schema"}, "teams": [{"name": "…", "player": "fern"}]},
+  "turns": [{"number": 7, "team": 1, "commands": [[0, "aim", [0.05]], [12, "fire_direct", []]],
+             "checksum_after": "9a41c0de"}],
+  "next_team": 0
+}
+```
+
+- Jede Datei enthält die *ganze* Partie (alle Züge). Ein Spieler kann jederzeit neu einsteigen,
+  und eine verlorene Datei kostet nur einen Zug.
+- `checksum_after` ist ein CRC über den Weltzustand (Terrain, Würmer, Objekte, Munition, Phase)
+  nach dem Zug. Weicht er beim Nachspielen ab, meldet das Spiel „Abweichung in Zug 7“ samt
+  Versionen und Backends, statt falsch weiterzuspielen.
+- `tick` in Befehlen ist relativ zum Zugbeginn, damit Wartezeiten keine Rolle spielen.
 
 ---
 
@@ -359,17 +465,24 @@ Wasser-Kills (Rückstoß ins Wasser) und Kettenreaktionen.
   8 Würmern, 10 Minen, 5 Fässern und einem Cluster-Wurf muss für 600 Simulationsschritte unter
   einer festen Zeit bleiben. Der Grenzwert wird in Phase 0 gemessen, dann gilt +20 % als Obergrenze.
 - **Determinismus-Test:** Gleicher Seed + gleiches Eingabeprotokoll ⇒ identischer Endzustand (Hash).
+- **Paritätstest (ab Phase 1b):** Neue Physik läuft in Rust und Python bitgleich
+  (`tests/test_native.py`). Logik, die nur in Python lebt, wird in beiden Modi getestet.
+- **Turnier-Lauf (ab Phase 3b):** Nach jeder Waffen- oder KI-Änderung läuft ein kleines Turnier
+  (50 Partien). Ausreißer gegenüber den Korridoren aus 3b.3 kommen ins Entscheidungslog.
 - Größen: **S** ≈ 1 Arbeitssitzung, **M** ≈ 2–3, **L** ≈ 4–6.
 
 ### C.1 Abhängigkeiten auf einen Blick
 
 ```text
-Phase 0 Fundament ──┬─► Phase 1 Bewegung/Animation/Kollision
-                    ├─► Phase 2 Waffen-Welle 1 ──► Phase 3 Objekte & Kisten ──► Phase 6 Werkzeuge ──► Phase 7 Verrückte Waffen
-                    ├─► Phase 4 Battle-Optionen & Umwelt (braucht Schema-UI aus 0, Objekte aus 3)
-                    └─► Phase 5 Teams & KI-Stufen (braucht Waffen-KI-Hinweise aus 2)
+Phase 0 Fundament ──┬─► Phase 1 Bewegung/Animation/Kollision ──► Phase 1b Rust-Kernel
+                    ├─► Phase 2 Waffen-Welle 1 ──► Phase 3 Objekte & Kisten ──► Phase 3b Spielgefühl & Balance
+                    │                                        (✔ bis hier umgesetzt)
+Phase 3b ──┬─► Phase 4 Battle-Optionen, Umwelt, Karten-Codes, Party-Regeln
+           ├─► Phase 5 Teams, KI-Stufen & Persönlichkeiten (nutzt Statistik aus 3b)
+           └─► Phase 6 Werkzeuge ──► Phase 7 Verrückte Waffen (Balance über das Turnier aus 3b)
+Phase 3b.6 (Determinismus zwischen Rechnern) + Phase 4 (Karten-Codes) ──► Phase 5b Partien per Datei
 Phase 3 + 4 ──► Phase 8 Karten-Editor
-Phase 1–8 ──► Phase 9 Missionssystem ► Tutorials ► Kampagne ──► Phase 10 Spaß & Politur ──► 1.0
+Phase 1–8 ──► Phase 9 Missionssystem ► Tutorials ► Kampagne ──► Phase 10 Spaß & Politur ──► 1.0 ──► Teil D
 ```
 
 ---
@@ -533,6 +646,39 @@ der folgenden Phasen entsteht.
 - Die KI setzt in 20 Seed-Partien mindestens 6 verschiedene Waffen ein.
 - Waffenmenü vollständig per Tastatur und per Maus bedienbar.
 
+**Status: umgesetzt (2026-12-09).** Entscheidungslog:
+
+- **Bausteine:** `cluster` und `homing` erben von `ballistic`. Kinder-Geschosse entstehen in
+  `World._finish_projectile` und werden im selben Frame weitergerechnet (der Rust-Batch packt nach
+  jeder Explosion neu). Ihr Fächer ist fest berechnet, es gibt keinen Zufall. Die Lenkrakete lenkt in
+  Python *vor* dem Integrationsschritt (`steer_projectile`), für beide Backends gleich. Deshalb
+  musste der Kernel dafür nicht erweitert werden. `melee`, `placed`, `multi_shot`, `teleport`,
+  `girder` und `parachute` sind kurze Python-Bausteine.
+- **Uzi statt „multi_shot“ für die Schrotflinte:** Die Schrotflinte nutzt `shots_per_turn = 2`
+  (Waffe ist zwischen den Schüssen gesperrt). `multi_shot` ist der Feuerstoß der Uzi: zehn kleine
+  Explosionen mit Rückstoßfaktor 0,12 (neuer Parameter `knockback` von `World.explode`).
+- **Unzerstörbares Material:** Das Terrain kennt jetzt drei Werte (0 Luft, 1 Erde, 2 hart). Abfragen
+  prüfen `!= 0`, Krater und Füllen lassen den Wert 2 stehen. **Der Kernel musste dafür angepasst
+  werden (`KERNEL_VERSION = 5`)**, ein alter Kernel wird abgelehnt (Fallback auf Python), bis
+  `uv run build-native` erneut läuft. Siehe ADR-0009.
+- **Werkzeuge verbrauchen Munition**, auch wenn sie den Zug nicht beenden (Fallschirm). Ein
+  ungültiges Ziel (Teleport in Fels, Brückenteil zu weit weg oder auf einem Wurm) verbraucht nichts,
+  der Zug läuft weiter.
+- **Ziel der Lenkrakete:** neuer Befehl `set_target(x, y)` per Linksklick, danach normal aufladen.
+  Weitere neue Befehle (alle im Eingabeprotokoll): `set_fuse`, `set_bounce`, `rotate_tool`;
+  `fire_at` nimmt jetzt `(x, y)`.
+- **Tasten:** Die Zifferntasten wählen keine Waffen mehr, sondern den Zünder (1–5) wie im Klassiker.
+  Waffen kommen über Tab oder Rechtsklick (Menü) und F1–F8 (Kategorie, mehrfach drücken). Ein
+  Rechtsklick ohne Ziehen öffnet das Menü, Ziehen verschiebt weiter die Kamera.
+- **KI:** neue Hinweis-Arten `HOMING`, `MELEE` und `PLACED`. Cluster-Waffen werden über den
+  Einschlag des Hauptgeschosses mit geschätztem Radius/Schaden bewertet (`ai_radius`, `ai_damage`).
+  Waffen mit gleicher Flugbahn teilen sich eine Simulation. Dynamit legt die KI nur, wenn sie in der
+  Rückzugszeit weit genug weglaufen kann; im Rückzug läuft sie von Zündern weg und springt bei
+  Hindernissen (Vorwärtssprung, dann Salto). Pro Zug gibt es eine kleine, deterministische Vorliebe je
+  Waffe (±12 %) für Abwechslung. Ergebnis: 8–9 verschiedene Waffen in 20 Seed-Partien.
+- **Nicht umgesetzt:** Die KI nutzt Uzi, Feuerfaust, Baseballschläger und Mine zwar (Tests), in den
+  20 Testpartien kommen sie aber selten vor, weil sich Gegner auf Zufallskarten selten nahe kommen.
+
 ---
 
 ### Phase 3 – Objekte, Kettenreaktionen, Kisten (v0.6) · M
@@ -548,23 +694,91 @@ der folgenden Phasen entsteht.
 **Abnahme:** Kettenreaktion Fass → Mine → Fass im Test deterministisch. Kisten-Gewichte statistisch
 korrekt (10 000 Ziehungen, ±2 %). Minen spawnen nie im 40-px-Umkreis eines Wurms.
 
+**Status: umgesetzt (2026-12-09).** Entscheidungslog:
+
+- **Objekte bleiben in Python** (`MapObject` mit Art Mine/Fass/Kiste). Es sind wenige, sie schlafen
+  meist, und ihre Terrain-Abfragen laufen ohnehin über den Kernel. Treffer durch Geschosse sind
+  trotzdem exakt: Objekte stehen hinter den Würmern in der Zielliste des Geschossschritts
+  (`World.hit_targets`). Ein Bazooka-Treffer auf ein Fass funktioniert damit in beiden Backends.
+- **Kettenreaktionen** laufen über eine Warteschlange statt Rekursion: Eine Explosion setzt Objekte
+  in ihrer Reihenfolge in der Liste ab, deren Explosionen kommen danach. Das ist deterministisch und
+  kann nicht überlaufen. Das Ereignis `ChainReaction(count)` zählt die Objekte einer Kaskade (ab 2).
+  Das Spiel zeigt „3er-Kette!“, `Match.stats` führt die längste Kette.
+- **Minen:** Eine Mine, die von einer Explosion getroffen wird, explodiert sofort (keine Blindgänger
+  in Ketten). Nur der Näherungszünder nutzt `mine_fuse` und `mine_dud_chance`. Der Zufall kommt aus
+  dem Strom „objects“, Kisten nutzen „crates“.
+- **Fässer** haben 25 Lebenspunkte (Explosionsschaden mit Abfall, Feuer). Sie explodieren mit Radius
+  52 und werfen 6 Flammen. **Feuer** fällt, bleibt liegen, schadet alle 0,4 s mit 3 Punkten und
+  brennt nach 3–5 s aus. Der Zug endet erst, wenn alles erloschen ist.
+- **Kisten** fallen zwischen zwei Zügen (einmal pro Zugwechsel gewürfelt, nicht bei Spielende) rund
+  220 px über dem Boden am Fallschirm. Der nächste Zug wartet, bis sie liegen. Inhalt: erst Falle
+  (`trap_chance`), sonst Art nach Gewichten, dann Waffe/Werkzeug nach `crate_weight` je Waffe.
+  Unbegrenzte Waffen haben Gewicht 0. Gesundheit wirkt sofort, Waffen gehen ans Team des Finders.
+- **Platzierung:** Minen und Fässer halten mindestens 60 px (Test: 40 px) Abstand zu Würmern und
+  18 px zueinander.
+- **Ruhezustand:** Objekte schlafen auch, wenn sie langsam in einer Spalte oder an einem Steilhang
+  klemmen. Vorher konnte eine Kiste in einer V-Spalte ewig zittern und den Zugwechsel blockieren
+  (vom Smoke-Test gefunden).
+- **Leistung:** Budget-Szenario Rust ≈ 1,03 (Grenze 1,2), Python ≈ 1,37 (Grenze 1,68). Neue
+  Paritätstests decken Splitter, Lenkrakete, Dynamit, Objekte, Feuer, Kisten und hartes Material ab.
+
+---
+
+### Phase 3b – Spielgefühl und Balance (v0.6.x) · M · *aus A.3b*
+
+**Ziel:** Bevor weitere Inhalte kommen, fühlen sich die vorhandenen 16 Waffen gut an und sind nach
+Zahlen ausbalanciert. Außerdem ist geklärt, ob Partien auf verschiedenen Rechnern gleich ablaufen.
+
+| # | Aufgabe |
+| --- | --- |
+| 3b.1 | **Spieltest:** 3 Partien mit echtem pygame (Mensch gegen KI, Hotseat zu zweit, KI gegen KI zuschauen). Notizen nach Vorlage `docs/playtest/VORLAGE.md` (Was nervt? Was ist zu stark/schwach? Was ist unklar?). Neu: **F9 speichert die laufende Partie** (Seed, Schema, Karte, Eingabeprotokoll) als JSON in den Nutzerordner, damit jeder Fehler nachspielbar ist |
+| 3b.2 | **Statistik + Balance-Labor** (B.7): `MatchStats`, `source` an Schadensereignissen, CLI `uv run tournament` mit CSV- und Markdown-Ausgabe |
+| 3b.3 | **Balance-Durchgang** mit Korridoren: Schaden pro Einsatz jeder normalen Waffe innerhalb 0,6–1,5 × Median (Reserve-/Superwaffen ausgenommen). Eigenschaden-Quote der KI < 15 %. Partien (2 Teams × 3 Würmer) dauern im Mittel 12–30 Züge. Startposition entscheidet nicht (Siegquote Team 1 zwischen 40 und 60 %). Änderungen im Entscheidungslog |
+| 3b.4 | **Spielgefühl** (nur Darstellung): Bildschirmwackeln abhängig vom Schaden (abklingend), Trefferstopp 50 ms ab 30 Schaden, Erdbrocken-Partikel in Terrainfarbe aus der Textur, kurz glühender Kraterrand, Wellen auf dem Wasser beim Platschen (überlagerte Impulse), Rauchspur für weggeschleuderte Würmer. Optionen „Effekte: voll / reduziert / aus“ in `settings.json` |
+| 3b.5 | **Zug-Zusammenfassung:** Nach jedem Zug 2,5 s ein Banner aus `MatchStats` (Schaden pro Wurm, Tode, Ketten, Kisten), mit beliebiger Taste überspringbar, nicht bei Zügen ohne Ereignis |
+| 3b.6 | **Determinismus zwischen Rechnern:** `tests/test_crossplatform.py` spielt eine feste KI-Partie (3 Teams, alle Waffen, Objekte, 15 Züge) und vergleicht den Zustands-CRC mit einem eingecheckten Sollwert. CI-Matrix Windows + Ubuntu, beide Backends. Weichen die Werte ab: eigene deterministische `atan2`/`sin`/`cos` (Polynomnäherung, in Python und Rust gleich) für alle Kernpfade, dokumentiert in ADR-0010 |
+| 3b.7 | Fehler und Ärgernisse aus 3b.1 beheben (Zeitbox: 1 Sitzung, Rest in den Rückstand) |
+
+**Abnahme:**
+
+- Ein Turnier mit 200 Partien läuft mit Rust in unter 5 Minuten und erzeugt CSV und Markdown.
+  Ein Test prüft Format und Plausibilität an 4 Partien.
+- Alle Korridore aus 3b.3 sind erfüllt oder begründet ausgenommen.
+- Der Determinismus-Test liefert auf Windows und Linux, mit Rust und mit Python, denselben CRC.
+- Die Effekte ändern die Simulation nicht: Dasselbe Eingabeprotokoll ergibt mit „Effekte voll“ und
+  „aus“ denselben Endzustand.
+- Smoke-Test zeichnet alle Effekte und die Zusammenfassung headless.
+- Spieltest-Notizen liegen in `docs/playtest/`.
+
+**Risiken:**
+
+- Trefferstopp darf den festen Zeitschritt nicht verschieben. Er pausiert nur das Zeichnen-Update,
+  die Simulation holt danach nicht auf (Akkumulator wird nicht gefüllt).
+- Eigene Trigonometrie würde die Rust-Parität erneut berühren. Deshalb erst messen, dann
+  entscheiden.
+
 ---
 
 ### Phase 4 – Battle-Einstellungen, Sudden Death, Umwelt (v0.7) · L · *W7*
 
 | # | Aufgabe |
 | --- | --- |
-| 4.1 | Szene **Battle einrichten**: Teams wählen (vorerst Ad-hoc-Teams), Karte/Generator, Schema wählen |
+| 4.1 | Szene **Battle einrichten**: Teams wählen (vorerst Ad-hoc-Teams), Karte/Generator, Schema wählen. *Grundversion existiert seit Phase 0; hier kommen Generator-Regler, Vorschau und Karten-Code-Eingabe dazu* |
 | 4.2 | **Schema-Editor** mit Reitern: Runden · Würmer · Waffen (Tabelle: Munition, Verzögerung, Kiste, Stärke) · Kisten · Terrain · Umwelt · Sudden Death · Regeln. Speichern, Laden, Duplizieren, Zurücksetzen |
 | 4.3 | Vorlagen: Standard, Schnell (20 s), Profi (wenig Waffen, kein Wind-Zufall), Chaos (alles verrückt, viele Kisten), Festung (Burgkarten, Bauphase), Nur Werkzeuge (Seil-Rennen) |
 | 4.4 | Sudden Death: Auslöser nach Runden-Minuten, Modi Wasser steigt / HP auf 1 / beides / Unentschieden |
 | 4.5 | Umweltgefahren: Wasseranstieg pro Runde, Blitz (zufälliger Einschlag pro Runde), Meteoritenschauer, Windböen; Gravitation global |
 | 4.6 | Terrain-Optionen: Themen (Erde, Eis rutschig, Mond, Lava, Süßigkeiten), unzerstörbares Terrain, Generator-Regler (Inseln, Höhlen, Plattformen, Rauheit), Wasserspiegel |
 | 4.7 | Wechseltimer (Hotseat-Übergabe-Zeit mit „Bereit?“-Bildschirm), Wurmauswahl reihum/frei |
+| 4.8 | **Karten-Codes** (B.7): Anzeige im Pausenmenü und auf dem Ergebnisbildschirm („Code kopieren“ in die Zwischenablage über `pygame.scrap`, Fallback: Text zum Abtippen), Eingabefeld im Battle-Setup mit Prüfzeichen-Kontrolle |
+| 4.9 | **Party-Regeln:** Schema-Gruppe `party` (an/aus, Liste erlaubter Regeln, „neue Regel alle N Runden“). Regeln als Daten, die Schema-Werte für eine Runde überschreiben: Nur Nahkampf, Doppelter Wind, Kistenregen, Mondschwerkraft, Halbe Zugzeit, Alle Waffen unbegrenzt, Glatteis, Minenfeld (5 Minen zufällig). Ansage als Banner zu Rundenbeginn. Zufall aus dem Strom „party“ |
 
 **Abnahme:** Jede Schema-Option hat einen Test, der ihren Effekt nachweist (parametrisiert).
 Gespeichertes Schema lädt identisch (Rundlauf-Test). Ein Schema der Version 1 lädt auch nach einer
-Feldergänzung (Migrationstest).
+Feldergänzung (Migrationstest). Karten-Code: Rundlauf-Test für alle mitgelieferten Karten und
+Schemata; ein vertauschtes Zeichen wird erkannt; Code → Partie ergibt dieselbe Karte wie die
+Ausgangspartie (CRC). Jede Party-Regel hat einen Effekt-Test und wird nach ihrer Runde
+zurückgesetzt.
 
 ---
 
@@ -578,10 +792,40 @@ Feldergänzung (Migrationstest).
 | 5.4 | KI-Profile (B.5) + generischer Planer über `AIHint`; Stufe pro Team im Battle-Setup überschreibbar |
 | 5.5 | Sprechblasen + Kommentator-Zeilen nach Ereignissen (Sprachpakete als JSON-Textlisten) |
 | 5.6 | Erfolge (lokal, `progress.json`) |
+| 5.7 | **KI-Persönlichkeiten** (B.5): Feld im KI-Profil, Auswahl pro KI-Team im Team-Editor, passende Sprechblasen-Zeilen im Sprachpaket |
+| 5.8 | **Rache-Gedächtnis:** `Match` merkt sich pro Wurm den letzten Angreifer (aus `Damage.source` + Schütze). Der Wurm schaut wütend, sobald dieser am Zug ist, und bekommt eine Sprechblase („Du schon wieder!“). Die Rächer-KI nutzt es |
+| 5.9 | **Handicap pro Team** im Battle-Setup: Gesundheit (50–200 %), Bonus-Startwaffen (Liste), Zugzeit (±50 %). Wird in Statistik und Erfolgen markiert |
 
 **Abnahme:** KI-Turnier-Test (headless, 30 Seeds): Jede höhere Stufe gewinnt gegen die
 niedrigere in ≥ 65 % der Partien; Experte trifft auf flachem Gelände bei Windstille ≥ 80 %.
-Teams überleben Speichern/Laden und Umbenennen.
+Teams überleben Speichern/Laden und Umbenennen. Persönlichkeiten unterscheiden sich messbar im
+Turnier (z. B. Pyromane: höchster Anteil Ketten; Feigling: niedrigste Eigenschaden-Quote).
+Rache-Ziel und Handicap haben Logiktests.
+
+---
+
+### Phase 5b – Partien per Datei (v0.8.x) · M · *aus A.3b*
+
+**Ziel:** Zwei Menschen an verschiedenen Orten spielen eine Partie, indem sie nach jedem Zug eine
+kleine Datei austauschen (Mail, Messenger, geteilter Ordner). Es gibt keinen Server und keine
+Netzwerk-Abhängigkeit.
+
+| # | Aufgabe |
+| --- | --- |
+| 5b.1 | Zugdatei-Format (B.7) mit Laden, Speichern und Migration; Zustands-CRC über Terrain, Würmer, Objekte, Feuer, Munition und Phase |
+| 5b.2 | **Ablauf im Menü:** „Fernpartie“ → Neue Partie (Teams als „hier“ oder „fern“ markieren, Karte, Schema) → eigener Zug → Datei wird gespeichert, Ordner öffnet sich. „Zug laden“ (Dateidialog bzw. Ziehen ins Fenster per `DROPFILE`) → das Spiel spielt den gegnerischen Zug als Replay ab (überspringbar) → eigener Zug |
+| 5b.3 | **Sicherheit gegen Abweichungen:** CRC nach jedem nachgespielten Zug prüfen. Bei Abweichung: klare Meldung mit Zugnummer, Spielversion und Physik-Backend beider Seiten, Partie wird nicht fortgesetzt |
+| 5b.4 | **Versionen:** Abweichende Spielversion → Warnung. Abweichender Kernel ist erlaubt, wenn 3b.6 Gleichheit nachgewiesen hat |
+| 5b.5 | Liste offener Fernpartien (Nutzerordner `remote/`) mit „Du bist dran“ und letztem Zugdatum |
+| 5b.6 | Optional: Ordner beobachten. Liegt eine neue Zugdatei in einem gewählten Ordner (z. B. Dropbox), meldet das Hauptmenü sie |
+
+**Abnahme:** Ein Test spielt eine Partie über 10 Züge zwischen zwei getrennten `Match`-Instanzen,
+die nur Zugdateien austauschen. Der Endzustand ist identisch mit derselben Partie im Hotseat.
+Eine manipulierte Datei (geänderter Befehl) wird über den CRC erkannt. Die Datei einer 30-Züge-
+Partie ist kleiner als 100 KB. Der CI-Test aus 3b.6 läuft auch mit einer Zugdatei.
+
+**Risiko:** Ist 3b.6 auf Windows und Linux nicht gleich, funktionieren Fernpartien nur zwischen
+gleichen Systemen. Das wird dann in der Partie angezeigt, statt still falsch zu laufen.
 
 ---
 
@@ -654,10 +898,14 @@ nicht kennt). Fortschritt bleibt nach Neustart erhalten.
 | 10.3 | Spielmodi König des Hügels, Kopfgeld, Schatzsuche (über Missionsziele realisiert) |
 | 10.4 | Tägliche Herausforderung |
 | 10.5 | Gamepad-Unterstützung, Tastenbelegung in Optionen |
-| 10.6 | Leistungs- und Balance-Pass (Waffenwerte aus KI-Turnier-Statistik), PyInstaller-Build prüfen |
+| 10.6 | Leistungs- und Abschluss-Balance mit dem Turnier aus 3b (jetzt alle ca. 45 Waffen), PyInstaller-Build prüfen (inkl. Rust-Kernel in der exe) |
+| 10.7 | **Zuschauermodus:** Hinter dem Hauptmenü läuft eine KI-gegen-KI-Partie (zufällige Karte, Effekte reduziert, ohne HUD). Nach Spielende startet automatisch eine neue |
+| 10.8 | **GIF-Export:** „Letzte Runde als GIF“ im Pausen- und Ergebnisbildschirm. Spielt das Eingabeprotokoll unsichtbar nach, rendert jedes zweite Frame in halber Auflösung und schreibt eine GIF mit Pillow (neue optionale Abhängigkeit) in den Nutzerordner `clips/` |
+| 10.9 | **Barrierefreiheit:** 2 farbenblind-taugliche Paletten, Teams zusätzlich mit Muster (Streifen/Punkte) an Lebensbalken und Namen, HUD-Skalierung 100/125/150 %, „Effekte reduziert“ aus 3b.4, Zielhilfe-Linie (optional) |
 
 **Abnahme 1.0:** Alle Wünsche W1–W10 sind abgedeckt und getestet, Build startet auf einem Rechner
-ohne Python, 60 FPS bei 4 Teams × 4 Würmern auf der Referenzmaschine.
+ohne Python, 60 FPS bei 4 Teams × 4 Würmern auf der Referenzmaschine. GIF einer 30-s-Runde ist
+kleiner als 8 MB. Zuschauermodus läuft 10 Minuten ohne Hänger (Smoke-Test mit Zeitraffer).
 
 ---
 
@@ -668,15 +916,17 @@ ohne Python, 60 FPS bei 4 Teams × 4 Würmern auf der Referenzmaschine.
 | 0.3 | Fundament | (intern) alles Weitere wird schneller |
 | 0.4 | Bewegung, Animation, Kollision | Würmer fühlen sich lebendig an |
 | 0.4.x | Rust-Kernel | Luft für viele Objekte und eine genauere KI |
-| 0.5 | Waffen-Welle 1 | 16 Waffen, Waffenmenü |
-| 0.6 | Objekte & Kisten | Ketten, Kisten, Minen |
-| 0.7 | Battle-Einstellungen & Umwelt | jedes Spiel anders einstellbar |
-| 0.8 | Teams & KI-Stufen | eigene Teams, faire KI |
+| 0.5 | Waffen-Welle 1 ✔ | 16 Waffen, Waffenmenü |
+| 0.6 | Objekte & Kisten ✔ | Ketten, Kisten, Minen |
+| 0.6.x | Spielgefühl & Balance | Treffer mit Wucht, faire Waffen, Turnier-Werkzeug |
+| 0.7 | Battle-Einstellungen & Umwelt | jedes Spiel anders einstellbar, Karten-Codes, Party-Regeln |
+| 0.8 | Teams & KI-Stufen | eigene Teams, faire KI mit Persönlichkeit, Handicap |
+| 0.8.x | Partien per Datei | Mehrspieler über Distanz ohne Server |
 | 0.9 | Werkzeuge | Seil, Jetpack, Bungee |
 | 0.10 | Verrückte Waffen | ca. 45 Waffen insgesamt |
 | 0.11 | Karten-Editor | eigene Welten |
 | 0.12–0.14 | Missionen, Tutorials, Kampagne | Einzelspieler-Inhalt |
-| 1.0 | Spaß & Politur | Sound, Replays, Modi |
+| 1.0 | Spaß & Politur | Sound, Replays, Modi, Zuschauermodus, GIFs, Barrierefreiheit |
 
 ### C.3 Offene Fragen (mit meiner Standardannahme)
 
@@ -686,3 +936,23 @@ ohne Python, 60 FPS bei 4 Teams × 4 Würmern auf der Referenzmaschine.
 4. **Kampagnen-Ton:** humorvoll mit eigener kleiner Geschichte (Annahme), z. B. „Die Würmer erobern die vier Elemente zurück“.
 5. **Maximale Teamanzahl:** 8 Teams × 8 Würmer (Annahme), Leistungsbudget wird darauf ausgelegt.
 6. **`pygame_gui` als neue Abhängigkeit** für Editoren und Formulare (Annahme, ADR-0004). Alternative: eigenes Mini-Widget-Set.
+7. **Wer spielt hauptsächlich?** Annahme: Hotseat mit Freunden/Familie und allein gegen die KI.
+   Wenn Fernpartien wichtiger sind, rückt Phase 5b direkt hinter Phase 4.
+8. **Veröffentlichung:** Annahme: nach 1.0 als exe (z. B. itch.io). Bis dahin bleibt es ein privates
+   Projekt, der Browser-Spike (Teil D) erst danach.
+9. **Stärke der Effekte:** Annahme: Standard „voll“, aber dezent (Wackeln max. 6 px). Abschaltbar.
+10. **Neue optionale Abhängigkeit Pillow** nur für den GIF-Export (Annahme). Ohne Pillow ist der
+    Knopf ausgegraut.
+
+---
+
+## Teil D – Nach 1.0 (bewusst später)
+
+| Thema | Erster Schritt | Warum später |
+| --- | --- | --- |
+| **Browser-Version (pygbag)** | Spike: Schnellspiel ohne Rust im Browser, 60 FPS mit 2×3 Würmern messen | Rust-Kernel fehlt im Browser; Dateizugriff, Audio und Leistung ungeklärt |
+| **Live-Mehrspieler (LAN/Online)** | Lockstep über dieselben Befehle wie die Zugdateien aus 5b, Relais-Server minimal | Braucht Netzcode, Verbindungsabbrüche, Latenzausgleich |
+| **Nachrutschendes Terrain** | Lose Pixel-Inseln nach Explosionen erkennen (Flutfüllung) und als fallende Körper simulieren | Leistung und Rust-Parität; ändert das Spielgefühl grundlegend |
+| **Fahrzeuge und Geschütze** | Ein stationäres Geschütz als Kartenobjekt | Neue Steuerung, neue KI |
+| **Waffen-Basteln** | Kisten-Teile + Rezeptliste als Daten | Erst sinnvoll, wenn das Kistensystem im Spieltest überzeugt |
+| **Mod-Ordner** | Waffen-Definitionen als JSON aus dem Nutzerordner laden (Register erlaubt das schon) | Sicherheits- und Kompatibilitätsfragen |
