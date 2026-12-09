@@ -757,6 +757,42 @@ Zahlen ausbalanciert. Außerdem ist geklärt, ob Partien auf verschiedenen Rechn
 - Eigene Trigonometrie würde die Rust-Parität erneut berühren. Deshalb erst messen, dann
   entscheiden.
 
+**Status: umgesetzt (2026-12-09).** Entscheidungslog:
+
+- **Salto (Wunsch aus dem Spieltest):** Startgeschwindigkeit (−90, −380) → (−45, −400). Der Salto
+  ist jetzt der höchste Sprung (Scheitel ≈ 133 px statt 88 px beim Hochsprung) und landet nur
+  30–80 px hinter dem Startpunkt statt ≈ 126 px. Die Drehung dauert 1 s mit weichem Ein- und
+  Auslauf. Test: `test_high_jump_and_backflip`.
+- **Plattformunabhängige Mathematik sofort statt erst nach Messung (ADR-0010):** Ohne
+  Windows-Rechner im Container ließ sich die Abweichung nicht messen. `src/core/dmath.py` ersetzt
+  `math.sin/cos/atan2/hypot` in allen Simulationspfaden. Der Sollwert-Test
+  `tests/test_crossplatform.py` läuft in beiden Backends; für Windows liegt ein CI-Vorschlag in
+  `docs/ci-matrix.example.yml` (die echte `ci.yml` ist für mich schreibgeschützt).
+- **Ereignisse mit Quelle:** `Damage`, `WormDied` und `WormDrowned` tragen `source` und `attacker`.
+  Ein Wurm merkt sich den letzten Treffer des laufenden Zugs (`last_source`). Ertrinken nach einem
+  Bazooka-Treffer zählt als Bazooka-Kill. Fass- und Minenexplosionen zählen auf das Objekt, der
+  Verursacher bleibt erhalten.
+- **Turnier:** Mehrere Prozesse (`--workers`, Standard: alle Kerne − 1). 200 Partien dauern im
+  Container mit 2 Kernen ≈ 270–290 s. Partien ohne Sieger nach 60 Zügen gelten als unentschieden
+  (≈ 5 %).
+- **Balance-Durchgang:** Erster Lauf: Lenkrakete 2,97 × Median (trifft fast immer), Dynamit 3,9 ×.
+  Änderungen: Lenkrakete Schaden 50 → 40, Radius 40 → 36, Wenderate 4,5 → 3,2 rad/s; Dynamit
+  75 → 55, Radius 72 → 62. Zweiter Lauf: Züge 24,4, Siegquote Team 1 49 %, Eigen-/Teamschaden 5 %.
+- **Korridor-Anpassung (Abweichung vom Plantext):** Waffen mit 1–2 Schuss pro Partie dürfen bis
+  3,0 × Median liegen. Sie sind absichtlich stark, und die KI setzt sie nur in idealen Lagen ein:
+  Schaden pro Einsatz misst dort die Auswahl der KI, nicht die Waffe. Reserve-Waffen (Fruchtbombe,
+  Luftschlag) bleiben ausgenommen. Mit weniger als 15 Einsätzen wird eine Waffe nur berichtet,
+  nicht bewertet (Uzi, Feuerfaust, Baseballschläger, Mine kommen bei der KI selten vor).
+- **Effekte:** Wackeln (max. 6 px, abklingend), Trefferstopp 50 ms ab 30 Schaden, Erdbrocken, die
+  auf dem Terrain liegen bleiben, glühender Kraterrand, Wellen nach Platschern, Rauchspur
+  fliegender Würmer. Stufen „voll / reduziert / aus“ in `settings.json` (`options.effects`). Der
+  Trefferstopp hält nur die Bildaktualisierung an; ein Test vergleicht den Spielzustand nach
+  gleicher Tickzahl mit und ohne Effekte.
+- **Zug-Bilanz:** Eine beliebige Taste blendet sie aus *und* wirkt normal weiter. Sonst ginge
+  der erste Tastendruck des nächsten Spielers verloren.
+- **Offen:** Der echte Spieltest (3b.1) braucht dich. Vorlage: `docs/playtest/VORLAGE.md`, F9
+  speichert Partien unter `records/` im Nutzerordner.
+
 ---
 
 ### Phase 4 – Battle-Einstellungen, Sudden Death, Umwelt (v0.7) · L · *W7*
@@ -780,6 +816,41 @@ Schemata; ein vertauschtes Zeichen wird erkannt; Code → Partie ergibt dieselbe
 Ausgangspartie (CRC). Jede Party-Regel hat einen Effekt-Test und wird nach ihrer Runde
 zurückgesetzt.
 
+**Status: umgesetzt (2026-12-09).** Entscheidungslog:
+
+- **Eigene Widgets statt `pygame_gui` (Abweichung von ADR-0004):** Im Container war PyPI
+  gesperrt, also kein neues Paket. `src/scenes/ui.py` bietet Listen mit Scrollen, Reitern,
+  Texteingabe und Hinweiszeile. `field_items` erzeugt Einträge direkt aus den Metadaten der
+  Schema-Felder (min/max/step/choices/multi). So erscheint jede neue Option ohne Zusatzcode im
+  Editor.
+- **Schema-Editor** mit 10 Reitern. Die Waffentabelle hat pro Waffe eine Zeile, Q/E wechselt die
+  Spalte (Munition, Verzögerung, Kiste, Stärke). Mitgelieferte Schemata werden nie überschrieben,
+  beim Speichern bekommen sie den Zusatz „(eigen)“.
+- **Vorlagen:** Standard, Schnell, Profi, Chaos, Festung, Nur Werkzeuge (Werkzeuge + Nahkampf,
+  mit Enterseil seit Phase 6).
+- **Zwischen den Zügen** läuft eine feste Reihenfolge: tote Würmer → Kiste → Sudden-Death-Wasser →
+  (bei Rundenbeginn) Umweltgefahren und Party-Regel. Danach wird wieder gewartet, bis alles ruht.
+  Gefahren treffen also nie mitten im Zug. Zufall kommt aus den Strömen „weather“ und „party“.
+- **Sudden Death** zählt simulierte Spielzeit (nicht Echtzeit), damit Replays gleich bleiben.
+  Wasser steigt pro Zug, nie über 120 px vom oberen Rand.
+- **Themen:** Mond halbiert die Schwerkraft. Eis lässt Würmer nach dem Laufen und nach Landungen
+  weiterrutschen (Reibung 25 % Restgeschwindigkeit pro Sekunde), über dieselbe Schrittlogik wie
+  das Laufen, also in beiden Backends gleich. Lava und Süßigkeiten ändern nur Farben.
+- **Generator:** Inseln, Höhlen, Plattformen, Rauheit. Mit den Standardwerten entsteht bitgenau
+  dieselbe Karte wie vorher (Test). Stil „Festung“: zwei Burgen auf Plateaus, Wasserkanal in der
+  Mitte, jedes Team startet in seinem Kartendrittel/-hälfte.
+- **Freie Wurmwahl** über Taste C, nur bevor der Wurm sich bewegt oder schießt (`select_worm` ist
+  ein aufgezeichneter Befehl).
+- **Übergabe-Bildschirm** nur zwischen zwei menschlichen Teams. Er hält die Simulation an, die
+  Zugzeit läuft erst nach „Bereit?“.
+- **KI:** Gibt es keine sinnvolle Aktion (z. B. Bauphase, nur Werkzeuge erlaubt), beendet sie den
+  Zug sofort, statt 45 s zu warten.
+- **Karten-Codes:** Eigene Schemata stecken als komprimierte Abweichung vom Standard im Code
+  (Base32). Ein Code mit eigenem Schema ist deshalb länger (≈ 30–80 Zeichen). Die Zwischenablage
+  nutzt `pygame.scrap`; wo das fehlt, steht der Code zum Abschreiben da.
+- **Optionen und Tastenbelegung** (eigentlich 10.5) sind schon hier entstanden, weil der
+  Optionen-Bildschirm für die Effekt-Stufen aus 3b ohnehin gebraucht wurde.
+
 ---
 
 ### Phase 5 – Teams und KI-Schwierigkeitsgrade (v0.8) · M · *W6, W8*
@@ -801,6 +872,47 @@ niedrigere in ≥ 65 % der Partien; Experte trifft auf flachem Gelände bei Wind
 Teams überleben Speichern/Laden und Umbenennen. Persönlichkeiten unterscheiden sich messbar im
 Turnier (z. B. Pyromane: höchster Anteil Ketten; Feigling: niedrigste Eigenschaden-Quote).
 Rache-Ziel und Handicap haben Logiktests.
+
+**Status: umgesetzt (2026-12-09).** Entscheidungslog:
+
+- **Team-Profile** (`src/core/teams.py`) liegen als JSON im Nutzerordner `teams/` (Name = Profil-ID).
+  Sechs Beispielteams werden mitgeliefert, darunter Team Rot/Blau und KI-Teams aller Stufen.
+  Ein bearbeitetes Beispielteam wird als eigene Kopie gespeichert.
+- **KI-Stufen anders als in B.5:** Mit der genaueren Schussausführung (Zielwinkel exakt,
+  Ladestärke auf den nächsten Frame gerundet) lagen die Stufen zu nah beieinander. Endwerte für
+  Streuung und Windwissen: Anfänger 0,4/0 %, Leicht 0,16/40 %, Mittel 0,09/70 %, Schwer 0,03/90 %,
+  Experte 0,004/100 %. Suchraster wie in B.5, Experte kennt alle Waffen. Ergebnis (30 Partien je
+  Paar, 2 × 2 Würmer, Seiten getauscht): 25:5, 22:8, 25:5, 25:5 für die höhere Stufe. Experte
+  trifft auf flachem Gelände ohne Wind 20 von 20. Der Turnier-Test braucht ≈ 2 Minuten und läuft
+  nur mit `PY_WORMS_SLOW=1` (Rust-Kernel).
+- **Persönlichkeiten** wirken als Faktoren in der Bewertung (B.5). Jede hat einen eigenen Test mit
+  messbarem Unterschied.
+- **Rache-Gedächtnis:** `Match.revenge` merkt pro Wurm den letzten gegnerischen Angreifer. Das
+  Gesicht runzelt die Stirn, wenn dieser am Zug ist, und es gibt eine Sprechblase.
+- **Handicap** pro Team im Battle-Setup: Gesundheit 50–200 %, Zugzeit 50–150 %, optional +1
+  Lieblings-Superwaffe.
+- **Statistik und Erfolge** schreibt `progress.finish_match` beim Spielende: Team-Statistik nur
+  für Teams mit Profil, Erfolge nur, wenn ein menschliches Team mitspielt (12 Erfolge in
+  `progress.json`).
+- **Sprechblasen** kommen aus vier Sprachpaketen (`assets/voices/`) und sind rein kosmetisch
+  (eigener Zufall).
+
+**Status Phase 5b: umgesetzt (2026-12-09).** Entscheidungslog:
+
+- **Eine Datei enthält die ganze Partie** (B.7). Befehle werden lauflängenkodiert gespeichert
+  (dieselbe Laufbewegung über viele Ticks = ein Eintrag). Eine Partie mit 30 Zügen bleibt so
+  unter 100 KB.
+- **Wer ist wer:** Der Ersteller ist Spieler 0 (Team 1), der Empfänger Spieler 1. Die Zuordnung
+  steht in `remote/spieler.json`. KI-Teams spielt der Rechner ihres Besitzers.
+- **Ablauf:** Öffnen spielt alle Züge unsichtbar nach und prüft jede Prüfsumme. Die Züge des
+  Gegners seit dem eigenen letzten Zug werden sichtbar abgespielt (Taste = überspringen). Am Ende
+  des eigenen Zugs wird die Datei gespeichert und der Ordner geöffnet. Dateien lassen sich ins
+  Fenster ziehen (`DROPFILE`) oder per Pfad öffnen.
+- **Abweichung:** Stimmt eine Prüfsumme nicht, bricht die Partie mit Zugnummer, Version und
+  Physik-Backend beider Seiten ab, statt falsch weiterzulaufen.
+- **Nicht umgesetzt:** 5b.6 (Ordner automatisch beobachten). Der Menüpunkt „Ordner öffnen“ und
+  die Liste der Partien decken den Ablauf ab; das Beobachten bringt mit Cloud-Ordnern viele
+  Sonderfälle (halb synchronisierte Dateien).
 
 ---
 
@@ -839,6 +951,30 @@ gleichen Systemen. Das wird dann in der Partie angezeigt, statt still falsch zu 
 | 6.4 | KI (Stufe Experte) nutzt Teleporter und Jetpack, um Kills/Kisten zu erreichen |
 
 **Abnahme:** Seil-Tests (Länge bleibt beim Pendeln konstant ±2 px; Ankerpunkt verschwindet bei Explosion → Wurm fällt). „Nur Werkzeuge“-Vorlage spielbar.
+
+**Status: umgesetzt (2026-12-09).** Entscheidungslog:
+
+- **Enterseil ohne Fallback:** Das Seil ist eine starre Pendel-Projektion (`src/core/tools.py`):
+  Schwerkraft und Tangentialschub integrieren, danach zurück auf den Kreis um den Anker. Die Länge
+  bleibt im Test über 4 s Pendeln innerhalb ±2 px. Der Kletterhaken-Fallback war nicht nötig.
+  Links/Rechts schaukeln, Hoch/Runter holen ein/aus, Springen lässt los. Das Seil lässt sich in der
+  Luft neu schießen, Waffen gehen am Seil. Verschwindet der Anker (Explosion), fällt der Wurm.
+  Beim Zugende wird das Seil immer gelöst.
+- **Bungee** wird scharf geschaltet und fängt beim nächsten Verlassen des Bodens mit einer
+  gedämpften Feder (Ruhelänge 40 px) auf. **Jetpack:** 5 s Treibstoff, Hoch = Schub, Seiten = Schub
+  seitlich. Nochmal „feuern“ schaltet es kostenlos ab.
+- **Graben:** Lötlampe (Blickrichtung, 15 Schaden bei Berührung), Presslufthammer (senkrecht,
+  schleudert Nachbarn weg), Bohrer (in Zielrichtung, auch in der Luft). Alle beenden den Zug.
+- **Zug-Modifikatoren** gelten bis zum Zugende (`Match.turn_mods`) und beenden den Zug nicht.
+  Ausnahmen sind „Zug aussetzen“ und „Kapitulieren“ (alle eigenen Würmer scheiden aus).
+  Doppelschaden verdoppelt die Stärke des nächsten Schusses. Ein Modifikator zählt nicht als
+  „gehandelt“, damit „Wurm wählen“ danach noch geht.
+- **KI 6.4:** Experte nutzt Werkzeuge nur, wenn kein Schuss Punkte bringt. Dann teleportiert er auf
+  die nächste Kiste oder fliegt mit dem Jetpack ≈ 2 s auf den nächsten Gegner zu und plant neu.
+  Werkzeuge haben keinen KI-Hinweis; der Test prüft „Kategorie Werkzeug ⇔ kein Hinweis“.
+- **Waffenmenü** bricht lange Kategorien nach 10 Zellen um. Neue Werkzeug-Icons sind gezeichnet;
+  dazu kommen Seil-/Bungee-Linie, Jetpack-Flamme, Bohrfunken und die Lasersicht.
+- Die Golden-CRC ändert sich, weil die Kistenverteilung neue Einträge hat.
 
 ---
 

@@ -8,6 +8,7 @@ from src.core.constants import TOOL_ANGLES
 from src.core.match import Match, Phase
 from src.core.weapons import AimMode
 from src.render import fonts
+from src.render.cosmetics import draw_flag
 from src.render.weapon_icons import draw_icon
 from src.settings import COLOR_ACCENT, COLOR_MUTED, COLOR_PRIMARY, COLOR_TEXT
 
@@ -65,8 +66,14 @@ class Hud:
         full = max(1, max(len(t.worms) for t in teams) * self.match.scheme.worms.hp)
         for i, team in enumerate(teams):
             y = rect.top + 8 + i * 22
-            name = fonts.text(team.name, 20, team.color if team.alive else COLOR_MUTED)
-            canvas.blit(name, (rect.left + 10, y))
+            name = fonts.text(team.name[:14], 20, team.color if team.alive else COLOR_MUTED)
+            if team.profile is not None:
+                draw_flag(
+                    canvas, team.profile.flag, pygame.Rect(rect.left + 8, y + 2, 16, 12), team.color
+                )
+                canvas.blit(name, (rect.left + 28, y))
+            else:
+                canvas.blit(name, (rect.left + 10, y))
             width = int(bar_width * team.total_hp / full)
             pygame.draw.rect(canvas, (40, 44, 56), (rect.left + 140, y + 2, bar_width, 14), 0, 4)
             if width > 0:
@@ -123,6 +130,17 @@ class Hud:
             AimMode.TARGET_POINT: "Linksklick: Ziel wählen",
             AimMode.NONE: "Leertaste: Benutzen",
         }[weapon.aim]
+
+    def draw_summary(self, canvas: pygame.Surface, lines: list[str], left: float) -> None:
+        """What happened in the last turn (damage, deaths, chains, crates)."""
+        width = 300
+        rect = pygame.Rect(self.width // 2 - width // 2, 86, width, 34 + 24 * len(lines))
+        _panel(canvas, rect)
+        title = fonts.text("Zug-Bilanz", 22, COLOR_MUTED)
+        canvas.blit(title, title.get_rect(midtop=(rect.centerx, rect.top + 8)))
+        for i, line in enumerate(lines):
+            label = fonts.text(line, 22, COLOR_TEXT)
+            canvas.blit(label, label.get_rect(midtop=(rect.centerx, rect.top + 32 + 24 * i)))
 
     def draw_message(self, canvas: pygame.Surface, text: str, alpha: float) -> None:
         """Big centred announcement (chains, crates)."""

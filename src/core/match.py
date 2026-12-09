@@ -4,9 +4,11 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from src.core import rules, tools
 from src.core.constants import (
     AIM_MAX,
     AIM_MIN,
+    AIM_SPEED,
     CHARGE_TIME,
     DEFAULT_WORM_NAMES,
     SETTLE_MIN_TIME,
@@ -15,9 +17,18 @@ from src.core.constants import (
 )
 from src.core.crates import draw_content
 from src.core.entities import JumpKind, MapObject, ObjectKind, Worm
-from src.core.events import ChainReaction, CrateSpawned, GameOver, TurnStarted, WeaponFired
+from src.core.events import (
+    CrateSpawned,
+    Damage,
+    GameOver,
+    TurnStarted,
+    WeaponFired,
+    WormSelected,
+)
 from src.core.rng import RngStreams
 from src.core.scheme import GameScheme
+from src.core.stats import MatchStats
+from src.core.teams import Handicap, TeamProfile
 from src.core.terrain import Terrain
 from src.core.weapons import AimMode, FireContext, WeaponDef, all_weapons, get_behavior, get_weapon
 from src.core.world import World
@@ -42,9 +53,12 @@ COMMANDS = frozenset(
         "set_bounce",
         "set_target",
         "rotate_tool",
+        "select_worm",
     }
 )
 FUSE_CHOICES = (1, 2, 3, 4, 5)
+GUST_INTERVAL = 3.0  # s between wind changes when gusts are on
+GUST_STRENGTH = 0.35
 
 
 class Phase(Enum):
@@ -66,6 +80,10 @@ class TeamConfig:
     name: str
     color: tuple[int, int, int]
     is_ai: bool = False
+    difficulty: str = "mittel"
+    personality: str = "ausgewogen"
+    handicap: Handicap = field(default_factory=Handicap)
+    profile: TeamProfile | None = None
 
 
 @dataclass(eq=False)
@@ -77,6 +95,10 @@ class Team:
     ammo: dict[str, int] = field(default_factory=dict)
     next_worm: int = 0
     weapon_key: str = "bazooka"
+    difficulty: str = "mittel"
+    personality: str = "ausgewogen"
+    handicap: Handicap = field(default_factory=Handicap)
+    profile: TeamProfile | None = None
 
     @property
     def alive(self) -> bool:
@@ -102,6 +124,10 @@ class Match:
         for team in teams:
             for weapon in all_weapons():
                 team.ammo.setdefault(weapon.key, self.scheme.weapon(weapon.key).ammo)
+            for key, extra in team.handicap.extra_weapons.items():
+                if team.ammo.get(key, 0) >= 0:
+                    team.ammo[key] = team.ammo.get(key, 0) + extra
+        self.revenge: dict[int, Worm] = {}  # id(worm) -> last enemy that hurt it
         self.phase = Phase.SETTLING
         self.team_index = -1
         self.active_worm: Worm = teams[0].worms[0]
@@ -119,10 +145,17 @@ class Match:
         self.bounce_low = False  # "-" / "+"
         self.target: tuple[float, float] | None = None  # chosen point (homing missile)
         self.tool_rotation = 0  # girder rotation step
-        self.stats: dict[str, Any] = {"longest_chain": 0, "chains": 0, "crates": 0}
-        self._crate_rolled = False
+        self.stats = MatchStats().attach(world.bus)
+        world.bus.subscribe(Damage, self._remember_attacker)
+        self.elapsed = 0.0  # simulated match time (sudden death)
+        self.sudden_death = False
+        self.party_rule: str | None = None
+        self.base_wind_acceleration = world.wind_acceleration
+        self.acted = False  # the active worm moved or fired this turn (no worm switching)
+        self.turn_mods: set[str] = set()  # modifiers bought for this turn
+        self._gust_timer = GUST_INTERVAL
+        self._between_done = False
         world.crate_handler = self._collect_crate
-        world.bus.subscribe(ChainReaction, self._on_chain)
         self._start_next_turn()
 
     @classmethod
@@ -144,13 +177,37 @@ class Match:
         teams = []
         for team_index, config in enumerate(configs):
             worms = []
-            for _ in range(count):
+            own = config.profile.worm_names(count) if config.profile else []
+            hp = max(1, round(scheme.worms.hp * config.handicap.hp_percent / 100))
+            for index in range(count):
                 x, y = positions.pop()
                 name = names.pop() if names else f"Wurm {len(world.worms) + 1}"
+                if index < len(own):
+                    name = own[index]
                 facing = 1 if x < terrain.width / 2 else -1
-                worm = Worm(name, team_index, hp=scheme.worms.hp, facing=facing, x=x, y=y)
+                worm = Worm(name, team_index, hp=hp, facing=facing, x=x, y=y)
                 worms.append(world.add_worm(worm))
-            teams.append(Team(config.name, config.color, config.is_ai, worms))
+            teams.append(
+                Team(
+                    config.name,
+                    config.color,
+                    config.is_ai,
+                    worms,
+                    difficulty=config.difficulty,
+                    personality=config.personality,
+                    handicap=config.handicap,
+                    profile=config.profile,
+                )
+            )
+        if scheme.terrain.style == "festung":
+            # Each team in its own part of the map (castle), from left to right.
+            share = terrain.width / len(teams)
+            for index, team in enumerate(teams):
+                region = (index * share, (index + 1) * share)
+                spots = world.spawn_positions(count, rng.stream("spawn"), region)
+                for worm, (x, y) in zip(team.worms, spots, strict=True):
+                    worm.x, worm.y = x, y
+                    worm.facing = 1 if x < terrain.width / 2 else -1
         world.place_objects(ObjectKind.BARREL, scheme.objects.barrels, SPAWN_CLEARANCE)
         world.place_objects(ObjectKind.MINE, scheme.objects.mines, SPAWN_CLEARANCE)
         return cls(world, teams, rng, scheme)
@@ -170,7 +227,9 @@ class Match:
     def is_available(self, weapon: WeaponDef, team: Team | None = None) -> bool:
         """Has ammo and its scheme delay (in rounds) has passed."""
         delayed = self.round_number <= self.scheme.weapon(weapon.key).delay
-        return self.ammo(weapon, team) != 0 and not delayed
+        if delayed or not rules.weapon_allowed(self, weapon):
+            return False
+        return self.ammo(weapon, team) != 0 or rules.unlimited_ammo(self)
 
     def has_ammo(self, weapon: WeaponDef) -> bool:
         return self.is_available(weapon)
@@ -206,10 +265,29 @@ class Match:
                 self._record("select_weapon_key", key)
             self.active_team.weapon_key = key
 
+    def select_worm(self) -> None:
+        """Free worm selection (scheme): switch to the next worm before acting."""
+        free = self.scheme.turn.worm_select == "frei" or "selectworm" in self.turn_mods
+        if not (self.can_act and free) or self.acted:
+            return
+        team = self.active_team
+        alive = [w for w in team.worms if w.alive]
+        if len(alive) < 2:
+            return
+        self._record("select_worm")
+        index = alive.index(self.active_worm) if self.active_worm in alive else -1
+        self.active_worm = alive[(index + 1) % len(alive)]
+        self.world.bus.emit(WormSelected(self.active_worm))
+
     def move(self, direction: int, dt: float) -> None:
         if self.can_move and not self.charging:
+            self.acted = True
             self._record("move", direction, dt)
-            self.world.walk(self.active_worm, direction, dt)
+            worm = self.active_worm
+            if worm.rope is not None or (worm.jetpack > 0 and not worm.grounded):
+                worm.tool_input_x = direction  # swing on the rope / sideways thrust
+                return
+            self.world.walk(worm, direction, dt)
 
     def face(self, direction: int) -> None:
         if self.can_move and not self.charging:
@@ -218,14 +296,26 @@ class Match:
 
     def jump(self, kind: str = "forward") -> None:
         """kind: "forward", "high" or "backflip" (strings keep the command log serializable)."""
+        if self.can_move and not self.charging and self.active_worm.rope is not None:
+            self._record("jump", kind)
+            tools.release(self.active_worm)  # let go of the rope / bungee
+            return
         if self.can_move and not self.charging:
+            self.acted = True
             self._record("jump", kind)
             self.world.jump(self.active_worm, JumpKind(kind))
 
     def aim(self, delta: float) -> None:
+        worm = self.active_worm
+        if self.can_move and (worm.rope is not None or worm.jetpack > 0):
+            self._record("aim", delta)
+            if worm.rope is not None:  # up/down: shorter/longer rope
+                worm.tool_input_y = tools.ROPE_REEL * delta / AIM_SPEED
+            elif delta > 0:
+                worm.tool_input_y = 1.0  # thrust up
+            return
         if self.can_act:
             self._record("aim", delta)
-            worm = self.active_worm
             worm.aim = max(AIM_MIN, min(AIM_MAX, worm.aim + delta))
 
     def set_fuse(self, seconds: int) -> None:
@@ -287,6 +377,7 @@ class Match:
     def update(self, dt: float) -> None:
         dt = min(dt, MAX_DT)
         self.tick += 1
+        self.elapsed += dt
         self.world.update(dt)
         if self.phase == Phase.GAME_OVER:
             return
@@ -297,6 +388,7 @@ class Match:
             return
         if self.phase == Phase.AIMING:
             self.turn_timer -= dt
+            self._gusts(dt)
             if self.charging:
                 self.power = min(1.0, self.power + dt / CHARGE_TIME)
                 if self.power >= 1.0:
@@ -316,9 +408,10 @@ class Match:
                     for doomed in dying:
                         self.world.kill_worm(doomed)
                     self.phase_timer = SETTLE_MIN_TIME
-                elif not self._crate_rolled and len([t for t in self.teams if t.alive]) > 1:
-                    self._crate_rolled = True
-                    if self._maybe_drop_crate():
+                elif not self._between_done and len([t for t in self.teams if t.alive]) > 1:
+                    self._between_done = True
+                    crate = self._maybe_drop_crate()
+                    if rules.between_turns(self) or crate:
                         self.phase_timer = SETTLE_MIN_TIME
                 else:
                     self._start_next_turn()
@@ -332,6 +425,13 @@ class Match:
         strength = self.scheme.weapon(weapon.key).power
         if weapon.needs_target and self.target is not None:
             target_x, target_y = self.target
+        if weapon.behavior != "modifier":
+            self.acted = True  # buying a modifier still allows choosing the worm
+        else:
+            self._modifier(weapon.param("mod"))
+        if "doubledamage" in self.turn_mods and weapon.behavior != "modifier":
+            strength *= 2
+            self.turn_mods.discard("doubledamage")
         context = FireContext.for_worm(
             self.world,
             self.active_worm,
@@ -354,7 +454,7 @@ class Match:
         self.shots_left -= 1
         if self.shots_left > 0:
             return  # more shots: the worm keeps acting
-        if team.ammo.get(weapon.key, -1) > 0:
+        if team.ammo.get(weapon.key, -1) > 0 and not rules.unlimited_ammo(self):
             team.ammo[weapon.key] -= 1
         if not self.is_available(weapon):
             team.weapon_key = all_weapons()[0].key
@@ -366,7 +466,6 @@ class Match:
     # ------------------------------------------------------- crates & stats
     def _collect_crate(self, worm: Worm, crate: MapObject) -> None:
         content = crate.content
-        self.stats["crates"] += 1
         if content is None or content.weapon_key is None:
             return
         team = self.teams[worm.team_index]
@@ -374,9 +473,46 @@ class Match:
         if ammo >= 0:
             team.ammo[content.weapon_key] = ammo + content.amount
 
-    def _on_chain(self, event: ChainReaction) -> None:
-        self.stats["chains"] += 1
-        self.stats["longest_chain"] = max(self.stats["longest_chain"], event.count)
+    def _modifier(self, mod: str) -> None:
+        """Turn modifiers (Phase 6.3); they last until the end of the turn."""
+        world = self.world
+        self.turn_mods.add(mod)
+        if mod == "lowgravity":
+            world.gravity = world.base_gravity * 0.5
+        elif mod == "fastwalk":
+            world.walk_factor = 2.0
+        elif mod == "surrender":
+            for worm in self.active_team.worms:
+                if worm.alive:
+                    worm.hp = 0  # removed with the usual blast when the turn settles
+                    worm.damage_taken += 1
+
+    def _clear_turn_mods(self) -> None:
+        world = self.world
+        if "lowgravity" in self.turn_mods:
+            world.gravity = world.base_gravity * (0.5 if self.party_rule == "mond" else 1.0)
+        world.walk_factor = 1.0
+        self.turn_mods = set()
+
+    def _remember_attacker(self, event: Damage) -> None:
+        attacker = event.attacker
+        if attacker is not None and attacker.team_index != event.worm.team_index:
+            self.revenge[id(event.worm)] = attacker
+
+    def revenge_target(self, worm: Worm) -> Worm | None:
+        """The living enemy that hurt this worm last (Rache-Gedächtnis, plan 5.8)."""
+        target = self.revenge.get(id(worm))
+        return target if target is not None and target.alive else None
+
+    def _gusts(self, dt: float) -> None:
+        env = self.scheme.environment
+        if not env.gusts or not env.wind_max:
+            return
+        self._gust_timer -= dt
+        if self._gust_timer <= 0:
+            self._gust_timer = GUST_INTERVAL
+            change = self.rng.stream("weather").uniform(-GUST_STRENGTH, GUST_STRENGTH)
+            self.world.wind = round(max(-1.0, min(1.0, self.world.wind + change)), 2)
 
     def _maybe_drop_crate(self) -> bool:
         """Roll for a crate between turns; returns True when one was dropped."""
@@ -384,6 +520,15 @@ class Match:
         rng = self.rng.stream("crates")
         on_map = sum(1 for o in self.world.objects if o.kind == ObjectKind.CRATE)
         if on_map >= crates.max_on_map or rng.random() >= crates.chance:
+            return False
+        return self.drop_crate()
+
+    def drop_crate(self, force: bool = False) -> bool:
+        """Drop one crate at a random spot (`force`: ignore the limit, party rule)."""
+        rng = self.rng.stream("crates")
+        if not force and sum(1 for o in self.world.objects if o.kind == ObjectKind.CRATE) >= max(
+            1, self.scheme.crates.max_on_map
+        ):
             return False
         terrain = self.world.terrain
         for _ in range(40):
@@ -409,9 +554,16 @@ class Match:
         self.phase_timer = SETTLE_MIN_TIME
         self.charging = False
         self.power = 0.0
+        worm = self.active_worm
+        tools.release(worm)  # nobody hangs on a rope between turns
+        worm.jetpack = 0.0
+        self._clear_turn_mods()
 
     def _start_next_turn(self) -> None:
         alive_teams = [t for t in self.teams if t.alive]
+        rules.check_sudden_death(self)
+        if self.sudden_death and self.scheme.sudden_death.mode == "unentschieden":
+            alive_teams = []  # time is up: nobody wins
         if len(alive_teams) <= 1:
             self.phase = Phase.GAME_OVER
             self.winner = alive_teams[0] if alive_teams else None
@@ -435,18 +587,21 @@ class Match:
                 break
         for worm in self.world.worms:
             worm.damage_taken = 0
+            worm.last_source, worm.last_attacker = "", None
         if not self.is_available(self.weapon):
             team.weapon_key = next(
                 (w.key for w in all_weapons() if self.is_available(w)), all_weapons()[0].key
             )
         wind_max = self.scheme.environment.wind_max
         self.world.wind = round(self.rng.stream("wind").uniform(-1.0, 1.0), 2) if wind_max else 0.0
-        self.turn_timer = self.scheme.turn.turn_time
+        self.turn_timer = rules.turn_time(self) * self.active_team.handicap.time_percent / 100
         self.power = 0.0
         self.charging = False
         self.shots_left = 0
         self.target = None
-        self._crate_rolled = False
+        self.acted = False
+        self._gust_timer = GUST_INTERVAL
+        self._between_done = False
         self.active_worm.parachute = False
         self.phase = Phase.AIMING
         self.turn_number += 1

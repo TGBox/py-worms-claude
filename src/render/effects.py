@@ -2,7 +2,9 @@
 
 import math
 import random
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import pygame
 
@@ -13,18 +15,23 @@ from src.core.events import (
     Damage,
     Event,
     Explosion,
+    Lightning,
     MeleeHit,
     MineDud,
     MineTriggered,
+    PartyRuleStarted,
     Splash,
+    SuddenDeathStarted,
     Teleported,
     Tracer,
     WormDied,
     WormDrowned,
+    WormSelected,
 )
 from src.core.terrain import Terrain
 from src.render import fonts
 from src.render.camera import Camera
+from src.render.cosmetics import draw_gravestone
 from src.settings import COLOR_SOIL, COLOR_TEXT
 
 
@@ -39,6 +46,7 @@ class Particle:
     color: tuple[int, int, int]
     size: float
     gravity: float = 1.0
+    solid: bool = False  # stops on terrain (clods of earth)
 
 
 @dataclass
@@ -60,18 +68,90 @@ class TimedEffect:
 class Gravestone:
     x: float
     y: float
+    style: str = "stein"
+    color: tuple[int, int, int] = (150, 150, 160)
+
+
+SHAKE_MAX = 6.0  # px
+SHAKE_PER_DAMAGE = 0.12
+HIT_STOP = 0.05  # s, from HIT_STOP_DAMAGE damage on
+HIT_STOP_DAMAGE = 30
+
+
+@dataclass
+class Wave:
+    x: float
+    age: float
+    strength: float
 
 
 class Effects:
-    def __init__(self, seed: int = 0) -> None:
+    """Cosmetic effects. `level` (0..1) scales shake, hit stop and debris; 0 switches them off.
+
+    Nothing here feeds back into the simulation (hit stop only delays the next simulation step).
+    """
+
+    def __init__(self, seed: int = 0, level: float = 1.0) -> None:
         self.rng = random.Random(seed)
+        self.level = level
         self.particles: list[Particle] = []
         self.timed: list[TimedEffect] = []
         self.gravestones: list[Gravestone] = []
         self.banner: tuple[str, float] | None = None  # big announcement and its remaining time
+        # Callback: worm -> (gravestone style, team colour); set by the match scene.
+        self.gravestone_style: Callable[[Any], tuple[str, tuple[int, int, int]]] | None = None
+        self.shake = 0.0
+        self.hit_stop = 0.0
+        self.waves: list[Wave] = []
+
+    def shake_offset(self) -> tuple[float, float]:
+        if self.shake < 0.2:
+            return (0.0, 0.0)
+        return (
+            self.rng.uniform(-self.shake, self.shake),
+            self.rng.uniform(-self.shake, self.shake),
+        )
+
+    def wave_height(self, x: float) -> float:
+        """Vertical offset of the water surface at world x from recent splashes."""
+        height = 0.0
+        for wave in self.waves:
+            spread = 30 + 260 * wave.age
+            distance = x - wave.x
+            if abs(distance) > spread:
+                continue
+            fade = math.exp(-2.2 * wave.age) * (1 - abs(distance) / spread)
+            height += wave.strength * fade * math.sin(distance * 0.09 - wave.age * 9)
+        return height
 
     def spawn(self, event: Event) -> None:
         rng = self.rng
+        if isinstance(event, Explosion) and self.level > 0:
+            self.shake = min(SHAKE_MAX * self.level, self.shake + event.damage * SHAKE_PER_DAMAGE)
+            if event.radius >= 12:
+                self.timed.append(
+                    TimedEffect("glow", event.x, event.y, 0.9, 0.9, radius=event.radius)
+                )
+            for _ in range(int(event.radius / 6 * self.level)):  # chunky clods of earth
+                angle = rng.uniform(math.pi * 1.1, math.pi * 1.9)
+                speed = rng.uniform(120, 300)
+                self.particles.append(
+                    Particle(
+                        event.x,
+                        event.y,
+                        math.cos(angle) * speed,
+                        math.sin(angle) * speed,
+                        life := rng.uniform(0.8, 1.4),
+                        life,
+                        rng.choice((COLOR_SOIL, (100, 66, 38))),
+                        rng.uniform(3.0, 5.0),
+                        solid=True,
+                    )
+                )
+        if isinstance(event, Damage) and event.amount >= HIT_STOP_DAMAGE and self.level >= 1.0:
+            self.hit_stop = HIT_STOP
+        if isinstance(event, (Splash, WormDrowned)):
+            self.waves.append(Wave(event.x, 0.0, 4.0 if isinstance(event, WormDrowned) else 2.5))
         if isinstance(event, Explosion):
             r = event.radius
             self.timed.append(TimedEffect("flash", event.x, event.y, 0.35, 0.35, radius=r))
@@ -128,7 +208,21 @@ class Effects:
                     )
                 )
         elif isinstance(event, WormDied):
-            self.gravestones.append(Gravestone(event.x, event.y))
+            style, color = (
+                self.gravestone_style(event.worm)
+                if self.gravestone_style
+                else ("stein", (150, 150, 160))
+            )
+            self.gravestones.append(Gravestone(event.x, event.y, style, color))
+        elif isinstance(event, Lightning):
+            self.timed.append(TimedEffect("lightning", event.x, event.y, 0.45, 0.45))
+            self.shake = min(SHAKE_MAX, self.shake + 4 * self.level)
+        elif isinstance(event, SuddenDeathStarted):
+            self.banner = ("Sudden Death!", 3.0)
+        elif isinstance(event, PartyRuleStarted):
+            self.banner = (f"Party-Regel: {event.label}", 3.0)
+        elif isinstance(event, WormSelected):
+            self._text(event.worm.x, event.worm.y - 40, event.worm.name, (250, 204, 21), 1.0)
         elif isinstance(event, ChainReaction):
             self.banner = (f"{event.count}er-Kette!", 2.0)
         elif isinstance(event, CrateCollected):
@@ -172,10 +266,18 @@ class Effects:
             )
 
     def update(self, dt: float, terrain: Terrain, water_level: float) -> None:
+        self.shake *= math.exp(-10 * dt)
+        for wave in self.waves:
+            wave.age += dt
+        self.waves = [w for w in self.waves if w.age < 2.0]
         for p in self.particles:
             p.vy += GRAVITY * p.gravity * dt
-            p.x += p.vx * dt
-            p.y += p.vy * dt
+            nx, ny = p.x + p.vx * dt, p.y + p.vy * dt
+            if p.solid and terrain.is_solid(nx, ny):
+                p.vx *= 0.3
+                p.vy = -p.vy * 0.2
+            else:
+                p.x, p.y = nx, ny
             p.life -= dt
         self.particles = [p for p in self.particles if p.life > 0]
         for effect in self.timed:
@@ -192,14 +294,28 @@ class Effects:
 
     def draw(self, canvas: pygame.Surface, camera: Camera) -> None:
         for stone in self.gravestones:
-            sx, sy = camera.to_screen(stone.x, stone.y)
-            pygame.draw.rect(canvas, (150, 150, 160), (sx - 5, sy - 6, 10, 14), border_radius=4)
-            pygame.draw.line(canvas, (90, 90, 100), (sx, sy - 3), (sx, sy + 4), 2)
-            pygame.draw.line(canvas, (90, 90, 100), (sx - 3, sy - 1), (sx + 3, sy - 1), 2)
+            draw_gravestone(canvas, stone.style, camera.to_screen(stone.x, stone.y), stone.color)
         for effect in self.timed:
             t = effect.life / effect.max_life
             sx, sy = camera.to_screen(effect.x, effect.y)
-            if effect.kind == "flash":
+            if effect.kind == "lightning":  # zig-zag bolt from the top of the screen
+                points = []
+                bolt = random.Random(int(effect.x * 7))
+                steps = 9
+                for i in range(steps + 1):
+                    y = sy * i / steps
+                    points.append((sx + (bolt.uniform(-18, 18) if 0 < i < steps else 0), y))
+                width = max(1, int(4 * t))
+                pygame.draw.lines(canvas, (255, 255, 200), False, points, width)
+                continue
+            if effect.kind == "glow":  # cooling crater rim
+                radius = int(effect.radius)
+                glow = pygame.Surface((radius * 2 + 6, radius * 2 + 6), pygame.SRCALPHA)
+                pygame.draw.circle(
+                    glow, (255, 120, 40, int(160 * t)), (radius + 3, radius + 3), radius + 1, 3
+                )
+                canvas.blit(glow, (sx - radius - 3, sy - radius - 3))
+            elif effect.kind == "flash":
                 radius = int(effect.radius * (1.25 - 0.5 * t))
                 glow = pygame.Surface((radius * 2 + 2, radius * 2 + 2), pygame.SRCALPHA)
                 pygame.draw.circle(glow, (255, 200, 80, int(200 * t)), (radius, radius), radius)

@@ -58,9 +58,11 @@ def only_weapons(match: Match, keys: set[str]) -> None:
 
 
 def test_every_wave_one_weapon_except_tools_has_a_hint() -> None:
-    tools = {"teleport", "girder", "parachute"}
+    # Tools are steered by the AI controller itself (Phase 6.4), not through hints.
+    from src.core.weapons import Category
+
     for weapon in all_weapons():
-        assert (weapon.ai is None) == (weapon.key in tools), weapon.key
+        assert (weapon.ai is None) == (weapon.category == Category.TOOL), weapon.key
 
 
 def test_ai_punches_adjacent_enemy() -> None:

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "name": "normal",
+  "lines": {
+    "zug": [
+      "Na dann los!",
+      "Ich bin dran.",
+      "Mal sehen …"
+    ],
+    "treffer": [
+      "Treffer!",
+      "Volltreffer!",
+      "Das saß."
+    ],
+    "aua": [
+      "Aua!",
+      "Autsch!",
+      "Hey!"
+    ],
+    "selbsttor": [
+      "Ups …",
+      "Das war Absicht. Ehrlich.",
+      "Mist!"
+    ],
+    "abschied": [
+      "Lebt wohl …",
+      "Tschüss!"
+    ],
+    "ertrunken": [
+      "Blubb …"
+    ],
+    "kiste": [
+      "Ein Geschenk!",
+      "Danke!"
+    ],
+    "rache": [
+      "Du schon wieder!",
+      "Das gibt Rache!"
+    ],
+    "sieg": [
+      "Gewonnen!",
+      "Hurra!"
+    ]
+  }
+}

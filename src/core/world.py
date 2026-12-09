@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from src.core import native
+from src.core import dmath, native, tools
 from src.core.constants import (
     BARREL_BLAST,
     BARREL_FIRES,
@@ -26,6 +26,8 @@ from src.core.constants import (
     HOMING_DELAY,
     HOMING_SPEED,
     HOMING_TURN_RATE,
+    ICE_FRICTION,
+    ICE_MIN_SPEED,
     JUMP_BACKFLIP,
     JUMP_FORWARD,
     JUMP_HIGH,
@@ -79,13 +81,13 @@ def steer_projectile(p: Projectile, world: "World", dt: float) -> None:
     if p.homing_target is None or p.age < HOMING_DELAY:
         return
     tx, ty = p.homing_target
-    desired = math.atan2(ty - p.y, tx - p.x)
-    current = math.atan2(p.vy, p.vx)
-    turn = (desired - current + math.pi) % math.tau - math.pi
+    desired = dmath.atan2(ty - p.y, tx - p.x)
+    current = dmath.atan2(p.vy, p.vx)
+    turn = (desired - current + dmath.PI) % dmath.TWO_PI - dmath.PI
     limit = HOMING_TURN_RATE * dt
     current += max(-limit, min(limit, turn))
-    p.vx = math.cos(current) * HOMING_SPEED
-    p.vy = math.sin(current) * HOMING_SPEED - world.gravity * dt  # gravity cancels out
+    p.vx = dmath.cos(current) * HOMING_SPEED
+    p.vy = dmath.sin(current) * HOMING_SPEED - world.gravity * dt  # gravity cancels out
     p.wind_factor = 0.0
 
 
@@ -195,7 +197,11 @@ class World(PhysicsWorld):
     ) -> None:
         self.scheme = scheme or GameScheme()
         self.rng = rng or random.Random(0)  # map objects: duds, fire lifetimes
-        super().__init__(terrain, GRAVITY * self.scheme.environment.gravity)
+        moon = 0.5 if self.scheme.terrain.theme == "mond" else 1.0
+        super().__init__(terrain, GRAVITY * self.scheme.environment.gravity * moon)
+        self.base_gravity = self.gravity
+        self.ice = self.scheme.terrain.theme == "eis"  # worms keep sliding on the ground
+        self.walk_factor = 1.0  # turn modifier "Schnell laufen"
         self.water_level = float(self.scheme.terrain.water_level)
         self.wind_acceleration = WIND_ACCELERATION * self.scheme.environment.wind_max
         self.worms: list[Worm] = []
@@ -207,7 +213,7 @@ class World(PhysicsWorld):
         self.objects: list[MapObject] = []
         self.fires: list[Fire] = []
         self.crate_handler: CrateHandler | None = None  # set by the match (ammo, traps)
-        self._blasts: list[tuple[float, float, float, int, float]] = []
+        self._blasts: list[tuple[float, float, float, int, float, str, Worm | None]] = []
         self._blasting = False
         self._chain = 0  # map objects detonated in the current cascade
 
@@ -226,13 +232,22 @@ class World(PhysicsWorld):
         return self.scheme.worms.collision
 
     # ----------------------------------------------------------------- setup
-    def spawn_positions(self, count: int, rng: random.Random) -> list[tuple[float, float]]:
-        """Random standing spots on solid ground above the water, spread apart."""
+    def spawn_positions(
+        self,
+        count: int,
+        rng: random.Random,
+        region: tuple[float, float] | None = None,
+    ) -> list[tuple[float, float]]:
+        """Random standing spots on solid ground above the water, spread apart.
+
+        `region` limits x (e.g. one castle per team in the fortress style).
+        """
         positions: list[tuple[float, float]] = []
         margin = 40
+        low, high = region or (margin, self.terrain.width - margin)
         for attempt in range(4000):
             min_gap = 80 if attempt < 2000 else 25
-            x = rng.uniform(margin, self.terrain.width - margin)
+            x = rng.uniform(max(margin, low), min(self.terrain.width - margin, high))
             start = rng.choice([0, 0, rng.randint(0, int(self.water_level))])
             top = self.terrain.surface_y(x, start)
             if top is None or top > self.water_level - 30 or top < WORM_RADIUS + 4:
@@ -342,6 +357,8 @@ class World(PhysicsWorld):
             return False
         if any(o.alive and not o.settled for o in self.objects):
             return False
+        if any(w.alive and (w.digging is not None or w.rope is not None) for w in self.worms):
+            return False
         return all(w.grounded or not w.alive for w in self.worms)
 
     def trace_line(
@@ -375,10 +392,12 @@ class World(PhysicsWorld):
             return False
         worm.walked = True
         worm.set_state(WormState.WALK)
-        speed = WORM_WALK_SPEED
+        speed = WORM_WALK_SPEED * self.walk_factor
         if self.collision_mode == "ueberkriechen" and self._touching_worm(worm):
             speed *= CRAWL_SPEED_FACTOR
         worm.walk_progress += speed * dt
+        if self.ice:
+            worm.vx = direction * WORM_WALK_SPEED  # momentum: keeps sliding after letting go
         kernel = native.kernel
         if kernel is None:
             return self._walk_steps(worm, direction)
@@ -497,20 +516,54 @@ class World(PhysicsWorld):
             }[kind]
         )
 
+    def _slide(self, worm: Worm, dt: float) -> None:
+        """Ice: a grounded worm glides on, following the ground, slowing down gradually."""
+        direction = 1 if worm.vx > 0 else -1
+        worm.slide_progress += abs(worm.vx) * dt
+        while worm.slide_progress >= 1.0:
+            worm.slide_progress -= 1.0
+            if not self._walk_step(worm, direction):
+                worm.vx = 0.0
+                worm.slide_progress = 0.0
+                return
+            if not worm.grounded:
+                worm.set_state(WormState.FALL)
+                return
+        worm.vx *= ICE_FRICTION**dt
+        if abs(worm.vx) <= ICE_MIN_SPEED:
+            worm.vx = 0.0
+
     def _update_worm(self, worm: Worm, dt: float, standing: bool | None = None) -> None:
         """`standing`: precomputed result of the ground check (native batch), if known."""
+        if (worm.rope is not None or worm.digging is not None) and tools.update_tools(
+            self, worm, dt
+        ):
+            return
         worm.state_time += dt
+        if worm.grounded and worm.jetpack > 0 and worm.tool_input_y > 0:
+            worm.grounded = False  # jetpack take-off
+            worm.set_state(WormState.FALL)
         if worm.grounded:
-            if not worm.walked and worm.state == WormState.WALK:
+            walked = worm.walked
+            if not walked and worm.state == WormState.WALK:
                 worm.set_state(WormState.IDLE)
             worm.walked = False
             if standing is None:
                 standing = self.worm_collides(worm, worm.x, worm.y + 1)
             if standing:
+                if self.ice and abs(worm.vx) > ICE_MIN_SPEED and not walked:
+                    self._slide(worm, dt)
                 return
             worm.grounded = False
+        if worm.bungee:  # left the ground (ledge, jump): the bungee catches the fall
+            worm.bungee = False
+            worm.rope = tools.Rope(worm.x, worm.y, tools.BUNGEE_REST, elastic=True)
+            worm.set_state(WormState.ROPE)
+            return
         if worm.state not in AIRBORNE_STATES:
             worm.set_state(WormState.FALL)
+        if worm.jetpack > 0:
+            tools.jetpack_thrust(self, worm, dt)
         worm.vy += self.gravity * dt
         if worm.parachute and worm.vy > PARACHUTE_SPEED:
             worm.vy = PARACHUTE_SPEED
@@ -560,13 +613,13 @@ class World(PhysicsWorld):
         else:
             other = self.blocking_body(worm, nx, ny)
             dx, dy = (worm.x - other.x, worm.y - other.y) if other else (0.0, -1.0)
-            length = math.hypot(dx, dy) or 1.0
+            length = dmath.hypot(dx, dy) or 1.0
             normal_x, normal_y = dx / length, dy / length
         speed = worm.speed
         worms = self.scheme.worms
         if worms.fall_damage and normal_y < -0.55 and speed > FALL_DAMAGE_SPEED:
             factor = FALL_DAMAGE_PER_SPEED * worms.fall_damage_factor
-            self.damage_worm(worm, round((speed - FALL_DAMAGE_SPEED) * factor))
+            self.damage_worm(worm, round((speed - FALL_DAMAGE_SPEED) * factor), "fall")
         if other is not None and normal_y < -0.3 and worm.slide_count < 3:
             # Landed on another worm: slide off sideways so worms never stack up.
             worm.slide_count += 1
@@ -584,7 +637,8 @@ class World(PhysicsWorld):
             return
         on_floor = normal_y < -0.55 or self.worm_collides(worm, worm.x, worm.y + 1)
         if on_floor and speed < LANDING_SPEED:
-            worm.vx = worm.vy = 0.0
+            worm.vx = worm.vx * 0.6 if self.ice else 0.0
+            worm.vy = 0.0
             worm.grounded = True
             worm.slide_count = 0
             worm.parachute = False
@@ -605,16 +659,30 @@ class World(PhysicsWorld):
             worm.grounded = False
             worm.set_state(WormState.DROWNED)
             if not self.dry_run:
-                self.bus.emit(WormDrowned(worm, worm.x, min(worm.y, self.water_level)))
+                source = worm.last_source or "water"
+                y = min(worm.y, self.water_level)
+                self.bus.emit(WormDrowned(worm, worm.x, y, source, worm.last_attacker))
 
     # ------------------------------------------------------------ explosions
     def explode(
-        self, x: float, y: float, radius: float, damage: int, knockback: float = 1.0
+        self,
+        x: float,
+        y: float,
+        radius: float,
+        damage: int,
+        knockback: float = 1.0,
+        source: str = "",
+        attacker: Worm | None = None,
     ) -> None:
-        """Blast at (x, y). Map objects it sets off explode afterwards, in a fixed order."""
-        self._queue_blast((x, y, radius, damage, knockback), 0)
+        """Blast at (x, y). Map objects it sets off explode afterwards, in a fixed order.
 
-    def _queue_blast(self, blast: tuple[float, float, float, int, float], chain: int) -> None:
+        `source` and `attacker` only feed statistics and events (who hurt whom with what).
+        """
+        self._queue_blast((x, y, radius, damage, knockback, source, attacker), 0)
+
+    def _queue_blast(
+        self, blast: tuple[float, float, float, int, float, str, Worm | None], chain: int
+    ) -> None:
         self._blasts.append(blast)
         if self._blasting:
             self._chain += chain
@@ -629,8 +697,18 @@ class World(PhysicsWorld):
         if self._chain >= 2:
             self.bus.emit(ChainReaction(self._chain, blast[0], blast[1]))
 
-    def _blast(self, x: float, y: float, radius: float, damage: int, knockback: float) -> None:
-        self.terrain.carve_circle(x, y, radius)
+    def _blast(
+        self,
+        x: float,
+        y: float,
+        radius: float,
+        damage: int,
+        knockback: float,
+        source: str,
+        attacker: Worm | None,
+    ) -> None:
+        if not self.scheme.terrain.indestructible:
+            self.terrain.carve_circle(x, y, radius)
         self.bus.emit(Explosion(x, y, radius, damage))
         self.rebuild_grid()
         reach = radius + WORM_RADIUS
@@ -639,14 +717,14 @@ class World(PhysicsWorld):
             if not isinstance(body, (Worm, MapObject)):
                 continue
             dx, dy = body.x - x, body.y - y
-            distance = math.hypot(dx, dy)
+            distance = dmath.hypot(dx, dy)
             if distance >= reach:
                 continue
             factor = min(1.0, (reach - distance) / radius)
             if isinstance(body, Worm):
-                self.damage_worm(body, max(1, round(damage * factor)))
+                self.damage_worm(body, max(1, round(damage * factor)), source, attacker)
             else:
-                self._hit_object(body, damage * factor)
+                self._hit_object(body, damage * factor, attacker)
                 if not body.alive:
                     continue
             if distance < 1e-6:
@@ -657,15 +735,15 @@ class World(PhysicsWorld):
             if isinstance(body, Worm):
                 body.grounded = False
 
-    def _hit_object(self, obj: MapObject, damage: float) -> None:
+    def _hit_object(self, obj: MapObject, damage: float, attacker: Worm | None = None) -> None:
         if obj.kind == ObjectKind.BARREL:
             obj.hp -= max(1, round(damage))
             if obj.hp <= 0:
-                self.detonate(obj)
+                self.detonate(obj, attacker)
         elif obj.kind == ObjectKind.CRATE or not obj.dud:
-            self.detonate(obj)
+            self.detonate(obj, attacker)
 
-    def detonate(self, obj: MapObject) -> None:
+    def detonate(self, obj: MapObject, attacker: Worm | None = None) -> None:
         """Explode a map object (queued behind the blast that is being processed)."""
         if not obj.alive:
             return
@@ -678,18 +756,21 @@ class World(PhysicsWorld):
         }[obj.kind]
         if obj.kind == ObjectKind.BARREL:
             self.spawn_fires(obj.x, obj.y - 4, BARREL_FIRES)
-        self._queue_blast((obj.x, obj.y, radius, damage, 1.0), 1)
+        blast = (obj.x, obj.y, radius, damage, 1.0, obj.kind.value, attacker or obj.owner)
+        self._queue_blast(blast, 1)
 
     def spawn_fires(self, x: float, y: float, count: int, speed: float = 160.0) -> None:
         low, high = FIRE_LIFE
         for i in range(count):
-            angle = -math.pi / 2 + (i - (count - 1) / 2) * 0.45
+            angle = -dmath.PI / 2 + (i - (count - 1) / 2) * 0.45
             push = speed * (0.6 + 0.4 * self.rng.random())
-            fire = Fire(x, y, self.rng.uniform(low, high), math.cos(angle) * push)
-            fire.vy = math.sin(angle) * push
+            fire = Fire(x, y, self.rng.uniform(low, high), dmath.cos(angle) * push)
+            fire.vy = dmath.sin(angle) * push
             self.fires.append(fire)
 
-    def damage_worm(self, worm: Worm, amount: int) -> None:
+    def damage_worm(
+        self, worm: Worm, amount: int, source: str = "", attacker: Worm | None = None
+    ) -> None:
         if amount <= 0 or not worm.alive:
             return
         if self.dry_run:
@@ -697,21 +778,23 @@ class World(PhysicsWorld):
             return
         worm.hp -= amount
         worm.damage_taken += amount
-        self.bus.emit(Damage(worm, amount, worm.x, worm.y - 20))
+        worm.last_source, worm.last_attacker = source, attacker
+        self.bus.emit(Damage(worm, amount, worm.x, worm.y - 20, source, attacker))
 
     def kill_worm(self, worm: Worm) -> None:
         """Remove a worm whose health has run out (with a small blast like the original)."""
         worm.alive = False
         worm.hp = 0
         worm.set_state(WormState.DEAD)
-        self.bus.emit(WormDied(worm, worm.x, worm.y))
-        self.explode(worm.x, worm.y, 18, 8)
+        self.bus.emit(WormDied(worm, worm.x, worm.y, worm.last_source, worm.last_attacker))
+        self.explode(worm.x, worm.y, 18, 8, source="death")
 
     # -------------------------------------------------------------- update
     def _finish_projectile(self, p: Projectile, result: str | None) -> None:
         if result == "explode":
             p.alive = False
-            self.explode(p.x, p.y, p.explosion_radius, p.damage)
+            source = p.weapon_key.split(":")[0]
+            self.explode(p.x, p.y, p.explosion_radius, p.damage, source=source, attacker=p.owner)
             if p.cluster is not None:
                 self.add_projectile_children(p)
         elif result == "gone":
@@ -726,14 +809,14 @@ class World(PhysicsWorld):
         children = []
         for i in range(spec.count):
             t = (i + 0.5) / spec.count - 0.5
-            angle = -math.pi / 2 + t * 2 * spec.spread * 0.5
+            angle = -dmath.PI / 2 + t * 2 * spec.spread * 0.5
             speed = spec.speed * (0.7 + 0.3 * ((i * 7) % spec.count) / max(1, spec.count - 1))
             child = Projectile(
                 f"{p.weapon_key}:child",
                 x=p.x,
                 y=p.y - 2,
-                vx=math.cos(angle) * speed + p.vx * 0.1,
-                vy=math.sin(angle) * speed,
+                vx=dmath.cos(angle) * speed + p.vx * 0.1,
+                vy=dmath.sin(angle) * speed,
                 explosion_radius=spec.radius,
                 damage=spec.damage,
                 fuse=None if spec.fuse is None else spec.fuse + 0.15 * (i % 3),
@@ -797,14 +880,27 @@ class World(PhysicsWorld):
                 self._finish_projectile(p, step_projectile(p, self, targets, dt))
         self.projectiles = [p for p in self.projectiles if p.alive]
         self._update_worms(dt)
+        self._drown_resting()
         self._update_objects(dt)
         self._update_fires(dt)
+
+    def _drown_resting(self) -> None:
+        """Rising water also takes worms and objects that stand still."""
+        water = self.water_level
+        for worm in self.worms:
+            if worm.alive and worm.grounded and worm.y - WORM_RADIUS > water:
+                self._check_out_of_world(worm)
+        for obj in self.objects:
+            if obj.alive and obj.y - obj.radius > water:
+                obj.alive = False
+                self.bus.emit(Splash(obj.x, water))
 
     def _update_worms(self, dt: float) -> None:
         if native.kernel is None:
             for worm in self.worms:
                 if worm.alive:
                     self._update_worm(worm, dt)
+                    worm.tool_input_x, worm.tool_input_y = 0, 0.0
             return
         kernel = native.kernel
         table = self._fill_worm_table()
@@ -820,6 +916,7 @@ class World(PhysicsWorld):
                     continue
                 before = (worm.x, worm.y, worm.alive)
                 self._update_worm(worm, dt, None if moved else mask[index] == 1.0)
+                worm.tool_input_x, worm.tool_input_y = 0, 0.0
                 if (worm.x, worm.y, worm.alive) != before:
                     moved = True
                     self._patch_worm_table(index)
@@ -982,7 +1079,7 @@ class World(PhysicsWorld):
         reach_sq = (FIRE_RADIUS + WORM_RADIUS) ** 2
         for worm in self.worms:
             if worm.alive and (worm.x - fire.x) ** 2 + (worm.y - fire.y) ** 2 <= reach_sq:
-                self.damage_worm(worm, FIRE_DAMAGE)
+                self.damage_worm(worm, FIRE_DAMAGE, "fire")
         for obj in self.objects:
             close = (obj.x - fire.x) ** 2 + (obj.y - fire.y) ** 2 <= (FIRE_RADIUS + obj.radius) ** 2
             if obj.alive and close and obj.kind == ObjectKind.BARREL:

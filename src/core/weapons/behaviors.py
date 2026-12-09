@@ -1,9 +1,9 @@
 """Behavior building blocks. A weapon = definition data + one behavior from this registry."""
 
-import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from src.core import dmath
 from src.core.constants import GIRDER_REACH, MAX_SHOT_SPEED, TOOL_ANGLES, WORM_RADIUS
 from src.core.entities import ClusterSpec, MapObject, ObjectKind, Projectile, Worm, WormState
 from src.core.events import MeleeHit, Teleported, Tracer
@@ -43,7 +43,7 @@ class FireContext:
         return cls(world, worm, weapon, worm.facing, worm.aim, power, target_x, strength, **options)  # type: ignore[arg-type]
 
     def direction(self) -> tuple[float, float]:
-        return (math.cos(self.aim) * self.facing, -math.sin(self.aim))
+        return (dmath.cos(self.aim) * self.facing, -dmath.sin(self.aim))
 
     def damage(self, base: float) -> int:
         return max(0, round(base * self.strength))
@@ -143,7 +143,14 @@ class Hitscan(Behavior):
         x, y, hit = ctx.world.trace_line(start, (dx, dy), w.param("range", 700), ctx.shooter)
         ctx.world.bus.emit(Tracer(start[0], start[1], x, y))
         if hit:
-            ctx.world.explode(x, y, w.param("radius", 14), ctx.damage(w.param("damage", 25)))
+            ctx.world.explode(
+                x,
+                y,
+                w.param("radius", 14),
+                ctx.damage(w.param("damage", 25)),
+                source=w.key,
+                attacker=ctx.shooter,
+            )
         return True
 
 
@@ -193,7 +200,7 @@ class MultiShot(Behavior):
         for i in range(bullets):
             offset = (((i * 5) % bullets) / max(1, bullets - 1) - 0.5) * spread
             angle = ctx.aim + offset
-            dx, dy = math.cos(angle) * ctx.facing, -math.sin(angle)
+            dx, dy = dmath.cos(angle) * ctx.facing, -dmath.sin(angle)
             start = (ctx.shooter.x + dx * (WORM_RADIUS + 2), ctx.shooter.y + dy * (WORM_RADIUS + 2))
             x, y, hit = world.trace_line(start, (dx, dy), w.param("range", 600), ctx.shooter)
             world.bus.emit(Tracer(start[0], start[1], x, y))
@@ -204,6 +211,8 @@ class MultiShot(Behavior):
                     w.param("radius", 5),
                     ctx.damage(w.param("damage", 5)),
                     knockback=w.param("knockback", 0.12),
+                    source=w.key,
+                    attacker=ctx.shooter,
                 )
         return True
 
@@ -239,10 +248,10 @@ class Melee(Behavior):
         hits = _melee_targets(ctx, w.param("reach", 22))
         for body in hits:
             body.wake()
-            body.vx = math.cos(angle) * ctx.facing * impulse / body.mass
-            body.vy = -math.sin(angle) * impulse / body.mass
+            body.vx = dmath.cos(angle) * ctx.facing * impulse / body.mass
+            body.vy = -dmath.sin(angle) * impulse / body.mass
             if isinstance(body, Worm):
-                world.damage_worm(body, ctx.damage(w.param("damage", 30)))
+                world.damage_worm(body, ctx.damage(w.param("damage", 30)), w.key, ctx.shooter)
                 body.grounded = False
                 body.set_state(WormState.FALL)
             elif body.kind == ObjectKind.BARREL:
@@ -312,8 +321,8 @@ class Teleport(Behavior):
 def girder_segment(
     x: float, y: float, rotation: int, length: float
 ) -> tuple[float, float, float, float]:
-    angle = math.pi * (rotation % TOOL_ANGLES) / TOOL_ANGLES
-    hx, hy = math.cos(angle) * length / 2, math.sin(angle) * length / 2
+    angle = dmath.PI * (rotation % TOOL_ANGLES) / TOOL_ANGLES
+    hx, hy = dmath.cos(angle) * length / 2, dmath.sin(angle) * length / 2
     return (x - hx, y - hy, x + hx, y + hy)
 
 
@@ -363,4 +372,63 @@ class Parachute(Behavior):
 
     def fire(self, ctx: FireContext) -> bool:
         ctx.shooter.parachute = True
+        return True
+
+
+@register_behavior("rope")
+class NinjaRope(Behavior):
+    """Shoot the rope along the aim; it sticks to solid ground (can be fired again in the air)."""
+
+    def fire(self, ctx: FireContext) -> bool:
+        from src.core import tools
+
+        return tools.shoot_rope(ctx.world, ctx.shooter, ctx.aim, ctx.facing)
+
+
+@register_behavior("bungee")
+class Bungee(Behavior):
+    """Arm the bungee: the next time the worm leaves the ground, an elastic cord catches it."""
+
+    def fire(self, ctx: FireContext) -> bool:
+        ctx.shooter.bungee = True
+        return True
+
+
+@register_behavior("jetpack")
+class Jetpack(Behavior):
+    """Switch the jetpack on (fuel for a few seconds of thrust) or off again."""
+
+    def fire(self, ctx: FireContext) -> bool:
+        from src.core import tools
+
+        worm = ctx.shooter
+        if worm.jetpack > 0:
+            worm.jetpack = 0.0  # switching off costs nothing
+            return False
+        worm.jetpack = tools.JETPACK_FUEL
+        if worm.grounded:
+            worm.grounded = False
+            worm.vy = -90.0
+            worm.set_state(WormState.FALL)
+        return True
+
+
+@register_behavior("dig")
+class DigTool(Behavior):
+    """Blowtorch, drill, jackhammer: the worm tunnels through the ground for a few seconds."""
+
+    def fire(self, ctx: FireContext) -> bool:
+        from src.core import tools
+
+        if not ctx.shooter.grounded and ctx.weapon.param("tool") != "bohrer":
+            return False
+        tools.start_dig(ctx.shooter, ctx.weapon.param("tool"), ctx.aim, ctx.facing)
+        return True
+
+
+@register_behavior("modifier")
+class TurnModifier(Behavior):
+    """Turn modifiers are applied by the match (they change rules, not the world)."""
+
+    def fire(self, ctx: FireContext) -> bool:
         return True

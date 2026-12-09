@@ -12,9 +12,10 @@ from src.render import fonts
 from src.render.camera import Camera
 from src.render.effects import Effects
 from src.render.terrain_view import TerrainView
+from src.render.themes import theme
 from src.render.weapon_icons import draw_weapon
 from src.render.worm_animator import WormAnimator
-from src.settings import COLOR_SKY_BOTTOM, COLOR_SKY_TOP, COLOR_TEXT, COLOR_WATER
+from src.settings import COLOR_TEXT
 
 PARALLAX = 0.35
 
@@ -36,10 +37,11 @@ class WorldRenderer:
         self.match = match
         self.terrain_view = terrain_view
         self.view_width, self.view_height = view_size
-        self.sky = _vertical_gradient(view_size, COLOR_SKY_TOP, COLOR_SKY_BOTTOM)
+        self.palette = theme(match.scheme.terrain.theme)
+        self.sky = _vertical_gradient(view_size, self.palette.sky_top, self.palette.sky_bottom)
         self.mountains = self._build_mountains()
         self.water = pygame.Surface((self.view_width, 1), pygame.SRCALPHA)
-        self.water.fill((*COLOR_WATER, 190))
+        self.water.fill((*self.palette.water, 210 if match.scheme.terrain.theme == "lava" else 190))
         self.time = 0.0
         self.animator = WormAnimator(match)
 
@@ -49,7 +51,8 @@ class WorldRenderer:
         height = 420
         surface = pygame.Surface((width, height), pygame.SRCALPHA)
         rng = random.Random(4)
-        for layer, color in enumerate(((70, 90, 140, 255), (52, 70, 116, 255))):
+        for layer, rgb in enumerate(theme(self.match.scheme.terrain.theme).mountains):
+            color = (*rgb, 255)
             points = [(0, height)]
             x = 0
             y = rng.uniform(120, 260) + layer * 60
@@ -78,9 +81,12 @@ class WorldRenderer:
         for obj in world.objects:
             self._draw_object(canvas, camera, obj)
         for worm in world.worms:
+            if worm.alive and not worm.grounded and worm.speed > 260 and effects.level > 0:
+                effects.smoke_trail(worm.x, worm.y)  # flung through the air
             if worm.alive:
                 if worm.parachute and not worm.grounded and worm.vy > 0:
                     self._draw_parachute(canvas, camera.to_screen(worm.x, worm.y - 4), 1.0)
+                self._draw_tools(canvas, camera, effects, worm)
                 self.animator.draw(canvas, camera, worm)
         for projectile in world.projectiles:
             self._draw_projectile(canvas, camera, effects, projectile)
@@ -89,7 +95,7 @@ class WorldRenderer:
 
         effects.draw(canvas, camera)
         self._draw_aim(canvas, camera)
-        self._draw_water(canvas, camera)
+        self._draw_water(canvas, camera, effects)
         for worm in world.worms:
             if worm.alive:
                 self._draw_label(canvas, camera, worm)
@@ -99,6 +105,11 @@ class WorldRenderer:
     ) -> None:
         sx, sy = camera.to_screen(p.x, p.y)
         key = p.weapon_key
+        if key == "meteor":
+            pygame.draw.circle(canvas, (255, 150, 60), (sx, sy), 6)
+            pygame.draw.circle(canvas, (120, 60, 30), (sx, sy), 4)
+            effects.smoke_trail(p.x, p.y - 6)
+            return
         if key.endswith(":child"):
             color = (250, 214, 60) if key.startswith("banana") else (70, 70, 80)
             pygame.draw.circle(canvas, color, (sx, sy), 3)
@@ -203,11 +214,47 @@ class WorldRenderer:
             top = sy - 52 + bob
             pygame.draw.polygon(canvas, COLOR_TEXT, [(sx - 6, top), (sx + 6, top), (sx, top + 8)])
 
+    def _draw_tools(
+        self, canvas: pygame.Surface, camera: Camera, effects: Effects, worm: Worm
+    ) -> None:
+        """Rope / bungee cord, jetpack flame and digging sparks (Phase 6)."""
+        sx, sy = camera.to_screen(worm.x, worm.y)
+        rope = worm.rope
+        if rope is not None:
+            anchor = camera.to_screen(rope.anchor_x, rope.anchor_y)
+            color = (240, 120, 200) if rope.elastic else (200, 170, 110)
+            pygame.draw.line(canvas, color, anchor, (sx, sy - 2), 2)
+            pygame.draw.circle(canvas, (90, 90, 100), anchor, 3)
+        if worm.jetpack > 0:
+            pack = (sx - 6 * worm.facing, sy - 2)
+            pygame.draw.rect(canvas, (110, 120, 140), (pack[0] - 3, pack[1] - 5, 6, 9))
+            if not worm.grounded:
+                flicker = 4 + int(self.time * 40) % 4
+                flame = [(pack[0] - 3, pack[1] + 4), (pack[0] + 3, pack[1] + 4)]
+                flame.append((pack[0], pack[1] + 4 + flicker * 2))
+                pygame.draw.polygon(canvas, (255, 170, 50), flame)
+        if worm.digging is not None and effects.level > 0 and int(self.time * 30) % 2 == 0:
+            effects.smoke_trail(worm.x + 8 * worm.facing, worm.y + 4)
+
+    def _draw_laser(self, canvas: pygame.Surface, camera: Camera, worm: Worm) -> None:
+        dx, dy = worm.aim_vector()
+        terrain = self.match.world.terrain
+        length = 900.0
+        for step in range(8, 900, 4):
+            if terrain.is_solid(worm.x + dx * step, worm.y + dy * step):
+                length = float(step)
+                break
+        start = camera.to_screen(worm.x + dx * 10, worm.y + dy * 10)
+        end = camera.to_screen(worm.x + dx * length, worm.y + dy * length)
+        pygame.draw.line(canvas, (255, 40, 40), start, end, 1)
+
     def _draw_aim(self, canvas: pygame.Surface, camera: Camera) -> None:
         match = self.match
         worm = match.active_worm
         if match.phase != Phase.AIMING or not worm.alive:
             return
+        if "lasersight" in getattr(match, "turn_mods", ()):
+            self._draw_laser(canvas, camera, worm)
         dx, dy = worm.aim_vector()
         sx, sy = camera.to_screen(worm.x, worm.y)
         if match.weapon.aim not in (AimMode.TARGET_POINT, AimMode.NONE):
@@ -221,7 +268,7 @@ class WorldRenderer:
                 center = (sx + dx * (14 + i * 3.2), sy + dy * (14 + i * 3.2))
                 pygame.draw.circle(canvas, color, center, 2 + int(t * 4))
 
-    def _draw_water(self, canvas: pygame.Surface, camera: Camera) -> None:
+    def _draw_water(self, canvas: pygame.Surface, camera: Camera, effects: Effects) -> None:
         water_y = self.match.world.water_level - camera.y
         if water_y >= self.view_height:
             return
@@ -231,6 +278,7 @@ class WorldRenderer:
         points = []
         for x in range(0, self.view_width + 16, 16):
             wave = math.sin((x + camera.x) * 0.03 + self.time * 2.5) * 3
+            wave += effects.wave_height(x + camera.x)
             points.append((x, water_y + wave))
         if len(points) > 1:
-            pygame.draw.lines(canvas, (150, 200, 255), False, points, 2)
+            pygame.draw.lines(canvas, self.palette.water_line, False, points, 2)

@@ -1,26 +1,37 @@
 """In-game scene: input handling, AI, fixed-step simulation, camera and drawing."""
 
+import math
+import time
+from pathlib import Path
+
 import pygame
 
 from src.controls import CATEGORY_ACTIONS, FUSE_ACTIONS, Action, get_controls
 from src.core.ai import AIController
 from src.core.constants import AIM_SPEED, SIM_DT
+from src.core.events import GameOver, TurnStarted
 from src.core.match import Match, Phase, TeamConfig
+from src.core.persistence import user_dir
+from src.core.record import MatchRecord
 from src.core.scheme import GameScheme
 from src.core.weapons import AimMode
 from src.core.weapons.behaviors import FireContext, girder_fits, girder_segment
 from src.jump_input import JumpBuffer
-from src.maps import RANDOM_MAP, load_map
+from src.maps import RANDOM_MAP, LoadedMap, load_map
+from src.options import get_options
 from src.render import fonts
 from src.render.camera import Camera
 from src.render.effects import Effects
 from src.render.hud import Hud
+from src.render.speech import SpeechBubbles
 from src.render.terrain_view import TerrainView
+from src.render.themes import theme
 from src.render.weapon_menu import WeaponMenu
 from src.render.world_renderer import WorldRenderer
 from src.scenes.base import Scene
 from src.settings import COLOR_ACCENT, COLOR_MUTED, COLOR_TEXT, SCREEN_HEIGHT, SCREEN_WIDTH
 
+SUMMARY_TIME = 2.5
 HELP = (
     "Pfeile/WASD: Laufen & Zielen  ·  Tab/F1-F8: Waffen",
     "Enter: Sprung  ·  Rücktaste: Hochsprung  ·  2×: Salto",
@@ -33,28 +44,49 @@ MAX_STEPS_PER_FRAME = 5
 
 class MatchScene(Scene):
     def __init__(
-        self, configs: list[TeamConfig], map_name: str, scheme: GameScheme, seed: int
+        self,
+        configs: list[TeamConfig],
+        map_name: str,
+        scheme: GameScheme,
+        seed: int,
+        prepared: "tuple[Match, LoadedMap] | None" = None,
     ) -> None:
+        """`prepared`: an existing match and its map (remote games, missions, replays)."""
         super().__init__()
         water_level = scheme.terrain.water_level
-        loaded = load_map(map_name, seed, water_level)
-        try:
-            match = Match.create(configs, loaded.terrain, seed, scheme)
-        except RuntimeError:  # map too small for all worms: use a generated island instead
-            loaded = load_map(RANDOM_MAP, seed, water_level)
-            match = Match.create(configs, loaded.terrain, seed, scheme)
+        if prepared is not None:
+            match, loaded = prepared
+        else:
+            loaded = load_map(map_name, seed, water_level, scheme.terrain)
+            try:
+                match = Match.create(configs, loaded.terrain, seed, scheme)
+            except RuntimeError:  # map too small for all worms: use a generated island instead
+                loaded = load_map(RANDOM_MAP, seed, water_level, scheme.terrain)
+                match = Match.create(configs, loaded.terrain, seed, scheme)
         self.match = match
         self.seed = seed
+        self.map_name = loaded.name
         self.view_size = (SCREEN_WIDTH, SCREEN_HEIGHT)
         terrain = match.world.terrain
         self.camera = Camera(SCREEN_WIDTH, SCREEN_HEIGHT, terrain.width, terrain.height)
         self.camera.center_on(match.active_worm.x, match.active_worm.y)
         self.renderer = WorldRenderer(
-            match, TerrainView(terrain, loaded.texture, seed), self.view_size
+            match,
+            TerrainView(terrain, loaded.texture, seed, theme(scheme.terrain.theme)),
+            self.view_size,
         )
         self.hud = Hud(match, self.view_size)
         self.menu = WeaponMenu(match, self.view_size)
-        self.effects = Effects(seed)
+        self.options = get_options()
+        self.effects = Effects(seed, self.options.effect_factor)
+        self.summary: tuple[list[str], float] | None = None  # lines, remaining seconds
+        self.speech = SpeechBubbles(match, seed)
+        self.effects.gravestone_style = self._gravestone
+        self.record_results = True  # False for replays, missions with their own scoring
+        self.new_achievements: list[str] = []
+        self._finished = False
+        self.handover = 0.0  # seconds left on the hotseat "Bereit?" screen
+        self._last_human = None if match.active_team.is_ai else match.active_team
         self.ai = AIController(match)
         self.controls = get_controls()
         self.jump_buffer = JumpBuffer()
@@ -68,7 +100,21 @@ class MatchScene(Scene):
 
     @property
     def human_turn(self) -> bool:
-        return not self.match.active_team.is_ai and self.match.phase != Phase.GAME_OVER
+        match = self.match
+        if match.phase == Phase.GAME_OVER or match.active_team.is_ai:
+            return False
+        return self.controllable(match.team_index)
+
+    def controllable(self, team_index: int) -> bool:
+        """May the local player steer this (human) team? Remote games restrict this."""
+        return True
+
+    @property
+    def ai_active(self) -> bool:
+        return True
+
+    def after_step(self) -> None:
+        """Hook after every simulation step (remote games, missions)."""
 
     # -------------------------------------------------------------- events
     def handle_event(self, event: pygame.event.Event) -> None:
@@ -76,6 +122,14 @@ class MatchScene(Scene):
         controls = self.controls
         if event.type == pygame.KEYDOWN:
             key = event.key
+            if self.summary is not None:
+                self.summary = None  # any key hides the turn summary (and still acts)
+            if self.handover > 0 and not controls.matches(Action.BACK, key):
+                self.handover = 0.0  # "Bereit?" confirmed
+                return
+            if controls.matches(Action.SAVE_MATCH, key):
+                self.save_record()
+                return
             if self.menu.open and self._menu_key(key):
                 return
             if controls.matches(Action.BACK, key):
@@ -89,6 +143,8 @@ class MatchScene(Scene):
                 return
             elif controls.matches(Action.WEAPON_MENU, key):
                 self.menu.toggle()
+            elif controls.matches(Action.SELECT_WORM, key):
+                match.select_worm()
             elif controls.matches(Action.JUMP, key) or controls.matches(Action.HIGH_JUMP, key):
                 kind = "forward" if controls.matches(Action.JUMP, key) else "high"
                 if self.jump_buffer.press(kind) == "backflip":
@@ -185,6 +241,67 @@ class MatchScene(Scene):
         elif match.weapon.aim == AimMode.TARGET_POINT:
             match.fire_at(world_x, world_y)
 
+    def _gravestone(self, worm: object) -> tuple[str, tuple[int, int, int]]:
+        team = self.match.teams[getattr(worm, "team_index", 0)]
+        style = team.profile.gravestone if team.profile is not None else "stein"
+        return style, team.color
+
+    def _game_over(self) -> None:
+        """Once per match: team statistics and achievements (plan 5.3, 5.6)."""
+        if self._finished or not self.record_results:
+            return
+        self._finished = True
+        from src.core.progress import ACHIEVEMENTS, finish_match
+
+        self.new_achievements = finish_match(self.match)
+        if self.new_achievements:
+            titles = ", ".join(ACHIEVEMENTS[k][0] for k in self.new_achievements)
+            self.effects.banner = (f"Erfolg: {titles}", 5.0)
+
+    def _maybe_handover(self, team_index: int) -> None:
+        """Hotseat: show "Bereit?" when the turn passes from one human team to another."""
+        match = self.match
+        humans = [t for t in match.teams if not t.is_ai and t.alive]
+        wait = match.scheme.turn.handover_time
+        team = match.teams[team_index]
+        changed = self._last_human is not None and self._last_human is not team
+        if not team.is_ai and len(humans) >= 2 and wait > 0 and changed:
+            self.handover = wait
+        if not team.is_ai:
+            self._last_human = team
+
+    def _draw_handover(self, canvas: pygame.Surface) -> None:
+        shade = pygame.Surface(canvas.get_size(), pygame.SRCALPHA)
+        shade.fill((8, 10, 16, 235))
+        canvas.blit(shade, (0, 0))
+        team = self.match.active_team
+        centre = (canvas.get_width() // 2, canvas.get_height() // 2)
+        title = fonts.outlined(f"{team.name} ist dran", 64, team.color)
+        canvas.blit(title, title.get_rect(center=(centre[0], centre[1] - 40)))
+        worm = fonts.text(f"Wurm: {self.match.active_worm.name}", 32, COLOR_TEXT)
+        canvas.blit(worm, worm.get_rect(center=(centre[0], centre[1] + 10)))
+        hint = f"Bereit? Beliebige Taste  ·  startet in {math.ceil(self.handover)} s"
+        line = fonts.text(hint, 26, COLOR_MUTED)
+        canvas.blit(line, line.get_rect(center=(centre[0], centre[1] + 56)))
+
+    def map_code(self) -> str:
+        from src.core.mapcode import MapCodeError, bundled_schemes, encode
+
+        try:
+            return encode(
+                self.map_name, self.seed, self.match.scheme, bundled_schemes(), RANDOM_MAP
+            )
+        except MapCodeError:
+            return ""
+
+    def save_record(self) -> Path:
+        """F9: save setup + input log so this exact match can be replayed (bug reports)."""
+        stamp = time.strftime("%Y-%m-%d_%H-%M-%S")
+        path = user_dir("records") / f"partie_{stamp}.json"
+        MatchRecord.from_match(self.match, self.map_name).save(path)
+        self.effects.banner = (f"Partie gespeichert: {path.name}", 2.5)
+        return path
+
     def _back_to_menu(self) -> None:
         from src.scenes.menu import MainMenuScene  # avoid an import cycle
 
@@ -195,6 +312,16 @@ class MatchScene(Scene):
         self.mouse_pos = mouse_pos
         self.last_dt = 0.0 if self.paused else dt
         if self.paused:
+            return
+        if self.handover > 0:  # hotseat hand-over: the next player confirms first
+            self.handover = max(0.0, self.handover - dt)
+            return
+        if self.summary is not None:
+            lines, left = self.summary
+            self.summary = (lines, left - dt) if left > dt else None
+        if self.effects.hit_stop > 0:  # freeze a moment after big hits (presentation only)
+            self.effects.hit_stop -= dt
+            self.effects.update(dt, self.match.world.terrain, self.match.world.water_level)
             return
         # Fixed simulation step: identical results for any frame rate (replays, determinism).
         self._accumulator = min(self._accumulator + dt, SIM_DT * MAX_STEPS_PER_FRAME)
@@ -208,7 +335,16 @@ class MatchScene(Scene):
         for event in world.bus.drain():
             self.effects.spawn(event)
             self.renderer.animator.on_event(event)
+            self.speech.on_event(event)
+            if isinstance(event, GameOver):
+                self._game_over()
+            if isinstance(event, TurnStarted):
+                if self.options.summary:
+                    lines = self.match.stats.previous_turn
+                    self.summary = (lines[:6], SUMMARY_TIME) if lines else None
+                self._maybe_handover(event.team_index)
         self.effects.update(dt, world.terrain, world.water_level)
+        self.speech.update(dt)
         self._update_camera(dt)
 
     def _step(self, dt: float) -> None:
@@ -229,8 +365,10 @@ class MatchScene(Scene):
                 match.aim(AIM_SPEED * dt)
             elif held(Action.AIM_DOWN, pressed):
                 match.aim(-AIM_SPEED * dt)
-        self.ai.update(dt)
+        if self.ai_active:
+            self.ai.update(dt)
         match.update(dt)
+        self.after_step()
 
     def _update_camera(self, dt: float) -> None:
         match = self.match
@@ -246,7 +384,14 @@ class MatchScene(Scene):
 
     # ---------------------------------------------------------------- draw
     def draw(self, canvas: pygame.Surface) -> None:
-        self.renderer.draw(canvas, self.camera, self.effects, self.last_dt)
+        dx, dy = self.effects.shake_offset()
+        self.camera.x += dx
+        self.camera.y += dy
+        try:
+            self.renderer.draw(canvas, self.camera, self.effects, self.last_dt)
+        finally:
+            self.camera.x -= dx
+            self.camera.y -= dy
         match = self.match
         weapon = match.weapon
         aiming = self.human_turn and match.phase == Phase.AIMING and not self.menu.open
@@ -259,18 +404,26 @@ class MatchScene(Scene):
             pygame.draw.circle(canvas, COLOR_ACCENT, (mx, my), 12, 2)
             pygame.draw.line(canvas, COLOR_ACCENT, (mx - 16, my), (mx + 16, my), 1)
             pygame.draw.line(canvas, COLOR_ACCENT, (mx, my - 16), (mx, my + 16), 1)
+        self.speech.draw(canvas, self.camera)
         self.hud.draw(canvas, self.ai.thinking)
         if self.effects.banner is not None:
             text, life = self.effects.banner
             self.hud.draw_message(canvas, text, life)
+        if self.summary is not None:
+            self.hud.draw_summary(canvas, *self.summary)
         self.menu.draw(canvas, self.mouse_pos)
         for index, line in enumerate(HELP):
             canvas.blit(fonts.outlined(line, 20, COLOR_MUTED), (10, 8 + index * 18))
+        if self.handover > 0:
+            self._draw_handover(canvas)
         if self.paused:
             label = fonts.outlined("Pausiert  (P: Weiter)", 64, COLOR_TEXT)
-            canvas.blit(
-                label, label.get_rect(center=(canvas.get_width() // 2, canvas.get_height() // 2))
-            )
+            centre = (canvas.get_width() // 2, canvas.get_height() // 2)
+            canvas.blit(label, label.get_rect(center=centre))
+            code = self.map_code()
+            if code:
+                line = fonts.outlined(f"Karten-Code: {code}", 28, COLOR_MUTED)
+                canvas.blit(line, line.get_rect(center=(centre[0], centre[1] + 56)))
 
     def _draw_girder_preview(self, canvas: pygame.Surface) -> None:
         match = self.match

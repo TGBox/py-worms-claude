@@ -15,7 +15,7 @@ WORM_MAX_CLIMB = 6  # px a worm can step up while walking
 # Jump start velocities (x relative to facing, y), scaled by scheme.worms.jump_strength
 JUMP_FORWARD = (130.0, -230.0)
 JUMP_HIGH = (25.0, -330.0)
-JUMP_BACKFLIP = (-90.0, -380.0)
+JUMP_BACKFLIP = (-45.0, -400.0)  # highest jump, only a short hop backwards
 DOUBLE_TAP_WINDOW = 0.25  # seconds to wait for a second jump key press (backflip)
 # Crawling over other worms (collision mode "ueberkriechen")
 CRAWL_CLIMB = 2 * WORM_RADIUS + 2  # px a worm may climb when the obstacle is another worm
@@ -25,6 +25,8 @@ WORM_BOUNCE = 0.35
 FALL_DAMAGE_SPEED = 420.0  # landing speed (px/s) above which fall damage applies
 FALL_DAMAGE_PER_SPEED = 0.1  # hp per px/s above the threshold, scaled by the scheme factor
 LANDING_SPEED = 170.0
+ICE_FRICTION = 0.25  # share of the sliding speed left after one second on ice
+ICE_MIN_SPEED = 6.0
 
 # Shooting
 MAX_SHOT_SPEED = 900.0  # px / s at full power
@@ -36,7 +38,7 @@ PROJECTILE_MAX_AGE = 20.0
 
 # Weapons (wave 1)
 HOMING_DELAY = 0.5  # s of free flight before a homing missile starts steering
-HOMING_TURN_RATE = 4.5  # rad / s
+HOMING_TURN_RATE = 3.2  # rad / s (balance 3b: 4.5 hit almost always)
 HOMING_SPEED = 520.0  # px / s while steering
 PARACHUTE_SPEED = 70.0  # px / s maximum descent with an open parachute
 PARACHUTE_DRIFT = 40.0  # px / s sideways at wind 1.0

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "name": "frech",
+  "lines": {
+    "zug": [
+      "Jetzt gibt's Saures!",
+      "Platz da!",
+      "Aufgepasst!"
+    ],
+    "treffer": [
+      "Nimm das!",
+      "Haha, erwischt!",
+      "Zack!"
+    ],
+    "aua": [
+      "He, du Wurm!",
+      "Na warte!",
+      "Frechheit!"
+    ],
+    "selbsttor": [
+      "Hat keiner gesehen.",
+      "Upsi."
+    ],
+    "abschied": [
+      "Ich komm wieder!",
+      "Das war unfair!"
+    ],
+    "ertrunken": [
+      "Bis später, Fischfutter!"
+    ],
+    "kiste": [
+      "Meins!",
+      "Gratis-Kram!"
+    ],
+    "rache": [
+      "Jetzt bist du dran!",
+      "Payback-Zeit!"
+    ],
+    "sieg": [
+      "Zu einfach!",
+      "Wer ist der Boss?"
+    ]
+  }
+}

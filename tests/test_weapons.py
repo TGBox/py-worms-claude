@@ -85,9 +85,11 @@ def test_catalog_has_wave_one() -> None:
         "parachute",
     }
     assert wave_one <= keys
-    no_ai = {"teleport", "girder", "parachute"}
+    # Tools are steered by the AI controller itself (Phase 6.4), not through hints.
+    from src.core.weapons import Category
+
     for weapon in all_weapons():
-        assert (weapon.ai is None) == (weapon.key in no_ai), weapon.key
+        assert (weapon.ai is None) == (weapon.category == Category.TOOL), weapon.key
 
 
 # --------------------------------------------------------------------- artillery

@@ -3,7 +3,9 @@
   "name": "Standard",
   "turn": {
     "turn_time": 45.0,
-    "retreat_time": 3.0
+    "retreat_time": 3.0,
+    "handover_time": 5.0,
+    "worm_select": "reihum"
   },
   "worms": {
     "count": 3,
@@ -14,11 +16,22 @@
     "jump_strength": 1.0
   },
   "terrain": {
-    "water_level": 930
+    "water_level": 930,
+    "theme": "erde",
+    "indestructible": false,
+    "style": "insel",
+    "islands": 1,
+    "caves": -1,
+    "platforms": -1,
+    "roughness": 1.0
   },
   "environment": {
     "wind_max": 1.0,
-    "gravity": 1.0
+    "gravity": 1.0,
+    "water_rise": 0,
+    "lightning": 0,
+    "meteors": 0,
+    "gusts": false
   },
   "objects": {
     "mines": 4,
@@ -34,6 +47,27 @@
     "weight_tool": 15,
     "health_amount": 25,
     "trap_chance": 0.05
+  },
+  "sudden_death": {
+    "enabled": true,
+    "after_minutes": 15.0,
+    "mode": "wasser",
+    "water_rise": 30
+  },
+  "rules": {
+    "build_rounds": 0,
+    "party": false,
+    "party_every": 1,
+    "party_rules": [
+      "nahkampf",
+      "doppelwind",
+      "kistenregen",
+      "mond",
+      "halbezeit",
+      "unbegrenzt",
+      "glatteis",
+      "minenfeld"
+    ]
   },
   "weapons": {
     "bazooka": {

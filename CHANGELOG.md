@@ -1,8 +1,12 @@
 # Changelog
 
+## SemVer v0.5.0
+
+- 2026-12-09 (0f5ad55): feat: claude feature run
+
 ## SemVer v0.4.0
 
-- 2026-12-09 (446370f): feat: update large claude run
+- 2026-12-09 (9f49365): feat: update large claude run
 
 ## SemVer v0.3.5
 

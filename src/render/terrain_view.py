@@ -5,7 +5,7 @@ import random
 import pygame
 
 from src.core.terrain import HARD, Terrain
-from src.settings import COLOR_GRASS, COLOR_SOIL, COLOR_SOIL_DARK
+from src.render.themes import Theme, theme
 
 GRASS_DEPTH = 5
 _ALPHA_TABLE = bytes([0, 255] + [255] * 254)
@@ -21,17 +21,21 @@ def _lerp(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[i
     )
 
 
-def generate_texture(terrain: Terrain, seed: int = 0) -> pygame.Surface:
+def generate_texture(
+    terrain: Terrain, seed: int = 0, palette: Theme | None = None
+) -> pygame.Surface:
     """Procedural soil texture with depth shading, pebbles and grass on top edges."""
+    palette = palette or theme("erde")
+    soil, soil_dark, grass_color = palette.soil, palette.soil_dark, palette.grass
     width, height = terrain.width, terrain.height
     rng = random.Random(seed)
     texture = pygame.Surface((width, height), pygame.SRCALPHA)
     for y in range(height):
-        texture.fill((*_lerp(COLOR_SOIL, COLOR_SOIL_DARK, y / height), 255), (0, y, width, 1))
+        texture.fill((*_lerp(soil, soil_dark, y / height), 255), (0, y, width, 1))
     for _ in range(width * height // 260):
         x, y = rng.randrange(width), rng.randrange(height)
         shade = rng.choice((-26, -16, 14, 22))
-        base = _lerp(COLOR_SOIL, COLOR_SOIL_DARK, y / height)
+        base = _lerp(soil, soil_dark, y / height)
         color = tuple(max(0, min(255, c + shade)) for c in base)
         pygame.draw.circle(texture, (*color, 255), (x, y), rng.choice((1, 1, 2, 3)))
 
@@ -46,7 +50,7 @@ def generate_texture(terrain: Terrain, seed: int = 0) -> pygame.Surface:
     grass = (solid & ~covered).to_bytes(size, "big")
     mask = int.from_bytes(grass.translate(_ALPHA_TABLE), "big")
     rgba = bytearray(pygame.image.tobytes(texture, "RGBA"))
-    for channel, value in enumerate(COLOR_GRASS):
+    for channel, value in enumerate(grass_color):
         current = int.from_bytes(rgba[channel::4], "big")
         fill = int.from_bytes(bytes([value]) * size, "big")
         rgba[channel::4] = ((current & ~mask) | (fill & mask)).to_bytes(size, "big")
@@ -56,10 +60,16 @@ def generate_texture(terrain: Terrain, seed: int = 0) -> pygame.Surface:
 class TerrainView:
     """Keeps a drawable surface in sync with the destructible terrain."""
 
-    def __init__(self, terrain: Terrain, texture: pygame.Surface | None = None, seed: int = 0):
+    def __init__(
+        self,
+        terrain: Terrain,
+        texture: pygame.Surface | None = None,
+        seed: int = 0,
+        palette: Theme | None = None,
+    ):
         self.terrain = terrain
         if texture is None or texture.get_size() != (terrain.width, terrain.height):
-            texture = generate_texture(terrain, seed)
+            texture = generate_texture(terrain, seed, palette)
         self._texture = pygame.image.tobytes(texture, "RGBA")
         rgba = bytearray(self._texture)
         rgba[3::4] = bytes(terrain.data).translate(_ALPHA_TABLE)

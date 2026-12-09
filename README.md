@@ -17,7 +17,7 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 - 2–4 Teams mit je 1–6 Würmern, jedes Team wahlweise **Mensch** (Hotseat) oder **KI**
 - Zerstörbares Terrain: **zufällig generierte Inseln** (mit Höhlen und schwebenden Plattformen) oder
   **PNG-Karten** aus `assets/maps/`
-- **16 Waffen und Werkzeuge** in acht Kategorien:
+- **29 Waffen und Werkzeuge** in acht Kategorien:
   - Artillerie: **Bazooka** (windabhängig), **Lenkrakete** (Ziel per Klick, steuert nach 0,5 s),
     **Mörser** (zerplatzt beim Aufschlag), **Granate**, **Splittergranate**, **Fruchtbombe**
   - Gewehre: **Schrotflinte** (2 Schüsse pro Zug), **Uzi** (Feuerstoß aus 10 Kugeln)
@@ -25,7 +25,10 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
   - Gelegt: **Dynamit** (5-s-Zünder), **Mine** (scharf nach 1,5 s)
   - Luft: **Luftschlag**
   - Werkzeuge: **Teleporter**, **Brückenteil** (drehbar, unzerstörbar), **Fallschirm** (beendet den
-    Zug nicht)
+    Zug nicht), **Enterseil** (pendeln, ein-/ausholen, neu anheften, am Seil schießen),
+    **Bungee**, **Jetpack** (Treibstoff), **Lötlampe**, **Presslufthammer**, **Bohrer**
+  - Zug-Modifikatoren: **Wenig Schwerkraft**, **Doppelschaden**, **Schnell laufen**,
+    **Lasersicht**, **Wurm wählen**, **Zug aussetzen**, **Kapitulieren**
 - Granaten-Zünder 1–5 s und Abprallstärke wählbar
 - **Waffenmenü** als Raster nach Kategorien mit gezeichneten Icons, Munition und Verfügbarkeit
   („ab R2“), bedienbar mit Maus, Pfeiltasten und F1–F8
@@ -37,7 +40,9 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 - Wind, Fallschaden, Tod im Wasser, Rückstoß durch Explosionen, Rundentimer (45 s) und Rückzugszeit (3 s)
 - KI simuliert Flugbahnen mit derselben Physik wie das Spiel und wählt den Schuss mit dem besten
   Schaden-Nutzen-Verhältnis (inkl. Wind, Abprallen, Eigenschaden und Fässern in der Nähe). Sie nutzt
-  alle Waffen außer den Werkzeugen, läuft für Nahkampf und Dynamit an Gegner heran und flieht danach
+  alle Waffen außer den Werkzeugen, läuft für Nahkampf und Dynamit an Gegner heran und flieht danach.
+  Die Stufe Experte teleportiert sich auf Kisten oder fliegt mit dem Jetpack heran, wenn kein Schuss
+  lohnt
 - Kamera folgt Würmern und Geschossen, virtuelle Auflösung 1280×720 mit Letterboxing
 - **Drei Sprungarten**: Vorwärtssprung, Hochsprung und Rückwärtssalto
 - **Lebendige Würmer**: prozedurale Kriech-Animation aus Körpersegmenten, Blinzeln, Atmen,
@@ -50,7 +55,28 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
   Schwerkraft, Sprungkraft, Wurm-Kollision, Minen und Fässer beim Start (Zünder,
   Blindgänger-Chance), Kisten (Chance, Höchstzahl, Gewichte, Gesundheit, Fallen) sowie Munition,
   Verzögerung, Stärke und Kisten-Gewicht pro Waffe. Mitgeliefert: „Standard“, „Schnell“
-- Deterministische Simulation mit festen Zeitschritten und Eingabeprotokoll (Grundlage für Replays)
+- **Schema-Editor** mit allen Optionen auf Reitern; Vorlagen Standard, Schnell, Profi, Chaos,
+  Festung, Nur Werkzeuge
+- **Sudden Death** (Wasser steigt, alle auf 1 HP, beides, Unentschieden), **Umweltgefahren**
+  (Wasseranstieg, Blitze, Meteore, Windböen), **Party-Regeln** (z. B. „Nur Nahkampf“,
+  „Kistenregen“, „Glatteis“), **Bauphase**
+- **Terrain-Themen** Erde, Eis (rutschig), Mond (wenig Schwerkraft), Lava, Süßigkeiten;
+  Generator-Regler (Inseln, Höhlen, Plattformen, Rauheit), Kartenstil Festung, unzerstörbares
+  Terrain
+- **Karten-Codes** wie `INSEL-4821-SCHNELL-K`: Karte + Schema teilen ohne Datei
+- **Hotseat-Übergabe** („Team Blau ist dran – Bereit?“) und freie Wurmwahl (Taste C)
+- **Teams** mit Namen, Farbe, Fahne, Hüten, Grabstein, Lieblings-Superwaffe, Sprachpaket
+  (Sprechblasen), Siegestanz und Statistik; sechs Beispielteams
+- **KI-Stufen** Anfänger bis Experte und **Persönlichkeiten** (Pyromane, Feigling, Rächer,
+  Draufgänger, Sammler); Würmer merken sich, wer sie verletzt hat
+- **Handicap** pro Team (Gesundheit, Zugzeit, Bonus-Superwaffe) und **12 Erfolge**
+- **Fernpartien per Datei:** Zug machen, `.wurmzug`-Datei verschicken, der Gegner spielt weiter –
+  ohne Server
+- **Spielgefühl:** Bildschirmwackeln, Trefferstopp, Erdbrocken, Wellen; Zug-Bilanz nach jedem Zug;
+  Optionen für Effekte, HUD und Tastenbelegung
+- **Balance-Labor:** `uv run tournament` spielt KI-Partien ohne Grafik und wertet jede Waffe aus
+- Deterministische Simulation mit festen Zeitschritten, plattformunabhängiger Mathematik und
+  Eingabeprotokoll. **F9** speichert die laufende Partie zum Nachspielen
 
 ## Steuerung
 
@@ -66,6 +92,9 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 | 1–5 | Zünder in Sekunden (Granaten) |
 | + / − | Abprallen hoch / niedrig |
 | Q / E oder Mausrad | Brückenteil drehen |
+| Am Seil / mit Jetpack | Links/Rechts schaukeln bzw. steuern, Hoch/Runter Seil ein-/ausholen bzw. Schub, Springen lässt das Seil los |
+| C | Wurm wählen (wenn das Schema freie Wahl erlaubt) |
+| F9 | Partie speichern (zum Nachspielen und für Fehlerberichte) |
 | Leertaste | Artillerie: halten zum Laden, loslassen zum Werfen · sonst: schießen/benutzen |
 | Linksklick | Ziel wählen (Luftschlag, Teleporter, Brückenteil, Ziel der Lenkrakete) |
 | Rechte Maustaste ziehen | Kamera verschieben |
@@ -161,6 +190,7 @@ py-worms-claude/
     ├── test_weapons.py     # Waffen-Welle 1: ein Logiktest pro Waffe, Zünder, Werkzeuge
     ├── test_ai_weapons.py  # KI mit den neuen Waffen, Rückzug, Waffenvielfalt
     ├── test_objects.py     # Minen, Fässer, Feuer, Kisten, Kettenreaktionen, Platzierung
+    ├── test_tools.py       # Enterseil, Bungee, Jetpack, Graben, Zug-Modifikatoren, KI-Werkzeuge
     ├── test_smoke.py   # Headless-Tests der kompletten pygame-Anwendung
     └── test_game.py    # Einstellungen
 ```

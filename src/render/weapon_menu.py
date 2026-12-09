@@ -1,5 +1,6 @@
 """Weapon menu: a grid with one row per category (F1-F8 like the classic), usable with the
-keyboard (arrows, Enter, F-keys) and the mouse (hover, click)."""
+keyboard (arrows, Enter, F-keys) and the mouse (hover, click). Long categories wrap onto
+further lines of at most MAX_COLUMNS cells."""
 
 import pygame
 
@@ -14,10 +15,21 @@ HEADER = 54  # F-key column
 TITLE = 34
 PANEL = (14, 17, 26, 225)
 CATEGORIES = tuple(Category)
+MAX_COLUMNS = 10
 
 
 def category_weapons(category: Category) -> list[WeaponDef]:
     return [w for w in all_weapons() if w.category == category]
+
+
+def menu_lines() -> list[tuple[int, list[WeaponDef]]]:
+    """(category index, weapons) per drawn line; empty categories keep one empty line."""
+    lines: list[tuple[int, list[WeaponDef]]] = []
+    for index, category in enumerate(CATEGORIES):
+        weapons = category_weapons(category)
+        for start in range(0, max(1, len(weapons)), MAX_COLUMNS):
+            lines.append((index, weapons[start : start + MAX_COLUMNS]))
+    return lines
 
 
 class WeaponMenu:
@@ -32,12 +44,12 @@ class WeaponMenu:
     # ------------------------------------------------------------- layout
     @property
     def columns(self) -> int:
-        return max(1, max(len(category_weapons(c)) for c in CATEGORIES))
+        return max(1, max(len(weapons) for _, weapons in menu_lines()))
 
     @property
     def rect(self) -> pygame.Rect:
         width = HEADER + self.columns * CELL + 12
-        height = TITLE + len(CATEGORIES) * CELL + 10
+        height = TITLE + len(menu_lines()) * CELL + 10
         return pygame.Rect(self.width - width - 10, 84, width, height)
 
     def cell_rect(self, row: int, col: int) -> pygame.Rect:
@@ -47,12 +59,15 @@ class WeaponMenu:
         )
 
     def weapon_at_cell(self, row: int, col: int) -> WeaponDef | None:
-        weapons = category_weapons(CATEGORIES[row])
+        lines = menu_lines()
+        if not 0 <= row < len(lines):
+            return None
+        weapons = lines[row][1]
         return weapons[col] if 0 <= col < len(weapons) else None
 
     def weapon_at(self, pos: tuple[int, int]) -> WeaponDef | None:
-        for row in range(len(CATEGORIES)):
-            for col in range(len(category_weapons(CATEGORIES[row]))):
+        for row, (_, weapons) in enumerate(menu_lines()):
+            for col in range(len(weapons)):
                 if self.cell_rect(row, col).collidepoint(pos):
                     return self.weapon_at_cell(row, col)
         return None
@@ -64,20 +79,21 @@ class WeaponMenu:
             self._cursor_to(self.match.active_team.weapon_key)
 
     def _cursor_to(self, key: str) -> None:
-        for row, category in enumerate(CATEGORIES):
-            for col, weapon in enumerate(category_weapons(category)):
+        for row, (_, weapons) in enumerate(menu_lines()):
+            for col, weapon in enumerate(weapons):
                 if weapon.key == key:
                     self.row, self.col = row, col
                     return
 
     def move(self, dx: int, dy: int) -> None:
         """Arrow keys: rows wrap around, empty categories are skipped."""
+        lines = menu_lines()
         if dy:
-            for _ in range(len(CATEGORIES)):
-                self.row = (self.row + dy) % len(CATEGORIES)
-                if category_weapons(CATEGORIES[self.row]):
+            for _ in range(len(lines)):
+                self.row = (self.row + dy) % len(lines)
+                if lines[self.row][1]:
                     break
-        count = len(category_weapons(CATEGORIES[self.row]))
+        count = len(lines[self.row][1])
         if dx:
             self.col = (self.col + dx) % max(1, count)
         self.col = min(self.col, max(0, count - 1))
@@ -116,13 +132,15 @@ class WeaponMenu:
             )
             canvas.blit(title, (rect.left + 12, rect.top + 9))
         selected = match.active_team.weapon_key
-        for row, category in enumerate(CATEGORIES):
+        previous = -1
+        for row, (index, weapons) in enumerate(menu_lines()):
             y = rect.top + TITLE + row * CELL
-            weapons = category_weapons(category)
-            label = fonts.text(f"F{row + 1}", 20, COLOR_TEXT if weapons else COLOR_MUTED)
-            canvas.blit(label, (rect.left + 10, y + 6))
-            name = fonts.text(category.value[:5], 14, COLOR_MUTED)
-            canvas.blit(name, (rect.left + 10, y + 24))
+            if index != previous:  # label only on a category's first line
+                color = COLOR_TEXT if weapons else COLOR_MUTED
+                canvas.blit(fonts.text(f"F{index + 1}", 20, color), (rect.left + 10, y + 6))
+                name = fonts.text(CATEGORIES[index].value[:5], 14, COLOR_MUTED)
+                canvas.blit(name, (rect.left + 10, y + 24))
+            previous = index
             for col, weapon in enumerate(weapons):
                 cell = self.cell_rect(row, col)
                 available = match.is_available(weapon)

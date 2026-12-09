@@ -18,7 +18,9 @@ SCHEME_KIND = "scheme"
 
 
 def option(default: Any, label: str, **meta: Any) -> Any:
-    """Dataclass field with editor metadata (label, min, max, step, choices)."""
+    """Dataclass field with editor metadata (label, min, max, step, choices, multi)."""
+    if isinstance(default, list):
+        return field(default_factory=lambda: list(default), metadata={"label": label, **meta})
     return field(default=default, metadata={"label": label, **meta})
 
 
@@ -26,6 +28,12 @@ def option(default: Any, label: str, **meta: Any) -> Any:
 class TurnOptions:
     turn_time: float = option(45.0, "Zugzeit (s)", min=5, max=180, step=5)
     retreat_time: float = option(3.0, "Rückzugszeit (s)", min=0, max=10, step=0.5)
+    handover_time: float = option(
+        5.0, "Übergabe-Bildschirm (s, 0 = aus)", min=0, max=15, step=1
+    )  # only between two human teams (hotseat)
+    worm_select: str = option(
+        "reihum", "Wurmauswahl", choices={"reihum": "Reihum", "frei": "Frei wählen (C)"}
+    )
 
 
 @dataclass
@@ -45,12 +53,72 @@ class WormOptions:
 @dataclass
 class TerrainOptions:
     water_level: int = option(930, "Wasserspiegel (px)", min=600, max=990, step=10)
+    theme: str = option(
+        "erde",
+        "Thema",
+        choices={
+            "erde": "Erde",
+            "eis": "Eis (rutschig)",
+            "mond": "Mond (wenig Schwerkraft)",
+            "lava": "Lava",
+            "suess": "Süßigkeiten",
+        },
+    )
+    indestructible: bool = option(False, "Unzerstörbares Terrain")
+    style: str = option("insel", "Kartenstil", choices={"insel": "Insel", "festung": "Festung"})
+    islands: int = option(1, "Inseln", min=1, max=4, step=1)
+    caves: int = option(-1, "Höhlen (-1 = Zufall)", min=-1, max=12, step=1)
+    platforms: int = option(-1, "Schwebende Plattformen (-1 = Zufall)", min=-1, max=10, step=1)
+    roughness: float = option(1.0, "Rauheit", min=0.25, max=2.5, step=0.25)
 
 
 @dataclass
 class EnvironmentOptions:
     wind_max: float = option(1.0, "Maximaler Wind", min=0.0, max=2.0, step=0.1)
     gravity: float = option(1.0, "Schwerkraft", min=0.25, max=2.0, step=0.05)
+    water_rise: int = option(0, "Wasseranstieg pro Runde (px)", min=0, max=80, step=5)
+    lightning: int = option(0, "Blitze pro Runde", min=0, max=5, step=1)
+    meteors: int = option(0, "Meteore pro Runde", min=0, max=10, step=1)
+    gusts: bool = option(False, "Windböen während des Zugs")
+
+
+@dataclass
+class SuddenDeathOptions:
+    enabled: bool = option(True, "Sudden Death")
+    after_minutes: float = option(15.0, "Nach Spielminuten", min=0.0, max=60.0, step=1.0)
+    mode: str = option(
+        "wasser",
+        "Modus",
+        choices={
+            "wasser": "Wasser steigt",
+            "hp1": "Alle auf 1 HP",
+            "beides": "Beides",
+            "unentschieden": "Unentschieden",
+        },
+    )
+    water_rise: int = option(30, "Wasseranstieg pro Zug (px)", min=5, max=100, step=5)
+
+
+PARTY_RULES = {
+    "nahkampf": "Nur Nahkampf",
+    "doppelwind": "Doppelter Wind",
+    "kistenregen": "Kistenregen",
+    "mond": "Mondschwerkraft",
+    "halbezeit": "Halbe Zugzeit",
+    "unbegrenzt": "Alle Waffen unbegrenzt",
+    "glatteis": "Glatteis",
+    "minenfeld": "Minenfeld",
+}
+
+
+@dataclass
+class RuleOptions:
+    build_rounds: int = option(0, "Bauphase (Runden nur Werkzeuge)", min=0, max=5, step=1)
+    party: bool = option(False, "Party-Regeln")
+    party_every: int = option(1, "Neue Party-Regel alle N Runden", min=1, max=5, step=1)
+    party_rules: list = option(  # type: ignore[type-arg]  # noqa: RUF009
+        list(PARTY_RULES), "Erlaubte Party-Regeln", multi=PARTY_RULES
+    )
 
 
 @dataclass
@@ -87,6 +155,8 @@ GROUPS: dict[str, type] = {
     "environment": EnvironmentOptions,
     "objects": ObjectOptions,
     "crates": CrateOptions,
+    "sudden_death": SuddenDeathOptions,
+    "rules": RuleOptions,
 }
 
 
@@ -99,6 +169,8 @@ class GameScheme:
     environment: EnvironmentOptions = field(default_factory=EnvironmentOptions)
     objects: ObjectOptions = field(default_factory=ObjectOptions)
     crates: CrateOptions = field(default_factory=CrateOptions)
+    sudden_death: SuddenDeathOptions = field(default_factory=SuddenDeathOptions)
+    rules: RuleOptions = field(default_factory=RuleOptions)
     weapons: dict[str, WeaponOptions] = field(default_factory=dict)
 
     def weapon(self, key: str) -> WeaponOptions:
@@ -151,8 +223,14 @@ def _load_group(group_type: type, values: Any, base: Any = None) -> Any:
     for f in dataclasses.fields(group_type):
         if f.name in values:
             default = getattr(instance, f.name)
-            value = type(default)(values[f.name])
+            try:
+                value = type(default)(values[f.name])
+            except (TypeError, ValueError):
+                continue
             choices = f.metadata.get("choices")
+            multi = f.metadata.get("multi")
+            if multi is not None:
+                value = [v for v in value if v in multi]
             if choices is None or value in choices:
                 setattr(instance, f.name, value)
     return instance

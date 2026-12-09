@@ -66,8 +66,8 @@ def test_high_jump_and_backflip() -> None:
     assert forward_x > 430
     assert high_peak >= 1.4 * forward_peak
     assert abs(high_x - 400) < abs(forward_x - 400)
-    assert flip_x < 400  # lands behind the starting point
-    assert flip_peak > high_peak * 0.9
+    assert 30 <= 400 - flip_x <= 80  # a short hop backwards, not a long jump
+    assert flip_peak > high_peak * 1.3  # the highest of the three jumps
 
 
 def test_jump_strength_from_scheme() -> None:

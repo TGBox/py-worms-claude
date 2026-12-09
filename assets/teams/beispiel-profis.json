@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "kind": "team",
+  "name": "Die Profis",
+  "color": [
+    192,
+    132,
+    252
+  ],
+  "controller": "ki",
+  "difficulty": "experte",
+  "personality": "ausgewogen",
+  "worms": [
+    {
+      "name": "Ace",
+      "hat": "cowboy"
+    },
+    {
+      "name": "Viper",
+      "hat": "cowboy"
+    },
+    {
+      "name": "Sniper",
+      "hat": "cowboy"
+    },
+    {
+      "name": "Boss",
+      "hat": "cowboy"
+    }
+  ],
+  "gravestone": "rakete",
+  "flag": "einfarbig",
+  "superweapon": "banana",
+  "voice": "frech",
+  "victory_dance": "drehen",
+  "stats": {
+    "games": 0,
+    "wins": 0,
+    "kills": 0,
+    "deaths": 0,
+    "best_shot": 0,
+    "weapons": {}
+  },
+  "id": "beispiel-profis"
+}

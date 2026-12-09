@@ -100,7 +100,7 @@ def test_match_counts_longest_chain() -> None:
     add(world, ObjectKind.MINE, 240)
     add(world, ObjectKind.BARREL, 260)
     world.detonate(first)
-    assert match.stats["longest_chain"] == 3 and match.stats["chains"] == 1
+    assert match.stats.longest_chain == 3 and match.stats.chains == 1
 
 
 def test_bazooka_hits_barrel_directly(backend: str) -> None:

@@ -42,6 +42,8 @@ class Action(Enum):
     MENU_LEFT = "menu_left"
     MENU_RIGHT = "menu_right"
     FULLSCREEN = "fullscreen"
+    SAVE_MATCH = "save_match"
+    SELECT_WORM = "select_worm"
 
 
 # Key names as understood by pygame.key.key_code().
@@ -79,6 +81,8 @@ DEFAULT_BINDINGS: dict[Action, tuple[str, ...]] = {
     Action.MENU_LEFT: ("left", "a"),
     Action.MENU_RIGHT: ("right", "d"),
     Action.FULLSCREEN: ("f11",),
+    Action.SAVE_MATCH: ("f9",),
+    Action.SELECT_WORM: ("c",),
 }
 
 CATEGORY_ACTIONS = (
@@ -148,6 +152,12 @@ def get_controls() -> Controls:
                 bindings = {}
         _controls = Controls(bindings)
     return _controls
+
+
+def reset_controls() -> None:
+    """Forget the loaded bindings (after changing them, or in tests)."""
+    global _controls
+    _controls = None
 
 
 def save_controls(controls: Controls) -> None:

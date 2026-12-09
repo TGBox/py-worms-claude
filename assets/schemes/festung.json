@@ -1,0 +1,170 @@
+{
+  "version": 1,
+  "name": "Festung",
+  "turn": {
+    "turn_time": 45.0,
+    "retreat_time": 3.0,
+    "handover_time": 5.0,
+    "worm_select": "reihum"
+  },
+  "worms": {
+    "count": 3,
+    "hp": 100,
+    "fall_damage": true,
+    "fall_damage_factor": 1.0,
+    "collision": "ueberkriechen",
+    "jump_strength": 1.0
+  },
+  "terrain": {
+    "water_level": 930,
+    "theme": "erde",
+    "indestructible": false,
+    "style": "festung",
+    "islands": 1,
+    "caves": -1,
+    "platforms": -1,
+    "roughness": 1.0
+  },
+  "environment": {
+    "wind_max": 1.0,
+    "gravity": 1.0,
+    "water_rise": 0,
+    "lightning": 0,
+    "meteors": 0,
+    "gusts": false
+  },
+  "objects": {
+    "mines": 0,
+    "mine_fuse": 2.0,
+    "mine_dud_chance": 0.1,
+    "barrels": 2
+  },
+  "crates": {
+    "chance": 0.25,
+    "max_on_map": 4,
+    "weight_weapon": 55,
+    "weight_health": 30,
+    "weight_tool": 15,
+    "health_amount": 25,
+    "trap_chance": 0.05
+  },
+  "sudden_death": {
+    "enabled": true,
+    "after_minutes": 15.0,
+    "mode": "wasser",
+    "water_rise": 30
+  },
+  "rules": {
+    "build_rounds": 1,
+    "party": false,
+    "party_every": 1,
+    "party_rules": [
+      "nahkampf",
+      "doppelwind",
+      "kistenregen",
+      "mond",
+      "halbezeit",
+      "unbegrenzt",
+      "glatteis",
+      "minenfeld"
+    ]
+  },
+  "weapons": {
+    "bazooka": {
+      "ammo": -1,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 0
+    },
+    "homing": {
+      "ammo": 2,
+      "delay": 1,
+      "power": 1.0,
+      "crate_weight": 4
+    },
+    "mortar": {
+      "ammo": 6,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 5
+    },
+    "grenade": {
+      "ammo": -1,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 0
+    },
+    "cluster": {
+      "ammo": 3,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 5
+    },
+    "banana": {
+      "ammo": 1,
+      "delay": 2,
+      "power": 1.0,
+      "crate_weight": 2
+    },
+    "shotgun": {
+      "ammo": -1,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 0
+    },
+    "uzi": {
+      "ammo": 3,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 5
+    },
+    "firepunch": {
+      "ammo": 3,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "baseball": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "dynamite": {
+      "ammo": 1,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 4
+    },
+    "mine": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 4
+    },
+    "airstrike": {
+      "ammo": 1,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 2
+    },
+    "teleport": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "girder": {
+      "ammo": 6,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "parachute": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 2
+    }
+  }
+}

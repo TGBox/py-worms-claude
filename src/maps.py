@@ -6,7 +6,7 @@ from pathlib import Path
 import pygame
 
 from src.core.constants import WORLD_HEIGHT, WORLD_WIDTH
-from src.core.mapgen import generate_terrain
+from src.core.mapgen import generate_for_options, generate_terrain
 from src.core.persistence import assets_dir
 from src.core.terrain import Terrain
 
@@ -43,7 +43,9 @@ def load_png_map(path: Path) -> LoadedMap:
     return LoadedMap(terrain, texture, path.stem)
 
 
-def load_map(name: str, seed: int, water_level: int) -> LoadedMap:
+def load_map(
+    name: str, seed: int, water_level: int, terrain_options: object | None = None
+) -> LoadedMap:
     """Load a named map, falling back to a generated island if the file is unusable."""
     if name != RANDOM_MAP:
         path = maps_dir() / f"{name}.png"
@@ -53,5 +55,8 @@ def load_map(name: str, seed: int, water_level: int) -> LoadedMap:
                 return loaded
         except (pygame.error, OSError, FileNotFoundError) as error:
             print(f"Karte '{name}' konnte nicht geladen werden: {error}")
-    terrain = generate_terrain(WORLD_WIDTH, WORLD_HEIGHT, water_level, seed)
+    if terrain_options is not None:
+        terrain = generate_for_options(WORLD_WIDTH, WORLD_HEIGHT, terrain_options, seed)
+    else:
+        terrain = generate_terrain(WORLD_WIDTH, WORLD_HEIGHT, water_level, seed)
     return LoadedMap(terrain, None, RANDOM_MAP)
