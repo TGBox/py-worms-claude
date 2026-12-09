@@ -1,9 +1,10 @@
 """Worms and projectiles: concrete bodies of the simulation."""
 
-import math
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Any
 
+from src.core import dmath
 from src.core.constants import WORM_RADIUS
 from src.core.physics import Body
 
@@ -18,12 +19,13 @@ class WormState(Enum):
     HIGH_JUMP = "high_jump"
     BACKFLIP = "backflip"
     FALL = "fall"  # airborne without an own jump (knocked away, walked off a ledge)
+    ROPE = "rope"  # hanging on the ninja rope or the bungee
     DROWNED = "drowned"
     DEAD = "dead"
 
 
 AIRBORNE_STATES = frozenset(
-    {WormState.JUMP, WormState.HIGH_JUMP, WormState.BACKFLIP, WormState.FALL}
+    {WormState.JUMP, WormState.HIGH_JUMP, WormState.BACKFLIP, WormState.FALL, WormState.ROPE}
 )
 
 
@@ -47,11 +49,21 @@ class Worm(Body):
     state_time: float = 0.0  # seconds spent in the current state
     walk_distance: float = 0.0  # total px walked, drives the crawl animation
     walked: bool = False  # walked during the current simulation step
+    slide_progress: float = 0.0  # ice: sub-pixel sliding distance
     slide_count: int = 0  # consecutive landings on other worms
+    parachute: bool = False  # open (or armed) parachute: slow, wind-driven descent
+    rope: Any = None  # tools.Rope while hanging on the rope / bungee
+    digging: Any = None  # tools.Dig while a digging tool works
+    jetpack: float = 0.0  # fuel seconds left (> 0: jetpack switched on)
+    bungee: bool = False  # armed: catches the next fall
+    tool_input_x: int = 0  # per-tick intents from the match commands (rope swing, thrust)
+    tool_input_y: float = 0.0
+    last_source: str = ""  # cause of the last damage this turn (kill statistics)
+    last_attacker: "Worm | None" = None
     radius: float = field(default=WORM_RADIUS, kw_only=True)
 
     def aim_vector(self) -> tuple[float, float]:
-        return (math.cos(self.aim) * self.facing, -math.sin(self.aim))
+        return (dmath.cos(self.aim) * self.facing, -dmath.sin(self.aim))
 
     def set_state(self, state: WormState) -> None:
         if state != self.state:
@@ -69,7 +81,77 @@ class Projectile(Body):
     bounce: float | None = None  # restitution on terrain hits, None = explode on impact
     owner: Worm | None = None
     age: float = 0.0
+    cluster: "ClusterSpec | None" = None  # children spawned at detonation
+    homing_target: tuple[float, float] | None = None  # steers towards it after HOMING_DELAY
 
     @property
     def resting(self) -> bool:
         return self.asleep
+
+
+@dataclass(frozen=True)
+class ClusterSpec:
+    """Child projectiles a projectile releases when it detonates (cluster weapons)."""
+
+    count: int
+    radius: float
+    damage: int
+    speed: float
+    fuse: float | None = None  # None = impact fuse
+    bounce: float | None = None
+    spread: float = 1.3  # radians of the upward fan the children are thrown into
+
+
+class ObjectKind(Enum):
+    MINE = "mine"
+    BARREL = "barrel"
+    CRATE = "crate"
+
+
+@dataclass(eq=False)
+class MapObject(Body):
+    """Mine, oil barrel or crate. Moved by the world (gravity, explosions), never by input."""
+
+    kind: ObjectKind
+    hp: int = 0  # barrels: damage they take before exploding
+    fuse: float | None = None  # mines: ticking after being triggered
+    arm_time: float = 0.0  # mines: seconds until proximity triggering is active
+    dud: bool = False  # mines: failed to explode
+    parachute: bool = False  # crates: falling slowly
+    content: "CrateContent | None" = None
+    owner: Worm | None = None  # who laid it (statistics)
+    radius: float = field(default=6.0, kw_only=True)
+
+    @property
+    def settled(self) -> bool:
+        return self.asleep and self.fuse is None
+
+
+@dataclass(frozen=True)
+class CrateContent:
+    kind: str  # "waffe" | "werkzeug" | "gesundheit" | "falle"
+    weapon_key: str | None = None
+    amount: int = 1
+
+    def label(self) -> str:
+        if self.kind == "gesundheit":
+            return f"+{self.amount} Gesundheit"
+        if self.kind == "falle":
+            return "Falle!"
+        from src.core.weapons import get_weapon
+
+        name = get_weapon(self.weapon_key or "").name
+        return f"+{self.amount} {name}"
+
+
+@dataclass(eq=False)
+class Fire:
+    """A burning patch: falls onto the ground, hurts worms nearby, burns out."""
+
+    x: float
+    y: float
+    life: float
+    vx: float = 0.0
+    vy: float = 0.0
+    grounded: bool = False
+    tick: float = 0.0  # time until the next damage tick

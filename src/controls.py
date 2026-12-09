@@ -16,10 +16,24 @@ class Action(Enum):
     JUMP = "jump"
     HIGH_JUMP = "high_jump"
     FIRE = "fire"
-    WEAPON_1 = "weapon_1"
-    WEAPON_2 = "weapon_2"
-    WEAPON_3 = "weapon_3"
-    WEAPON_4 = "weapon_4"
+    WEAPON_MENU = "weapon_menu"
+    CATEGORY_1 = "category_1"
+    CATEGORY_2 = "category_2"
+    CATEGORY_3 = "category_3"
+    CATEGORY_4 = "category_4"
+    CATEGORY_5 = "category_5"
+    CATEGORY_6 = "category_6"
+    CATEGORY_7 = "category_7"
+    CATEGORY_8 = "category_8"
+    FUSE_1 = "fuse_1"
+    FUSE_2 = "fuse_2"
+    FUSE_3 = "fuse_3"
+    FUSE_4 = "fuse_4"
+    FUSE_5 = "fuse_5"
+    BOUNCE_HIGH = "bounce_high"
+    BOUNCE_LOW = "bounce_low"
+    ROTATE_LEFT = "rotate_left"
+    ROTATE_RIGHT = "rotate_right"
     PAUSE = "pause"
     BACK = "back"
     CONFIRM = "confirm"
@@ -28,6 +42,8 @@ class Action(Enum):
     MENU_LEFT = "menu_left"
     MENU_RIGHT = "menu_right"
     FULLSCREEN = "fullscreen"
+    SAVE_MATCH = "save_match"
+    SELECT_WORM = "select_worm"
 
 
 # Key names as understood by pygame.key.key_code().
@@ -39,10 +55,24 @@ DEFAULT_BINDINGS: dict[Action, tuple[str, ...]] = {
     Action.JUMP: ("return", "enter"),
     Action.HIGH_JUMP: ("backspace",),
     Action.FIRE: ("space",),
-    Action.WEAPON_1: ("1",),
-    Action.WEAPON_2: ("2",),
-    Action.WEAPON_3: ("3",),
-    Action.WEAPON_4: ("4",),
+    Action.WEAPON_MENU: ("tab",),
+    Action.CATEGORY_1: ("f1",),
+    Action.CATEGORY_2: ("f2",),
+    Action.CATEGORY_3: ("f3",),
+    Action.CATEGORY_4: ("f4",),
+    Action.CATEGORY_5: ("f5",),
+    Action.CATEGORY_6: ("f6",),
+    Action.CATEGORY_7: ("f7",),
+    Action.CATEGORY_8: ("f8",),
+    Action.FUSE_1: ("1",),
+    Action.FUSE_2: ("2",),
+    Action.FUSE_3: ("3",),
+    Action.FUSE_4: ("4",),
+    Action.FUSE_5: ("5",),
+    Action.BOUNCE_HIGH: ("+", "=", "[+]"),
+    Action.BOUNCE_LOW: ("-", "[-]"),
+    Action.ROTATE_LEFT: ("q",),
+    Action.ROTATE_RIGHT: ("e",),
     Action.PAUSE: ("p",),
     Action.BACK: ("escape",),
     Action.CONFIRM: ("return", "enter", "space"),
@@ -51,9 +81,21 @@ DEFAULT_BINDINGS: dict[Action, tuple[str, ...]] = {
     Action.MENU_LEFT: ("left", "a"),
     Action.MENU_RIGHT: ("right", "d"),
     Action.FULLSCREEN: ("f11",),
+    Action.SAVE_MATCH: ("f9",),
+    Action.SELECT_WORM: ("c",),
 }
 
-WEAPON_ACTIONS = (Action.WEAPON_1, Action.WEAPON_2, Action.WEAPON_3, Action.WEAPON_4)
+CATEGORY_ACTIONS = (
+    Action.CATEGORY_1,
+    Action.CATEGORY_2,
+    Action.CATEGORY_3,
+    Action.CATEGORY_4,
+    Action.CATEGORY_5,
+    Action.CATEGORY_6,
+    Action.CATEGORY_7,
+    Action.CATEGORY_8,
+)
+FUSE_ACTIONS = (Action.FUSE_1, Action.FUSE_2, Action.FUSE_3, Action.FUSE_4, Action.FUSE_5)
 
 
 def _key_code(name: str) -> int | None:
@@ -110,6 +152,12 @@ def get_controls() -> Controls:
                 bindings = {}
         _controls = Controls(bindings)
     return _controls
+
+
+def reset_controls() -> None:
+    """Forget the loaded bindings (after changing them, or in tests)."""
+    global _controls
+    _controls = None
 
 
 def save_controls(controls: Controls) -> None:

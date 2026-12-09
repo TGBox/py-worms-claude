@@ -13,7 +13,7 @@ use std::slice;
 use std::sync::OnceLock;
 
 /// Kernel version; the Python loader refuses libraries with another version.
-const KERNEL_VERSION: i32 = 4;
+const KERNEL_VERSION: i32 = 5;
 
 struct Config {
     /// Centre followed by the rim sample offsets (unit circle), as computed in Python.
@@ -55,7 +55,7 @@ impl<'a> Grid<'a> {
         if xi >= self.width || yi >= self.height {
             return false;
         }
-        self.data[(yi * self.width + xi) as usize] == 1
+        self.data[(yi * self.width + xi) as usize] != 0
     }
 
     #[inline]
@@ -70,7 +70,7 @@ impl<'a> Grid<'a> {
             let yi = y as i64;
             if xi < self.width
                 && yi < self.height
-                && self.data[(yi * self.width + xi) as usize] == 1
+                && self.data[(yi * self.width + xi) as usize] != 0
             {
                 return true;
             }
@@ -219,6 +219,8 @@ pub unsafe extern "C" fn wk_normal_at(
     *out.add(1) = ny;
 }
 
+const HARD: u8 = 2;
+
 /// Mirror of `Terrain._set_circle` (integer circle rows, clipped to the grid).
 #[no_mangle]
 pub unsafe extern "C" fn wk_set_circle(
@@ -247,7 +249,12 @@ pub unsafe extern "C" fn wk_set_circle(
             continue;
         }
         let start = (y * w) as usize;
-        grid[start + x0 as usize..start + x1 as usize].fill(value);
+        // Hard material (2, e.g. girders) is never changed by carving or filling.
+        for cell in &mut grid[start + x0 as usize..start + x1 as usize] {
+            if *cell != HARD {
+                *cell = value;
+            }
+        }
     }
 }
 

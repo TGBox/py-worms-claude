@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "name": "vornehm",
+  "lines": {
+    "zug": [
+      "Wenn ich bitten darf.",
+      "Mit Verlaub …"
+    ],
+    "treffer": [
+      "Formidabel!",
+      "Ein Meisterschuss."
+    ],
+    "aua": [
+      "Wie unverschämt!",
+      "Ich muss doch sehr bitten!"
+    ],
+    "selbsttor": [
+      "Wie peinlich.",
+      "Das blieb unter uns."
+    ],
+    "abschied": [
+      "Adieu.",
+      "Es war mir eine Ehre."
+    ],
+    "ertrunken": [
+      "Blubb, Verehrteste."
+    ],
+    "kiste": [
+      "Wie aufmerksam!"
+    ],
+    "rache": [
+      "Sie schon wieder?",
+      "Das wird Konsequenzen haben."
+    ],
+    "sieg": [
+      "Selbstverständlich.",
+      "Ein standesgemäßer Sieg."
+    ]
+  }
+}

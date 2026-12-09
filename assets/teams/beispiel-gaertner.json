@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "kind": "team",
+  "name": "Die Gärtner",
+  "color": [
+    74,
+    222,
+    128
+  ],
+  "controller": "ki",
+  "difficulty": "leicht",
+  "personality": "sammler",
+  "worms": [
+    {
+      "name": "Rosi",
+      "hat": "party"
+    },
+    {
+      "name": "Gundel",
+      "hat": "party"
+    },
+    {
+      "name": "Moos",
+      "hat": "party"
+    },
+    {
+      "name": "Kresse",
+      "hat": "party"
+    }
+  ],
+  "gravestone": "blume",
+  "flag": "punkte",
+  "superweapon": "airstrike",
+  "voice": "frech",
+  "victory_dance": "huepfen",
+  "stats": {
+    "games": 0,
+    "wins": 0,
+    "kills": 0,
+    "deaths": 0,
+    "best_shot": 0,
+    "weapons": {}
+  },
+  "id": "beispiel-gaertner"
+}

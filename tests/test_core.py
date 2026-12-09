@@ -35,6 +35,7 @@ def flat_world(width: int = 800, height: int = 400, ground: int = 300, water: in
         terrain.fill_column(x, ground)
     scheme = GameScheme()
     scheme.terrain.water_level = water
+    scheme.crates.chance = 0.0  # crates have their own tests (test_objects.py)
     return World(terrain, scheme)
 
 
@@ -267,8 +268,12 @@ def test_turn_timer_and_retreat() -> None:
     place(world, 600, 1)
     match = make_match(world)
     assert match.phase == Phase.AIMING and match.turn_timer == TURN_TIME
-    match.select_weapon(2)
+    match.select_weapon_key("shotgun")
     match.active_worm.aim = 1.2  # shoot into the sky
+    match.fire_direct()
+    assert match.phase == Phase.AIMING and match.shots_left == 1  # shotgun: two shots
+    match.select_weapon_key("bazooka")
+    assert match.weapon.key == "shotgun"  # locked until the second shot
     match.fire_direct()
     assert match.phase == Phase.RETREAT
     match.move(1, 0.5)  # moving is allowed while retreating
@@ -291,7 +296,7 @@ def test_charge_fires_with_power_and_airstrike_ammo() -> None:
     assert len(world.projectiles) == 1 and match.phase == Phase.RETREAT
 
     run(match, 8)  # next team uses its only airstrike
-    match.select_weapon(3)
+    match.select_weapon_key("airstrike")
     assert match.weapon.key == "airstrike"
     match.fire_at(100)
     assert match.active_team.ammo["airstrike"] == 0
@@ -304,9 +309,10 @@ def test_self_damage_ends_turn_and_dead_team_loses() -> None:
     victim = place(world, 140, 1)
     victim.hp = 5
     match = make_match(world)
-    match.select_weapon(2)
+    match.select_weapon_key("shotgun")
     shooter.aim = 0.0
     match.fire_direct()
+    match.fire_direct()  # second shotgun shot into the air hole
     run(match, 6)
     assert not victim.alive
     assert match.phase == Phase.GAME_OVER
@@ -354,9 +360,9 @@ def test_ai_controller_plays_its_turn() -> None:
     for _ in range(int(15 / DT)):
         ai.update(DT)
         match.update(DT)
-        if match.turn_number > 1:
+        if match.turn_number > 1 or match.phase == Phase.GAME_OVER:
             break
-    assert match.turn_number == 2
+    assert match.turn_number == 2 or match.winner is match.teams[0]
     assert enemy.hp < WORM_MAX_HP
 
 

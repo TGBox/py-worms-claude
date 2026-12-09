@@ -35,6 +35,8 @@ class Damage(Event):
     amount: int
     x: float
     y: float
+    source: str = ""  # weapon key, "mine", "barrel", "crate", "fire", "fall", ...
+    attacker: "Worm | None" = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -42,6 +44,8 @@ class WormDrowned(Event):
     worm: "Worm"
     x: float
     y: float
+    source: str = "water"  # what knocked it in (last hit this turn), else "water"
+    attacker: "Worm | None" = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -49,6 +53,8 @@ class WormDied(Event):
     worm: "Worm"
     x: float
     y: float
+    source: str = ""
+    attacker: "Worm | None" = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -81,6 +87,79 @@ class TurnStarted(Event):
 @dataclass(frozen=True, eq=False)
 class GameOver(Event):
     winner_index: int | None
+
+
+@dataclass(frozen=True, eq=False)
+class ChainReaction(Event):
+    """Several map objects exploded in one cascade (statistics, "3er-Kette!")."""
+
+    count: int
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, eq=False)
+class CrateSpawned(Event):
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, eq=False)
+class CrateCollected(Event):
+    worm: "Worm"
+    label: str
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, eq=False)
+class MineTriggered(Event):
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, eq=False)
+class MineDud(Event):
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, eq=False)
+class Teleported(Event):
+    worm: "Worm"
+    x: float
+    y: float
+    x2: float
+    y2: float
+
+
+@dataclass(frozen=True, eq=False)
+class MeleeHit(Event):
+    x: float
+    y: float
+    hits: int
+
+
+@dataclass(frozen=True, eq=False)
+class Lightning(Event):
+    x: float
+    y: float  # where it strikes (the sky is above)
+
+
+@dataclass(frozen=True, eq=False)
+class SuddenDeathStarted(Event):
+    mode: str
+
+
+@dataclass(frozen=True, eq=False)
+class PartyRuleStarted(Event):
+    key: str
+    label: str
+
+
+@dataclass(frozen=True, eq=False)
+class WormSelected(Event):
+    worm: "Worm"
 
 
 E = TypeVar("E", bound=Event)

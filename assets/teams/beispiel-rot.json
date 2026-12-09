@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "kind": "team",
+  "name": "Team Rot",
+  "color": [
+    244,
+    63,
+    94
+  ],
+  "controller": "mensch",
+  "difficulty": "mittel",
+  "personality": "ausgewogen",
+  "worms": [
+    {
+      "name": "Boggy",
+      "hat": "zylinder"
+    },
+    {
+      "name": "Spadge",
+      "hat": ""
+    },
+    {
+      "name": "Clagnut",
+      "hat": "muetze"
+    },
+    {
+      "name": "Kurt",
+      "hat": ""
+    }
+  ],
+  "gravestone": "kreuz",
+  "flag": "streifen",
+  "superweapon": "banana",
+  "voice": "normal",
+  "victory_dance": "salto",
+  "stats": {
+    "games": 0,
+    "wins": 0,
+    "kills": 0,
+    "deaths": 0,
+    "best_shot": 0,
+    "weapons": {}
+  },
+  "id": "beispiel-rot"
+}

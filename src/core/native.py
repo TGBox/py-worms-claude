@@ -15,7 +15,7 @@ from pathlib import Path
 from src.core.constants import PROJECTILE_MAX_AGE, WORM_RADIUS
 from src.core.geometry import CIRCLE_POINTS
 
-KERNEL_VERSION = 4
+KERNEL_VERSION = 5
 LIBRARY_ENV = "PY_WORMS_NATIVE_LIB"
 DISABLE_ENV = "PY_WORMS_NATIVE"
 

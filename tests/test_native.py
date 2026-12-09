@@ -115,6 +115,70 @@ def test_projectiles_and_explosions_match() -> None:
         assert a == b, f"Abweichung in Eintrag {frame}"
 
 
+def wave_one_run() -> list[tuple]:
+    """Phase 2/3 mechanics: clusters, homing, dynamite, map objects, fire, hard girders."""
+    from src.core.entities import MapObject, ObjectKind
+
+    rng = random.Random(12)
+    world = World(island(13), GameScheme(), random.Random(5))
+    world.wind = -0.5
+    for i in range(6):
+        x = 250 + i * 280
+        top = world.terrain.surface_y(x) or 500
+        world.add_worm(Worm(f"W{i}", i % 2, x=x, y=top - WORM_RADIUS - 1, grounded=True))
+    world.place_objects(ObjectKind.BARREL, 8, 40)
+    world.place_objects(ObjectKind.MINE, 10, 40)
+    world.terrain.fill_segment(900, 300, 980, 320, 7)
+    keys = ("mortar", "cluster", "banana", "homing", "dynamite", "uzi", "baseball")
+    trace = []
+    for frame in range(1200):
+        if frame % 60 == 0:
+            shooter = world.worms[rng.randrange(len(world.worms))]
+            if shooter.alive:
+                key = keys[(frame // 60) % len(keys)]
+                weapon = get_weapon(key)
+                target = world.worms[rng.randrange(len(world.worms))]
+                context = FireContext(
+                    world,
+                    shooter,
+                    weapon,
+                    rng.choice([-1, 1]),
+                    rng.uniform(-0.5, 1.3),
+                    rng.uniform(0.3, 1.0),
+                    target.x,
+                    target_y=target.y,
+                )
+                get_behavior(weapon.behavior).fire(context)
+        if frame == 300:
+            world.add_object(MapObject(ObjectKind.CRATE, x=700, y=-20, parachute=True))
+        world.update(DT)
+        trace.append(tuple((p.x, p.y, p.vx, p.vy, p.age, p.fuse) for p in world.projectiles))
+        trace.append(tuple((o.x, o.y, o.vx, o.vy, o.alive, o.fuse, o.hp) for o in world.objects))
+        trace.append(tuple((f.x, f.y, f.life) for f in world.fires))
+        trace.append(tuple((w.x, w.y, w.vx, w.vy, w.hp, w.alive) for w in world.worms))
+    trace.append(zlib.crc32(world.terrain.data))
+    return trace
+
+
+def test_wave_one_weapons_and_objects_match() -> None:
+    fast, slow = both(wave_one_run)
+    assert len(fast) == len(slow)
+    for frame, (a, b) in enumerate(zip(fast, slow)):
+        assert a == b, f"Abweichung in Eintrag {frame}"
+
+
+def test_hard_material_survives_carving_in_both_backends() -> None:
+    def run() -> bytes:
+        terrain = island(14)
+        terrain.fill_segment(500, 400, 700, 450, 9)
+        for x in range(450, 760, 20):
+            terrain.carve_circle(x, 420, 35)
+        return bytes(terrain.data)
+
+    fast, slow = both(run)
+    assert fast == slow and 2 in fast
+
+
 def test_ai_dry_runs_match_including_airstrikes() -> None:
     world = World(island(7), GameScheme())
     world.wind = -0.4

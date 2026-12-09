@@ -4,10 +4,10 @@ All objects are circles moving over the pixel terrain (see ADR-0003). Body-body 
 opt-in per body (`collides_with_bodies`); terrain collision is always on.
 """
 
-import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from src.core import dmath
 from src.core.terrain import Terrain
 
 GRID_CELL = 64
@@ -27,7 +27,7 @@ class Body:
 
     @property
     def speed(self) -> float:
-        return math.hypot(self.vx, self.vy)
+        return dmath.hypot(self.vx, self.vy)
 
     def wake(self) -> None:
         self.asleep = False
@@ -84,7 +84,7 @@ class PhysicsWorld:
         """Living bodies whose circle overlaps the given circle (uses the last grid build)."""
         result = []
         for body in self.grid.query(x, y, radius):
-            if body.alive and math.hypot(body.x - x, body.y - y) < radius + body.radius:
+            if body.alive and dmath.hypot(body.x - x, body.y - y) < radius + body.radius:
                 result.append(body)
         return result
 

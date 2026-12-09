@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "kind": "team",
+  "name": "Schwarze Ritter",
+  "color": [
+    148,
+    163,
+    184
+  ],
+  "controller": "ki",
+  "difficulty": "schwer",
+  "personality": "raecher",
+  "worms": [
+    {
+      "name": "Ritter Rost",
+      "hat": "helm"
+    },
+    {
+      "name": "Lanzelot",
+      "hat": "helm"
+    },
+    {
+      "name": "Eisenbart",
+      "hat": "helm"
+    },
+    {
+      "name": "Knappe",
+      "hat": "helm"
+    }
+  ],
+  "gravestone": "obelisk",
+  "flag": "diagonal",
+  "superweapon": "airstrike",
+  "voice": "vornehm",
+  "victory_dance": "salto",
+  "stats": {
+    "games": 0,
+    "wins": 0,
+    "kills": 0,
+    "deaths": 0,
+    "best_shot": 0,
+    "weapons": {}
+  },
+  "id": "beispiel-ritter"
+}

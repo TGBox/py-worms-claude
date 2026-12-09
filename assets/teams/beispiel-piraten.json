@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "kind": "team",
+  "name": "Die Piraten",
+  "color": [
+    250,
+    204,
+    21
+  ],
+  "controller": "ki",
+  "difficulty": "mittel",
+  "personality": "pyromane",
+  "worms": [
+    {
+      "name": "Käpt'n Bart",
+      "hat": "pirat"
+    },
+    {
+      "name": "Smutje",
+      "hat": "pirat"
+    },
+    {
+      "name": "Ole",
+      "hat": "pirat"
+    },
+    {
+      "name": "Jolle",
+      "hat": "pirat"
+    }
+  ],
+  "gravestone": "urne",
+  "flag": "stern",
+  "superweapon": "banana",
+  "voice": "pirat",
+  "victory_dance": "huepfen",
+  "stats": {
+    "games": 0,
+    "wins": 0,
+    "kills": 0,
+    "deaths": 0,
+    "best_shot": 0,
+    "weapons": {}
+  },
+  "id": "beispiel-piraten"
+}

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "name": "pirat",
+  "lines": {
+    "zug": [
+      "Klar zum Gefecht!",
+      "Hisst die Segel!"
+    ],
+    "treffer": [
+      "Volle Breitseite!",
+      "Arrr, getroffen!"
+    ],
+    "aua": [
+      "Arrr!",
+      "Beim Klabautermann!"
+    ],
+    "selbsttor": [
+      "Kielholt mich …"
+    ],
+    "abschied": [
+      "Ab in Davy Jones' Kiste …"
+    ],
+    "ertrunken": [
+      "Mann über Bord!"
+    ],
+    "kiste": [
+      "Ein Schatz!",
+      "Beute!"
+    ],
+    "rache": [
+      "Du Landratte!",
+      "Das zahlst du mir heim!"
+    ],
+    "sieg": [
+      "Die See gehört uns!",
+      "Arrr, Sieg!"
+    ]
+  }
+}

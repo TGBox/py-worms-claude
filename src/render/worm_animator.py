@@ -14,6 +14,7 @@ from src.core.events import Damage, Event
 from src.core.match import Match, Phase
 from src.core.weapons import AimMode
 from src.render.camera import Camera
+from src.render.cosmetics import draw_hat
 from src.render.weapon_icons import draw_weapon
 
 SKIN = (255, 168, 176)
@@ -28,7 +29,7 @@ STRETCH_SPINE = ((-3.0, 6.0), (-2.0, 3.5), (-1.0, 1.0), (0.0, -1.5), (1.0, -4.0)
 RADII = (3.2, 3.8, 4.4, 5.0, 5.6, 6.2)
 ARCH = (0.0, 0.6, 1.0, 0.6, 0.2, 0.0)  # how much each segment lifts during the crawl wave
 CRAWL_WAVELENGTH = 9.0  # px walked per crawl cycle
-BACKFLIP_TIME = 0.75
+BACKFLIP_TIME = 1.0  # one full turn over most of the (higher) flight
 HURT_TIME = 0.45
 
 POSES = ("idle", "walk", "jump", "high_jump", "backflip", "fall", "aim", "hurt", "victory")
@@ -64,12 +65,27 @@ class WormAnimator:
         state = worm.state
         if state == WormState.WALK:
             return "walk"
-        if state in (WormState.JUMP, WormState.HIGH_JUMP, WormState.BACKFLIP, WormState.FALL):
+        if state in (
+            WormState.JUMP,
+            WormState.HIGH_JUMP,
+            WormState.BACKFLIP,
+            WormState.FALL,
+            WormState.ROPE,
+        ):
             return state.value
         active = worm is match.active_worm and match.phase == Phase.AIMING
         if active and match.weapon.aim != AimMode.TARGET_POINT:
             return "aim"
         return "idle"
+
+    def _dance(self, worm: Worm) -> str:
+        profile = self.match.teams[worm.team_index].profile
+        return profile.victory_dance if profile is not None else "huepfen"
+
+    def angry(self, worm: Worm) -> bool:
+        """Rache-Gedächtnis: the worm glares when the one who hurt it is on the move."""
+        target = self.match.revenge_target(worm)
+        return target is not None and target is self.match.active_worm
 
     def _blinking(self, worm: Worm) -> bool:
         key = id(worm)
@@ -88,7 +104,8 @@ class WormAnimator:
             points = list(STRETCH_SPINE)
             if pose == "backflip":
                 progress = min(1.0, worm.state_time / BACKFLIP_TIME)
-                rotation = -2 * math.pi * progress
+                eased = progress * progress * (3 - 2 * progress)  # slow take-off and landing
+                rotation = -2 * math.pi * eased
         elif pose == "walk":
             phase = worm.walk_distance / CRAWL_WAVELENGTH * 2 * math.pi
             s = (1 - math.cos(phase)) / 2  # 0 = stretched, 1 = bunched up (inchworm)
@@ -112,8 +129,13 @@ class WormAnimator:
                 hx, hy = points[-1]
                 points[-1] = (hx + dx * 1.5, hy + dy * 1.5)
             elif pose == "victory":
+                dance = self._dance(worm)
                 hop = -abs(math.sin(t * 6)) * 6
                 points = [(x, y + hop) for x, y in points]
+                if dance == "salto":  # one flip, then a short rest
+                    rotation = -2 * math.pi * min(1.0, 2 * (t % 1.6) / 1.6)
+                elif dance == "drehen" and int(t * 2.5) % 2:
+                    points = [(-x, y) for x, y in points]
         return points, rotation
 
     def _to_screen(
@@ -142,6 +164,15 @@ class WormAnimator:
         collar = screen[3]
         pygame.draw.circle(canvas, team_color, (collar[0], collar[1]), 2)
         self._draw_face(canvas, camera, worm, pose, points[-1], rotation)
+        team = self.match.teams[worm.team_index]
+        if team.profile is not None:
+            index = team.worms.index(worm) if worm in team.worms else 0
+            hx, hy = points[-1]
+
+            def at(dx: float, dy: float) -> tuple[float, float]:
+                return self._to_screen(worm, camera, (hx + dx, hy + dy), rotation)
+
+            draw_hat(canvas, team.profile.hat(index), at, team.color)
         if pose == "aim":
             dx, dy = math.cos(worm.aim) * worm.facing, -math.sin(worm.aim)
             hand = self._to_screen(worm, camera, (points[3][0] + 1.5, points[3][1]), rotation)
@@ -195,6 +226,10 @@ class WormAnimator:
             for ex, ey in eyes:
                 pygame.draw.circle(canvas, EYE_WHITE, at(ex, ey), white)
                 pygame.draw.circle(canvas, PUPIL, at(ex + look[0] * 1.0, ey + look[1] * 1.0), pupil)
+        if self.angry(worm) and not scared:
+            for ex, ey in eyes:  # frowning brows
+                pygame.draw.line(canvas, OUTLINE, at(ex - 1.8, ey - 3.4), at(ex + 1.6, ey - 2.2), 1)
+            self.drawn_poses.add("angry")
         if scared:
             pygame.draw.circle(canvas, PUPIL, at(1.2, 2.4), 1.3, 1)  # "o" mouth
         else:

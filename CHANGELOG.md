@@ -1,15 +1,26 @@
 # Changelog
 
+## SemVer v0.5.0
+
+- 2026-12-09 (0f5ad55): feat: claude feature run
+
+## SemVer v0.4.0
+
+- 2026-12-09 (9f49365): feat: update large claude run
+
 ## SemVer v0.3.5
 
-- 2026-11-01 (d15513c): fix: update ci.yml to run tests for the rust kernel, as well
+- 2026-11-01 (0e414f4): Merge pull request #6 from TGBox/master
+- 2026-11-01 (3046a41): fix: update ci.yml to run tests for the rust kernel, as well
 
 ## SemVer v0.3.4
 
+- 2026-11-01 (84b5306): Merge pull request #5 from TGBox/develop
 - 2026-11-01 (b9e0f7a): breaking(core): rewrite physics engine in rust to avoid performance issues down the road, fix: adjust README, implementation plan and agent rules
 
 ## SemVer v0.3.3
 
+- 2026-10-31 (a5bafca): Merge pull request #4 from TGBox/develop
 - 2026-10-31 (5da605c): Merge pull request #3 from TGBox/master
 - 2026-10-31 (26e997c): feat: implement phase 1 - feat: add high jump and back jump, add collision and worm crawling animations, update enemy ai decision making - possible change of core physics calculation might be needed for more complex weapons and interactions!
 
