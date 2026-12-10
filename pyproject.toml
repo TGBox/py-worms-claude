@@ -1,6 +1,6 @@
 [project]
 name = "py-worms-claude"
-version = "1.0.1"
+version = "1.1.0"
 description = "A python adaptation of the classic worms game."
 requires-python = ">=3.11"
 license = { text = "MIT" }

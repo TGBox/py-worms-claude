@@ -26,7 +26,7 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 - **Kill-Kamera** mit Zeitlupe, **Wiederholung** der letzten Runde (R) und **GIF-Export** (G, braucht
   Pillow) im Pausen- und Spielende-Bildschirm, **prozeduraler Sound** ohne Audiodateien
 - **Gamepad** (Xbox-Layout: A Sprung, B Hochsprung, X Feuer, Y Waffenmenü, Start Pause),
-  **Zuschauermodus** hinter dem Hauptmenü, **Barrierefreiheit**: Farbenblind-Paletten,
+  **Zuschauermodus** hinter dem Hauptmenü (Logo aus Erde und Gras, Fadenkreuz als Auswahl), **Barrierefreiheit**: Farbenblind-Paletten,
   Team-Muster, größeres HUD, Ziellinie
 - **54 Waffen und Werkzeuge** in acht Kategorien:
   - Artillerie: **Bazooka** (windabhängig), **Lenkrakete** (Ziel per Klick, steuert nach 0,5 s),
@@ -179,6 +179,7 @@ uv run build
 py-worms-claude/
 ├── assets/
 │   ├── audio/          # Sound-Effekte und Musik (derzeit ungenutzt)
+│   ├── fonts/          # Archivo Black (Logo) und Fira Sans (Hauptmenü), beide SIL OFL
 │   ├── icons/          # Waffen-Icons (128 × 128 PNG)
 │   ├── maps/           # PNG-Karten (Doppelinsel, Canyon) und Karten-Ordner aus dem Editor
 │   ├── missions/       # Tutorials (8) und Kampagne (4 Kapitel × 5 Missionen + Boss) als JSON

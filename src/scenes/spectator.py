@@ -24,8 +24,9 @@ MAX_MATCH_SECONDS = 240.0  # a match that drags on is replaced as well
 
 
 class SpectatorMatch:
-    def __init__(self, seed: int | None = None) -> None:
+    def __init__(self, seed: int | None = None, focus_shift: float = 0.0) -> None:
         self.rng = random.Random(seed)
+        self.focus_shift = focus_shift
         self.matches = 0
         self.ticks = 0
         self._accumulator = 0.0
@@ -71,7 +72,8 @@ class SpectatorMatch:
             if world.projectiles
             else (world.actors[0] if world.actors else match.active_worm)
         )
-        self.camera.follow(target.x, target.y, SIM_DT, stiffness=2.5)
+        # the menu covers the left side: keep the action right of the centre
+        self.camera.follow(target.x - self.focus_shift, target.y, SIM_DT, stiffness=2.5)
         if match.phase == Phase.GAME_OVER or self.started * SIM_DT > MAX_MATCH_SECONDS:
             self._new_match()
 
@@ -81,8 +83,9 @@ class SpectatorMatch:
             self._accumulator -= SIM_DT
             self.step()
 
-    def draw(self, canvas: pygame.Surface) -> None:
+    def draw(self, canvas: pygame.Surface, dim: bool = True) -> None:
         self.renderer.draw(canvas, self.camera, self.effects, SIM_DT)
-        shade = pygame.Surface(canvas.get_size(), pygame.SRCALPHA)
-        shade.fill((10, 12, 20, 150))  # keep the menu readable
-        canvas.blit(shade, (0, 0))
+        if dim:
+            shade = pygame.Surface(canvas.get_size(), pygame.SRCALPHA)
+            shade.fill((10, 12, 20, 150))  # keep text on top readable
+            canvas.blit(shade, (0, 0))
