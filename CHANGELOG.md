@@ -1,8 +1,13 @@
 # Changelog
 
+## SemVer v1.0.1
+
+- 2026-12-10 (a483dd5): feat: recreate all weapon icons in the inventory
+
 ## SemVer v1.0.0
 
-- 2026-12-10 (78f1e87): feat: mega upgrades by claude
+- 2026-12-10 (11c55ea): Merge pull request #9 from TGBox/claude-goal-run
+- 2026-12-10 (837a8d8): feat: mega upgrades by claude
 
 ## SemVer v0.5.0
 

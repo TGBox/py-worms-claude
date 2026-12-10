@@ -49,7 +49,7 @@ SLOWMO_FACTOR = 0.35
 HELP = (
     "Pfeile/WASD: Laufen & Zielen  ·  Tab/F1-F8: Waffen",
     "Enter: Sprung  ·  Rücktaste: Hochsprung  ·  2×: Salto",
-    "P: Pause (dort R: Wiederholung, G: GIF)  ·  ESC: Menü",
+    "Esc/P: Pause (Wiederholung, GIF, Spiel verlassen)",
 )
 DRAG_THRESHOLD = 6  # px of right-button movement that turn a click into a camera drag
 FREE_CAMERA_TIME = 2.5
@@ -118,6 +118,8 @@ class MatchScene(Scene):
         self.controls = get_controls()
         self.jump_buffer = JumpBuffer()
         self.paused = False
+        self.pause_index = 0
+        self.pause_rects: list[pygame.Rect] = []
         self.mouse_pos = (0, 0)
         self.dragging = False
         self.drag_distance = 0.0
@@ -166,14 +168,14 @@ class MatchScene(Scene):
                 return
             if self.menu.open and self._menu_key(key):
                 return
-            if controls.matches(Action.BACK, key):
-                self._back_to_menu()
-            elif match.phase == Phase.GAME_OVER:
-                if controls.matches(Action.CONFIRM, key):
+            if match.phase == Phase.GAME_OVER:
+                if controls.matches(Action.BACK, key) or controls.matches(Action.CONFIRM, key):
                     self._back_to_menu()
-            elif controls.matches(Action.PAUSE, key):
-                self.paused = not self.paused
-            elif self.paused or not self.human_turn:
+            elif controls.matches(Action.BACK, key) or controls.matches(Action.PAUSE, key):
+                self.set_paused(not self.paused)  # Esc pauses, a second Esc resumes
+            elif self.paused:
+                self._pause_key(key)
+            elif not self.human_turn:
                 return
             elif controls.matches(Action.WEAPON_MENU, key):
                 self.menu.toggle()
@@ -195,6 +197,12 @@ class MatchScene(Scene):
         elif event.type == pygame.KEYUP and controls.matches(Action.FIRE, event.key):
             if self.human_turn and not self.paused:
                 match.release_charge()
+        elif event.type == pygame.MOUSEBUTTONDOWN and self.paused:
+            if event.button == 1:
+                for index, rect in enumerate(self.pause_rects):
+                    if rect.collidepoint(event.pos):
+                        self.pause_index = index
+                        self._pause_choose()
         elif event.type == pygame.MOUSEBUTTONDOWN:
             self._mouse_down(event)
         elif event.type == pygame.MOUSEBUTTONUP and event.button == 3:
@@ -208,6 +216,64 @@ class MatchScene(Scene):
                 self.free_camera = FREE_CAMERA_TIME
         elif event.type == pygame.MOUSEWHEEL and self.human_turn:
             self.match.rotate_tool(1 if event.y > 0 else -1)
+
+    # ------------------------------------------------------------ pause menu
+    PAUSE_ITEMS = (
+        ("weiter", "Weiter"),
+        ("wiederholung", "Letzte Runde wiederholen (R)"),
+        ("gif", "Letzte Runde als GIF (G)"),
+        ("verlassen", "Spiel verlassen"),
+    )
+
+    def set_paused(self, paused: bool) -> None:
+        self.paused = paused
+        self.pause_index = 0
+
+    def _pause_key(self, key: int) -> None:
+        controls = self.controls
+        count = len(self.PAUSE_ITEMS)
+        if controls.matches(Action.MENU_UP, key):
+            self.pause_index = (self.pause_index - 1) % count
+        elif controls.matches(Action.MENU_DOWN, key):
+            self.pause_index = (self.pause_index + 1) % count
+        elif controls.matches(Action.CONFIRM, key):
+            self._pause_choose()
+
+    def _pause_choose(self) -> None:
+        choice = self.PAUSE_ITEMS[self.pause_index][0]
+        if choice == "weiter":
+            self.set_paused(False)
+        elif choice == "wiederholung":
+            self.replay_last_round()
+        elif choice == "gif":
+            self.export_gif()
+        elif choice == "verlassen":
+            self._back_to_menu()
+
+    def _draw_pause(self, canvas: pygame.Surface) -> None:
+        shade = pygame.Surface(canvas.get_size(), pygame.SRCALPHA)
+        shade.fill((8, 10, 16, 150))
+        canvas.blit(shade, (0, 0))
+        cx, cy = canvas.get_width() // 2, canvas.get_height() // 2
+        title = fonts.outlined("Pause", 64, COLOR_TEXT)
+        canvas.blit(title, title.get_rect(center=(cx, cy - 150)))
+        self.pause_rects = []
+        for index, (_, label) in enumerate(self.PAUSE_ITEMS):
+            selected = index == self.pause_index
+            text = fonts.outlined(label, 34, COLOR_ACCENT if selected else COLOR_TEXT)
+            rect = text.get_rect(center=(cx, cy - 60 + index * 52))
+            if selected:
+                pygame.draw.rect(canvas, (44, 56, 80), rect.inflate(36, 12), border_radius=8)
+            canvas.blit(text, rect)
+            self.pause_rects.append(rect.inflate(36, 12))
+        hint = fonts.outlined("Esc / P: weiter  -  Pfeile und Enter: auswählen", 22, COLOR_MUTED)
+        canvas.blit(hint, hint.get_rect(center=(cx, cy + 160)))
+        code = self.map_code()
+        if code:
+            if len(code) > 48:  # long codes: start and end are enough to recognise them
+                code = f"{code[:28]}...{code[-14:]}"
+            line = fonts.outlined(f"Karten-Code: {code}", 22, COLOR_MUTED)
+            canvas.blit(line, line.get_rect(center=(cx, cy + 196)))
 
     def _menu_key(self, key: int) -> bool:
         """Keys while the weapon menu is open; returns True when the key was used."""
@@ -506,13 +572,7 @@ class MatchScene(Scene):
         if self.handover > 0:
             self._draw_handover(canvas)
         if self.paused:
-            label = fonts.outlined("Pausiert  (P: Weiter)", 64, COLOR_TEXT)
-            centre = (canvas.get_width() // 2, canvas.get_height() // 2)
-            canvas.blit(label, label.get_rect(center=centre))
-            code = self.map_code()
-            if code:
-                line = fonts.outlined(f"Karten-Code: {code}", 28, COLOR_MUTED)
-                canvas.blit(line, line.get_rect(center=(centre[0], centre[1] + 56)))
+            self._draw_pause(canvas)
 
     def _draw_mode(self, canvas: pygame.Surface) -> None:
         mode = self.mode

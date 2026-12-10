@@ -146,7 +146,7 @@ class WeaponMenu:
                 available = match.is_available(weapon)
                 base = (44, 52, 72) if available else (40, 44, 56)
                 pygame.draw.rect(canvas, base, cell, 0, 6)
-                draw_icon(canvas, weapon.icon or weapon.key, cell.center, 26)
+                draw_icon(canvas, weapon.icon or weapon.key, (cell.centerx, cell.centery - 3), 38)
                 if not available:
                     shade = pygame.Surface(cell.size, pygame.SRCALPHA)
                     shade.fill((10, 12, 18, 120))

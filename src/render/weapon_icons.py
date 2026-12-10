@@ -4,6 +4,8 @@ import math
 
 import pygame
 
+from src.core.persistence import assets_dir
+
 DARK = (30, 32, 40)
 
 
@@ -150,9 +152,33 @@ def draw_weapon(
         pygame.draw.circle(canvas, (150, 150, 160), at(5, 0), max(2, round(3 * scale)))
 
 
+_ICON_CACHE: dict[tuple[str, int], pygame.Surface | None] = {}
+
+
+def icon_surface(key: str, size: int) -> pygame.Surface | None:
+    """The painted icon from assets/icons/<key>.png (made by scripts/make_icons.py), scaled
+    once per size and cached; None if the file is missing."""
+    cache_key = (key, size)
+    if cache_key not in _ICON_CACHE:
+        path = assets_dir() / "icons" / f"{key}.png"
+        surface = None
+        if path.is_file():
+            try:
+                image = pygame.image.load(str(path))
+                surface = pygame.transform.smoothscale(image, (size, size))
+            except (pygame.error, ValueError):
+                surface = None
+        _ICON_CACHE[cache_key] = surface
+    return _ICON_CACHE[cache_key]
+
+
 def draw_icon(canvas: pygame.Surface, key: str, center: tuple[float, float], size: float) -> None:
-    """HUD variant: the weapon horizontally, scaled to roughly `size` pixels."""
-    draw_weapon(canvas, key, (center[0] - size * 0.25, center[1]), 0.0, size / 16)
+    """Menu and HUD: the painted icon, or the simple vector drawing as a fallback."""
+    surface = icon_surface(key, round(size))
+    if surface is not None:
+        canvas.blit(surface, surface.get_rect(center=(round(center[0]), round(center[1]))))
+        return
+    draw_weapon(canvas, key, (center[0] - size * 0.25, center[1]), 0.0, size / 26)
 
 
 WOOL = (240, 240, 235)

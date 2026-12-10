@@ -1180,6 +1180,13 @@ starten und 60 FPS bei 4 × 4 Würmern auf der Referenzmaschine. Entscheidungslo
 - **10.9 Barrierefreiheit:** zwei farbenblind-taugliche Paletten (Okabe-Ito bzw. für
   Blau/Gelb-Schwäche), Team-Muster unter Name und Lebenspunkten, HUD-Skalierung 100/125/150 %
   (Layout auf kleinerem virtuellen Bildschirm, dann vergrößert) und eine optionale Ziellinie.
+- **Nachtrag nach dem ersten Spieltest:**
+  - Die Waffen-Icons sind jetzt gemalte PNGs (128 × 128, `assets/icons/`) mit Umriss, Verlauf,
+    Glanz und Schatten. Sie sind mit `scripts/make_icons.py` (cairo) reproduzierbar. Menü und HUD
+    zeigen sie in 38–40 px. Fehlt eine Datei, zeichnet das Spiel die alte Vektorform.
+  - Esc beendet ein laufendes Spiel nicht mehr. Esc pausiert, ein zweites Esc setzt fort.
+    Verlassen geht nur über den Punkt „Spiel verlassen“ im Pausenmenü (mit Wiederholung und GIF).
+    Nach Spielende führen Esc oder Enter wie bisher zurück.
 
 ---
 

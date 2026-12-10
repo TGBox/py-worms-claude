@@ -104,7 +104,7 @@ class Hud:
         rect = pygame.Rect(10, 0, 340, 74)
         rect.bottom = self.height - 10
         _panel(canvas, rect)
-        draw_icon(canvas, weapon.icon or weapon.key, (rect.left + 26, rect.top + 24), 28)
+        draw_icon(canvas, weapon.icon or weapon.key, (rect.left + 26, rect.top + 26), 40)
         canvas.blit(fonts.text(weapon.name, 26, COLOR_TEXT), (rect.left + 52, rect.top + 8))
         ammo = match.ammo(weapon)
         count = fonts.text("" if ammo < 0 else f"{ammo}x", 22, COLOR_MUTED)
