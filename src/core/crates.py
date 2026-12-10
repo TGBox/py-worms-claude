@@ -37,6 +37,7 @@ def item_weights(scheme: GameScheme, tools: bool) -> dict[str, float]:
         w.key: scheme.weapon(w.key).crate_weight
         for w in all_weapons()
         if (w.category == Category.TOOL) == tools
+        and not (w.param("super") and scheme.rules.super_weapons == "aus")
     }
 
 

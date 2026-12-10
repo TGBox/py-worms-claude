@@ -1,0 +1,91 @@
+{
+  "id": "t5-werkzeuge",
+  "titel": "5 · Teleporter, Brückenteil & Fallschirm",
+  "art": "tutorial",
+  "kapitel": 0,
+  "briefing": "Werkzeuge bringen dich dorthin, wo du nicht hinlaufen kannst. Klicke für Teleporter und Brückenteil auf das Ziel.",
+  "karte": {
+    "typ": "flach",
+    "boden": 700,
+    "wasser": 900,
+    "bloecke": [
+      [
+        1200,
+        1500,
+        430
+      ]
+    ]
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 120,
+      "retreat_time": 3
+    },
+    "crates": {
+      "chance": 0.0
+    },
+    "objects": {
+      "mines": 0,
+      "barrels": 0
+    },
+    "environment": {
+      "wind_max": 0.0
+    },
+    "sudden_death": {
+      "enabled": false
+    }
+  },
+  "teams": [
+    {
+      "name": "Du",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Lehrling",
+          "x": 300,
+          "hp": 100
+        }
+      ],
+      "waffen": {
+        "teleport": 2,
+        "girder": 3,
+        "parachute": 2
+      }
+    },
+    {
+      "name": "Zielscheiben",
+      "ki": "passiv",
+      "wuermer": [
+        {
+          "name": "Puppe 1",
+          "x": 1900,
+          "hp": 100
+        }
+      ]
+    }
+  ],
+  "marker": [
+    {
+      "id": "plateau",
+      "x": 1350
+    }
+  ],
+  "schritte": [
+    {
+      "text": "Komm auf das Plateau: Teleporter (Klick aufs Ziel) oder eine Brücke bauen.",
+      "bis": {
+        "typ": "position",
+        "marker": "plateau"
+      }
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "position_erreichen",
+      "marker": "plateau",
+      "text": "Erreiche das Plateau"
+    }
+  ],
+  "max_runden": 8,
+  "gold_runden": 2
+}

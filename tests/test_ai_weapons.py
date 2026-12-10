@@ -58,11 +58,13 @@ def only_weapons(match: Match, keys: set[str]) -> None:
 
 
 def test_every_wave_one_weapon_except_tools_has_a_hint() -> None:
-    # Tools are steered by the AI controller itself (Phase 6.4), not through hints.
+    # Tools are steered by the AI controller itself (Phase 6.4), not through hints; other
+    # weapons without a hint name the reason in params["ai_skip"] (Phase 7).
     from src.core.weapons import Category
 
     for weapon in all_weapons():
-        assert (weapon.ai is None) == (weapon.category == Category.TOOL), weapon.key
+        skipped = weapon.category == Category.TOOL or bool(weapon.param("ai_skip"))
+        assert (weapon.ai is None) == skipped, weapon.key
 
 
 def test_ai_punches_adjacent_enemy() -> None:

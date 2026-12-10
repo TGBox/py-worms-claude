@@ -1,0 +1,85 @@
+{
+  "id": "k4-4",
+  "titel": "Lavagrube: Geleitschutz",
+  "briefing": "Professor Wurmloch muss den Angriff überleben.",
+  "karte": {
+    "typ": "insel",
+    "seed": 404,
+    "thema": "lava",
+    "islands": 2,
+    "caves": 1,
+    "platforms": 1
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 45
+    },
+    "objects": {
+      "mines": 2,
+      "barrels": 2
+    },
+    "sudden_death": {
+      "enabled": false
+    }
+  },
+  "teams": [
+    {
+      "name": "Deine Würmer",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Kalle",
+          "x": 400,
+          "hp": 100
+        },
+        {
+          "name": "Berta",
+          "x": 600,
+          "hp": 100
+        },
+        {
+          "name": "Professor Wurmloch",
+          "x": 200,
+          "hp": 70
+        }
+      ]
+    },
+    {
+      "name": "Rivalen",
+      "ki": "schwer",
+      "wuermer": [
+        {
+          "name": "Grimm",
+          "x": 1300,
+          "hp": 100
+        },
+        {
+          "name": "Knurz",
+          "x": 1500,
+          "hp": 100
+        },
+        {
+          "name": "Schleim",
+          "x": 1700,
+          "hp": 100
+        }
+      ]
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "alle_besiegen",
+      "text": "Besiege alle Rivalen"
+    },
+    {
+      "typ": "wurm_ueberlebt",
+      "wurm": "Professor Wurmloch",
+      "text": "Der Professor überlebt"
+    }
+  ],
+  "max_runden": 25,
+  "gold_runden": 10,
+  "art": "kampagne",
+  "kapitel": 4,
+  "freischaltungen_nutzen": true
+}

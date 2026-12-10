@@ -6,6 +6,7 @@ from collections.abc import Generator
 from dataclasses import dataclass, replace
 
 from src.core import ai_profiles, native
+from src.core.actors import Actor, simulate_walker
 from src.core.constants import AIM_MAX, AIM_MIN, AIM_SPEED, CHARGE_TIME, SIM_DT, WORM_RADIUS
 from src.core.entities import JumpKind, ObjectKind, Projectile, Worm
 from src.core.match import Match, Phase
@@ -43,6 +44,7 @@ HOMING_POWERS = [0.55, 0.8]
 MELEE_BONUS = 1.25  # knockback is worth more than its damage
 BARREL_VALUE = 0.7  # share of a barrel explosion's value credited to the shot that sets it off
 WEAPON_JITTER = 0.12  # per-turn random preference per weapon (variety, deterministic stream)
+GOAL_SCORE = 60.0  # bonus for hitting a mission target (Phase 9)
 RETREAT_DANGER = 120.0  # px: the AI walks away from fused explosives closer than this
 ESCAPE_JUMPS = (("forward", False), ("backflip", True), ("high", False))
 
@@ -244,6 +246,7 @@ def plan_turn(
     moved = (real, shooter.x, shooter.y) if shooter is not real else None
     team_index = shooter.team_index
     enemies = [w for w in world.worms if w.alive and w.team_index != team_index]
+    goals = list(getattr(match, "ai_goals", {}).get(team_index, ()))  # mission targets
     level = brain.profile if brain else None
     traits = brain.traits if brain else ai_profiles.personality("ausgewogen")
     revenge = brain.revenge if brain else None
@@ -289,6 +292,9 @@ def plan_turn(
             self_worm=real,
             self_factor=traits.self_penalty,
         )
+        for gx, gy in goals:  # a mission target (object to destroy) inside the blast
+            if math.hypot(gx - x, gy - y) < radius + 6:
+                score = max(score, 0.0) + GOAL_SCORE
         if score <= 0:
             return score
         if traits.barrel_bonus != 1.0 and any(
@@ -309,9 +315,10 @@ def plan_turn(
 
     fallback = next((w for w in all_weapons() if match.is_available(w)), all_weapons()[0])
     best = ShotPlan(fallback.key, shooter.facing, 0.6, 0.6)
-    if not enemies:
+    if not enemies and not goals:
         return best
-    facings = sorted({1 if e.x >= shooter.x else -1 for e in enemies}) or [shooter.facing]
+    points = [(e.x, e.y) for e in enemies] + goals
+    facings = sorted({1 if x >= shooter.x else -1 for x, _ in points}) or [shooter.facing]
     usable = [w for w in all_weapons() if w.ai is not None and match.is_available(w)]
     if level is not None:
         usable = [w for w in usable if level.knows(w)]
@@ -462,6 +469,25 @@ def plan_turn(
             else:
                 score *= 0.8  # stand-in position: escape not checked yet
             consider(ShotPlan(weapon.key, shooter.facing, shooter.aim, score=score))
+
+        elif kind == AIKind.WALKER:
+            spec = weapon.param("actor", {})
+            for facing in facings:
+                yield None
+                probe = Actor(
+                    "walker",
+                    shooter.x + facing * (WORM_RADIUS + 4),
+                    shooter.y - 2,
+                    radius=spec.get("radius", 6),
+                    life=spec.get("life", 8.0),
+                    facing=facing,
+                    data=dict(spec),
+                )
+                point = simulate_walker(world, probe, enemies)
+                if point is None:
+                    continue
+                score = rate(*point, radius, damage, moved)
+                consider(ShotPlan(weapon.key, facing, shooter.aim, score=score))
 
         elif kind == AIKind.TARGET_POINT:
             for enemy in enemies:
@@ -630,6 +656,7 @@ class AIController:
         self.use_movement = use_movement
         self.use_jumps = use_jumps
         self.think_steps: int | None = None  # None: from the difficulty level
+        self.teams: set[int] | None = None  # None: every AI team; else exactly these teams
         self.thinking = False
         self._turn = -1
         self._planner: Generator[None, None, object] | None = None
@@ -659,7 +686,8 @@ class AIController:
 
     def update(self, dt: float) -> None:
         match = self.match
-        if not match.active_team.is_ai:
+        steered = match.active_team.is_ai if self.teams is None else match.team_index in self.teams
+        if not steered:
             self.thinking = False
             return
         if match.phase == Phase.RETREAT:
@@ -723,6 +751,11 @@ class AIController:
         self._tool_used = False
         self._jet_time = 0.0
         self._jet_dir = 0
+        if match.active_team.difficulty == "passiv":  # tutorial dummies just wait
+            self._stage = "done"
+            self.thinking = False
+            match.skip_turn()
+            return
         self._jitter = {
             w.key: 1.0 + self.rng.uniform(-WEAPON_JITTER, WEAPON_JITTER) for w in all_weapons()
         }
@@ -876,7 +909,14 @@ class AIController:
         worm = match.active_worm
         if not worm.alive:
             return
+        actor = match.controlled_actor
+        if actor is not None and not actor.steerable:
+            reach = actor.radius + WORM_RADIUS + 6
+            near = [w for w in world.worms if w.alive and w.team_index != worm.team_index]
+            if any(math.hypot(w.x - actor.x, w.y - actor.y) <= reach for w in near):
+                match.trigger()  # the sheep reached an enemy
         dangers = [(p.x, p.y) for p in world.projectiles if p.fuse is not None]
+        dangers += [(a.x, a.y) for a in world.actors if a.blast > 0]
         dangers += [
             (o.x, o.y) for o in world.objects if o.alive and o.kind == ObjectKind.MINE and not o.dud
         ]

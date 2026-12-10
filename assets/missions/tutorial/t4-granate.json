@@ -1,0 +1,90 @@
+{
+  "id": "t4-granate",
+  "titel": "4 · Granate, Zünder & Abprall",
+  "art": "tutorial",
+  "kapitel": 0,
+  "briefing": "Granaten fliegen ohne Wind, prallen ab und zünden nach Zeit. 1–5 stellt den Zünder, + / − das Abprallen.",
+  "karte": {
+    "typ": "flach",
+    "boden": 700,
+    "wasser": 900,
+    "bloecke": [
+      [
+        820,
+        860,
+        560
+      ]
+    ]
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 90,
+      "retreat_time": 3
+    },
+    "crates": {
+      "chance": 0.0
+    },
+    "objects": {
+      "mines": 0,
+      "barrels": 0
+    },
+    "environment": {
+      "wind_max": 0.0
+    },
+    "sudden_death": {
+      "enabled": false
+    }
+  },
+  "teams": [
+    {
+      "name": "Du",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Lehrling",
+          "x": 300,
+          "hp": 100
+        }
+      ],
+      "waffen": {
+        "grenade": -1,
+        "cluster": 1
+      }
+    },
+    {
+      "name": "Zielscheiben",
+      "ki": "passiv",
+      "wuermer": [
+        {
+          "name": "Puppe 1",
+          "x": 1000,
+          "hp": 50
+        }
+      ]
+    }
+  ],
+  "schritte": [
+    {
+      "text": "Wähle die Granate (F2).",
+      "bis": {
+        "typ": "waffe",
+        "waffe": "grenade"
+      }
+    },
+    {
+      "text": "Stelle mit 1–5 den Zünder und wirf über die Mauer.",
+      "bis": {
+        "typ": "schuss",
+        "waffe": "grenade"
+      }
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "alle_besiegen",
+      "text": "Besiege die Puppe hinter der Mauer"
+    }
+  ],
+  "max_runden": 12,
+  "gold_runden": 3
+}

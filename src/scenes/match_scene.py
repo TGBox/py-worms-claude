@@ -1,16 +1,27 @@
 """In-game scene: input handling, AI, fixed-step simulation, camera and drawing."""
 
+import copy
 import math
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pygame
 
+from src.audio.player import SoundPlayer
 from src.controls import CATEGORY_ACTIONS, FUSE_ACTIONS, Action, get_controls
 from src.core.ai import AIController
 from src.core.constants import AIM_SPEED, SIM_DT
-from src.core.events import GameOver, TurnStarted
+from src.core.events import (
+    ChainReaction,
+    Explosion,
+    GameOver,
+    TurnStarted,
+    WormDied,
+    WormDrowned,
+)
 from src.core.match import Match, Phase, TeamConfig
+from src.core.modes import ModeRunner
 from src.core.persistence import user_dir
 from src.core.record import MatchRecord
 from src.core.scheme import GameScheme
@@ -20,6 +31,7 @@ from src.jump_input import JumpBuffer
 from src.maps import RANDOM_MAP, LoadedMap, load_map
 from src.options import get_options
 from src.render import fonts
+from src.render.accessibility import team_color
 from src.render.camera import Camera
 from src.render.effects import Effects
 from src.render.hud import Hud
@@ -32,10 +44,12 @@ from src.scenes.base import Scene
 from src.settings import COLOR_ACCENT, COLOR_MUTED, COLOR_TEXT, SCREEN_HEIGHT, SCREEN_WIDTH
 
 SUMMARY_TIME = 2.5
+SLOWMO_TIME = 1.2  # real seconds of kill-cam slow motion
+SLOWMO_FACTOR = 0.35
 HELP = (
     "Pfeile/WASD: Laufen & Zielen  ·  Tab/F1-F8: Waffen",
     "Enter: Sprung  ·  Rücktaste: Hochsprung  ·  2×: Salto",
-    "P: Pause  ·  ESC: Menü",
+    "P: Pause (dort R: Wiederholung, G: GIF)  ·  ESC: Menü",
 )
 DRAG_THRESHOLD = 6  # px of right-button movement that turn a click into a camera drag
 FREE_CAMERA_TIME = 2.5
@@ -58,8 +72,12 @@ class MatchScene(Scene):
             match, loaded = prepared
         else:
             loaded = load_map(map_name, seed, water_level, scheme.terrain)
+            if loaded.data is not None:  # editor map: its theme and water level win
+                scheme = copy.deepcopy(scheme)
+                scheme.terrain.theme = loaded.data.theme
+                scheme.terrain.water_level = loaded.data.water_level
             try:
-                match = Match.create(configs, loaded.terrain, seed, scheme)
+                match = Match.create(configs, loaded.terrain, seed, scheme, layout=loaded.data)
             except RuntimeError:  # map too small for all worms: use a generated island instead
                 loaded = load_map(RANDOM_MAP, seed, water_level, scheme.terrain)
                 match = Match.create(configs, loaded.terrain, seed, scheme)
@@ -75,14 +93,23 @@ class MatchScene(Scene):
             TerrainView(terrain, loaded.texture, seed, theme(scheme.terrain.theme)),
             self.view_size,
         )
-        self.hud = Hud(match, self.view_size)
-        self.menu = WeaponMenu(match, self.view_size)
         self.options = get_options()
+        self.hud = Hud(match, self.view_size, self.options.hud_scale / 100)
+        self.menu = WeaponMenu(match, self.view_size)
         self.effects = Effects(seed, self.options.effect_factor)
         self.summary: tuple[list[str], float] | None = None  # lines, remaining seconds
         self.speech = SpeechBubbles(match, seed)
         self.effects.gravestone_style = self._gravestone
         self.record_results = True  # False for replays, missions with their own scoring
+        self.exit_scene: Callable[[], Scene] | None = None  # where Esc / game over leads
+        self.sound = SoundPlayer(self.options.volume)
+        self.renderer.team_patterns = self.options.team_patterns
+        self.renderer.aim_line = self.options.aim_line
+        for index, team in enumerate(match.teams):  # colour-blind palettes (presentation only)
+            team.color = team_color(self.options.palette, index, team.color)
+        self.mode = ModeRunner(match) if match.scheme.rules.mode != "normal" else None
+        self.slowmo = 0.0  # seconds of kill-cam slow motion left (Phase 10.2)
+        self.round_snapshot: Match = copy.deepcopy(match)  # start of the current round (replay)
         self.new_achievements: list[str] = []
         self._finished = False
         self.handover = 0.0  # seconds left on the hotseat "Bereit?" screen
@@ -130,6 +157,13 @@ class MatchScene(Scene):
             if controls.matches(Action.SAVE_MATCH, key):
                 self.save_record()
                 return
+            replayable = self.paused or match.phase == Phase.GAME_OVER
+            if replayable and controls.matches(Action.REPLAY, key):
+                self.replay_last_round()
+                return
+            if replayable and controls.matches(Action.EXPORT_GIF, key):
+                self.export_gif()
+                return
             if self.menu.open and self._menu_key(key):
                 return
             if controls.matches(Action.BACK, key):
@@ -150,7 +184,9 @@ class MatchScene(Scene):
                 if self.jump_buffer.press(kind) == "backflip":
                     match.jump("backflip")
             elif controls.matches(Action.FIRE, key):
-                if match.weapon.aim == AimMode.CHARGED:
+                if match.controlled_actor is not None:
+                    match.trigger()  # set off the sheep / drop the balloon bomb
+                elif match.weapon.aim == AimMode.CHARGED:
                     match.start_charge()
                 elif match.weapon.aim in (AimMode.ANGLE, AimMode.NONE):
                     match.fire_direct()
@@ -303,6 +339,9 @@ class MatchScene(Scene):
         return path
 
     def _back_to_menu(self) -> None:
+        if self.exit_scene is not None:  # editor test play, missions: back where we came from
+            self.next_scene = self.exit_scene()
+            return
         from src.scenes.menu import MainMenuScene  # avoid an import cycle
 
         self.next_scene = MainMenuScene()
@@ -323,6 +362,9 @@ class MatchScene(Scene):
             self.effects.hit_stop -= dt
             self.effects.update(dt, self.match.world.terrain, self.match.world.water_level)
             return
+        if self.slowmo > 0:  # kill-cam: the world runs slower for a moment
+            self.slowmo = max(0.0, self.slowmo - dt)
+            dt *= SLOWMO_FACTOR
         # Fixed simulation step: identical results for any frame rate (replays, determinism).
         self._accumulator = min(self._accumulator + dt, SIM_DT * MAX_STEPS_PER_FRAME)
         while self._accumulator >= SIM_DT:
@@ -336,6 +378,10 @@ class MatchScene(Scene):
             self.effects.spawn(event)
             self.renderer.animator.on_event(event)
             self.speech.on_event(event)
+            self.sound.on_event(event)
+            self._big_moment(event)
+            if isinstance(event, TurnStarted):
+                self.round_snapshot = copy.deepcopy(self.match)
             if isinstance(event, GameOver):
                 self._game_over()
             if isinstance(event, TurnStarted):
@@ -346,6 +392,44 @@ class MatchScene(Scene):
         self.effects.update(dt, world.terrain, world.water_level)
         self.speech.update(dt)
         self._update_camera(dt)
+
+    def _big_moment(self, event: object) -> None:
+        """Kill-cam: slow motion and a camera jump on kills, big hits and chain reactions."""
+        if self.options.effect_factor <= 0:
+            return
+        point = None
+        if (
+            isinstance(event, WormDied | WormDrowned)
+            or isinstance(event, ChainReaction)
+            and event.count >= 3
+            or isinstance(event, Explosion)
+            and event.damage >= 60
+        ):
+            point = (event.x, event.y)
+        if point is not None:
+            self.slowmo = SLOWMO_TIME
+            self.camera.center_on(*point)
+            self.free_camera = SLOWMO_TIME
+
+    def replay_last_round(self) -> Scene:
+        """R in the pause / game-over screen: watch the current round again."""
+        from src.scenes.replay_scene import ReplayScene
+
+        scene = ReplayScene(self, self.round_snapshot, list(self.match.log), self.match.tick)
+        self.next_scene = scene
+        return scene
+
+    def export_gif(self) -> Path | None:
+        """G in the pause / game-over screen: the current round as an animated GIF."""
+        from src.render.gif_export import GifError, export_round
+
+        try:
+            path = export_round(self.round_snapshot, list(self.match.log), self.match.tick)
+        except GifError as error:
+            self.effects.banner = (str(error), 4.0)
+            return None
+        self.effects.banner = (f"GIF gespeichert: {path.name}", 4.0)
+        return path
 
     def _step(self, dt: float) -> None:
         match = self.match
@@ -368,16 +452,19 @@ class MatchScene(Scene):
         if self.ai_active:
             self.ai.update(dt)
         match.update(dt)
+        if self.mode is not None:
+            self.mode.update()
         self.after_step()
 
     def _update_camera(self, dt: float) -> None:
         match = self.match
         if self.free_camera > 0:
             self.free_camera -= dt
-            if not match.world.projectiles:
+            if not match.world.projectiles and not match.world.actors:
                 return
-        if match.world.projectiles:
-            target = match.world.projectiles[0]
+        bodies = [a for a in match.world.actors if a.kind != "gravity"]
+        if match.world.projectiles or bodies:
+            target = match.world.projectiles[0] if match.world.projectiles else bodies[0]
             self.camera.follow(target.x, target.y, dt, stiffness=6.0)
         elif match.active_worm.alive:
             self.camera.follow(match.active_worm.x, match.active_worm.y, dt)
@@ -405,6 +492,8 @@ class MatchScene(Scene):
             pygame.draw.line(canvas, COLOR_ACCENT, (mx - 16, my), (mx + 16, my), 1)
             pygame.draw.line(canvas, COLOR_ACCENT, (mx, my - 16), (mx, my + 16), 1)
         self.speech.draw(canvas, self.camera)
+        if self.mode is not None:
+            self._draw_mode(canvas)
         self.hud.draw(canvas, self.ai.thinking)
         if self.effects.banner is not None:
             text, life = self.effects.banner
@@ -424,6 +513,23 @@ class MatchScene(Scene):
             if code:
                 line = fonts.outlined(f"Karten-Code: {code}", 28, COLOR_MUTED)
                 canvas.blit(line, line.get_rect(center=(centre[0], centre[1] + 56)))
+
+    def _draw_mode(self, canvas: pygame.Surface) -> None:
+        mode = self.mode
+        assert mode is not None
+        if mode.hill is not None:
+            sx, sy = self.camera.to_screen(*mode.hill)
+            pygame.draw.circle(canvas, (250, 204, 21), (sx, sy), 60, 2)
+            canvas.blit(fonts.outlined("Hügel", 18, (250, 204, 21)), (sx - 20, sy - 80))
+        if mode.bounty is not None and mode.bounty.alive:
+            sx, sy = self.camera.to_screen(mode.bounty.x, mode.bounty.y)
+            canvas.blit(fonts.outlined("$", 26, (250, 204, 21)), (sx - 6, sy - 76))
+        if mode.treasure is not None and mode.treasure.alive:
+            sx, sy = self.camera.to_screen(mode.treasure.x, mode.treasure.y)
+            pygame.draw.circle(canvas, (250, 204, 21), (sx, sy), 14, 1)
+        for index, line in enumerate(mode.status()):
+            label = fonts.outlined(line, 20, COLOR_TEXT if index else (250, 204, 21))
+            canvas.blit(label, (canvas.get_width() // 2 - 140, 64 + index * 20))
 
     def _draw_girder_preview(self, canvas: pygame.Surface) -> None:
         match = self.match

@@ -141,6 +141,17 @@ class MeleeHit(Event):
 
 
 @dataclass(frozen=True, eq=False)
+class Confetti(Event):
+    x: float
+    y: float
+
+
+@dataclass(frozen=True, eq=False)
+class FrogSkipped(Event):
+    worm: "Worm"
+
+
+@dataclass(frozen=True, eq=False)
 class Lightning(Event):
     x: float
     y: float  # where it strikes (the sky is above)

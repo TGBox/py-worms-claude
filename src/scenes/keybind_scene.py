@@ -23,6 +23,8 @@ LABELS = {
     Action.FIRE: "Schießen/Laden",
     Action.WEAPON_MENU: "Waffenmenü",
     Action.SELECT_WORM: "Wurm wählen",
+    Action.REPLAY: "Letzte Runde wiederholen",
+    Action.EXPORT_GIF: "Letzte Runde als GIF",
     Action.PAUSE: "Pause",
     Action.SAVE_MATCH: "Partie speichern",
     Action.FULLSCREEN: "Vollbild",

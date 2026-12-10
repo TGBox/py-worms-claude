@@ -31,6 +31,14 @@ class Terrain:
         self.added: list[tuple[int, int, int, int]] = []
         self._address = 0
 
+    def __deepcopy__(self, memo: dict) -> "Terrain":
+        """Copies get their own grid; the cached native address must not be shared."""
+        clone = Terrain(self.width, self.height, bytearray(self.data))
+        clone.carved = list(self.carved)
+        clone.added = list(self.added)
+        memo[id(self)] = clone
+        return clone
+
     @property
     def address(self) -> int:
         """Address of the grid storage for the native kernel (computed once)."""

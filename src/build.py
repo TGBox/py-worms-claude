@@ -18,7 +18,7 @@ def main() -> None:
             "--paths",
             ".",
             "--add-data",
-            "assets;assets",
+            f"assets{os.pathsep}assets",  # ";" on Windows, ":" elsewhere
             "src/main.py",
             "--name",
             "py-worms-claude",

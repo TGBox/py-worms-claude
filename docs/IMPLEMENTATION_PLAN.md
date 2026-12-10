@@ -991,6 +991,40 @@ gleichen Systemen. Das wird dann in der Partie angezeigt, statt still falsch zu 
 **Abnahme:** Jede Waffe hat Test + Icon + KI-Hinweis oder ist bewusst als „KI nutzt nicht“
 markiert. Leistungsbudget hält mit 3 aktiven Läufern + Bienenschwarm.
 
+**Status: umgesetzt (2026-12-10).** Entscheidungslog:
+
+- **Akteure statt Kernel-Erweiterung:** Läufer, Flieger, Maulwurf, Bienen und die Flächeneffekte
+  sind *Akteure* (`src/core/actors.py`). Das ist reines Python über den Gelände-Abfragen, mit
+  dmath und dem Welt-RNG, für beide Backends gleich. Der Rust-Kernel bleibt bei Version 5.
+  Die Welt wartet auf Akteure (`is_settled`). Solange ein steuerbarer Akteur lebt, läuft die
+  Rückzugszeit nicht ab.
+- **Steuerung:** Die Feuertaste (Befehl `trigger`) zündet Schaf, Kuchen, Häschen, Maulwurf und
+  Raketen-Schaf und klinkt die Ballonbombe aus. Links/Rechts lenken nur das Raketen-Schaf. Läufer
+  gehen bei Kontakt mit einem Gegner selbst hoch. Das ist eine Abweichung vom Klassiker: so
+  bleiben sie für die KI planbar und laufen nicht durch Würmer hindurch.
+- **Wirkung beim Aufschlag** über den Waffen-Parameter `effect` (`src/core/impacts.py`): fire,
+  swap, stick_mine, arrow, confetti und actor. Feuer von Molotow und Napalm zählt jetzt für die
+  Waffe, die es gelegt hat (Statistik).
+- **Deutungen der Waffenliste:** Klavier fällt am Zielpunkt durch den Boden (5 Explosionen).
+  Gravitationsumkehr dreht die Schwerkraft für 1,2 s. Verwandlungsstab: Der getroffene Wurm wird
+  zum Frosch und setzt seinen nächsten Zug aus. Magnet zieht Minen, Fässer und Kisten heran.
+  Kühlschrank-Regen und Napalmschlag sind Luftschlag-Varianten.
+- **KI:** Läufer bekommen den neuen Hinweis `WALKER` (Trockenlauf des Wegs). Raketen-Schaf und
+  Bienen werden wie Direktschüsse bewertet, die übrigen über SIMULATE/TARGET_POINT. Bewusst nicht
+  genutzt (Grund in `params["ai_skip"]`): Kamikaze, Maulwurf, Tausch, Gravitation, Ballon,
+  Magnet, Verwandlungsstab, Haftmine. Ein Test erzwingt „kein Hinweis ⇔ Begründung“.
+- **Munition:** Im Standard-Schema starten alle Phase-7-Waffen außer dem Sprengschaf mit 0
+  Schuss, kommen also nur aus Kisten. Das Chaos-Schema verteilt sie. So bleibt die Balance aus 3b
+  im Standard-Schema unangetastet.
+- **Superwaffen (7.5):** Schwarzes Loch, Klavier, Kühlschrank-Regen, Napalm und Bienenschwarm.
+  Schema-Schalter `rules.super_weapons` (normal / nur aus Kisten / aus) und
+  `rules.favorite_super` (jedes Team erhält einmal seine Lieblings-Superwaffe aus dem Profil).
+- **Budget:** Der Test mit 3 Läufern und 8 Bienen misst unter 4 ms pro Simulationsschritt.
+- **Befund für Phase 10:** Ein Turnier mit 60 Partien im Standard-Schema liegt bei ≈ 35 Zügen pro
+  Partie, außerhalb des Korridors 12–30. Das gilt schon für den Stand nach Phase 5b und kommt aus
+  dem Neu-Tuning der KI-Stufen. Phase 7 verändert es nicht (34,6). Der Balance-Pass in Phase 10
+  zieht das gerade.
+
 ---
 
 ### Phase 8 – Karten-Editor (v0.11) · M · *W4*
@@ -1007,6 +1041,29 @@ markiert. Leistungsbudget hält mit 3 aktiven Läufern + Bienenschwarm.
 **Abnahme:** Gespeicherte Karte lädt pixelgenau. Rückgängig über 50 Schritte stellt den
 Ausgangszustand her. Editor-Smoke-Test zeichnet, platziert, speichert und startet ein Match.
 
+**Status: umgesetzt (2026-12-10).** Entscheidungslog:
+
+- **Eigener PNG-Codec im Kern** (`src/core/png.py`, 8 Bit, alle Filter beim Lesen). Damit
+  laufen das Kartenformat und der Rundlauf-Test ohne pygame. Für den Import fremder Bilder in
+  beliebigen Formaten liest der Editor über pygame (`maps.read_picture`).
+- **Kartenformat** wie ADR-0005 (`src/core/mapfile.py`): `terrain.png` (Alpha = Boden, Farbe =
+  Textur, nur bei importierten Bildern genutzt), `indestructible.png`, `map.json` mit Version,
+  Thema, Wasserspiegel, Startpunkten (Team oder frei), Objekten (Mine/Fass/Kiste) und Markern
+  (`id`, Position, Radius) für Phase 9. Eigene Karten liegen im Datenordner unter `maps/<name>/`,
+  mitgelieferte unter `assets/maps/<name>/`. Beide erscheinen in der Kartenauswahl.
+- **Match mit Layout:** `Match.create(..., layout=MapData)`. Feste Team-Startpunkte gehen vor,
+  dann freie Startpunkte, dann der Generator. Karten-Objekte kommen zusätzlich zu den
+  Zufallsobjekten des Schemas. Thema und Wasserspiegel der Karte gehen vor dem Schema.
+- **Editor-Dokument ohne pygame** (`src/core/editor.py`). Jede Änderung ist ein Rückgängig-Schritt
+  aus geändertem Rechteck vorher/nachher (zlib) und Metadaten. Ein Pinselstrich ist ein Schritt.
+  Es gibt höchstens 50 Schritte. Füllen ist eine Scanline-Flutfüllung.
+- **Bedienung:** Werkzeuge über die Tasten 1–0 oder die Werkzeugleiste. Rechte Maus verschiebt
+  die Ansicht bzw. schließt das Polygon, das Mausrad zoomt (0,5×/1×/2×). „Neue Insel“ (G) nutzt
+  den Generator mit den Reglern aus 4.6. F5 startet ein Testspiel gegen die KI. Esc im Spiel
+  führt zurück in den Editor (`MatchScene.exit_scene`).
+- Der Editor zeichnet das Terrain mit demselben `TerrainView` wie das Spiel. Geänderte Bereiche
+  werden als „Krater“ neu gezeichnet, das Generieren baut die Ansicht neu.
+
 ---
 
 ### Phase 9 – Missionen, Tutorials, Kampagne (v0.12 → v0.14) · L · *W9, W10*
@@ -1022,6 +1079,43 @@ Ausgangszustand her. Editor-Smoke-Test zeichnet, platziert, speichert und starte
 **Abnahme:** Jede Mission ist headless lösbar (Test steuert ein Skript-Eingabeprotokoll) und
 verlierbar. Tutorials setzen kein Vorwissen voraus (manueller Test mit einer Person, die das Spiel
 nicht kennt). Fortschritt bleibt nach Neustart erhalten.
+
+**Status: umgesetzt (2026-12-10).** Der Test mit einer Person, die das Spiel nicht kennt, ist
+noch offen. Entscheidungslog:
+
+- **Missionssystem** nach ADR-0007 (`src/core/missions.py`). Missionen sind JSON in
+  `assets/missions/` (`tutorial/`, `kampagne/`). Karte: Generator mit Seed, „flach“ mit Blöcken,
+  Lücken und Decken, oder ein Editor-Karten-Ordner. Dazu Schema-Overrides, Teams (erstes Team =
+  Spieler), Objekte, Marker, Ziele, Trigger und Tutorial-Schritte. Positionen ohne `y` landen
+  automatisch auf dem nächsten Boden über Wasser.
+- **Ziele:** alle sieben aus dem Plan. `wurm_ueberlebt` und `in_runden` gelten als „halten“: Sie
+  scheitern, wenn verletzt, und blockieren den Sieg nicht. Optionale Ziele ergeben Silber, Silber
+  in höchstens `gold_runden` Runden ergibt Gold, ein Sieg Bronze. Jede Mission hat `max_runden`.
+  Danach ist sie verloren, so bleibt Abwarten nie ein Sieg.
+- **Trigger:** gemeinsame Bedingungen für Trigger und Tutorial-Schritte (runde, position,
+  sprung, waffe, schuss, schaden, kiste, gegner_tot, explosion_bei, objekt_weg). Wiederholende
+  Trigger (`"einmal": false`) feuern höchstens einmal pro Runde. Dazu alle acht Aktionen aus dem
+  Plan; `team_spawnen` ergänzt Würmer eines bestehenden Teams.
+- **„Lösbar“ heißt:** Ein Test-Bot (`src/core/mission_bot.py`) spielt das Spieler-Team über die
+  normalen Befehle. Er läuft und springt zu Markern und Kisten oder teleportiert, macht die
+  verlangten Sprünge und Waffenwahlen und lässt sonst die Experten-KI schießen. Missionsziele
+  gibt er als Zusatz-Zielpunkte an die KI (`match.ai_goals`). Eine Mission gilt als lösbar, wenn
+  der Bot sie mit einem von vier Seeds gewinnt. **„Verlierbar“:** Ein Spieler, der jeden Zug
+  aussetzt, verliert jede Mission. Alle 32 Missionen laufen mit `PY_WORMS_SLOW=1`, der normale
+  Testlauf nimmt die Tutorials und je Kapitel die erste Mission. Statt aufgezeichneter
+  Eingabeprotokolle nutzt der Test diesen Bot; das ist eine bewusste Abweichung, weil Protokolle
+  bei jeder Balance-Änderung neu aufgenommen werden müssten.
+- **Tutorials (8)** mit Hinweis-Leiste und Schritten. Die Gegner sind passive Zielpuppen
+  (KI-Stufe `passiv`). Die Flut-Missionen haben einen sicheren Turm, damit Aussitzen ohne
+  Werkzeuge verliert.
+- **Kampagne:** 4 Kapitel (Erde, Eis, Mond, Lava) × 5 Missionen + Boss. Die Missionen schalten
+  nacheinander frei. Ein Boss schaltet eine Waffe frei (in späteren Missionen +1 Schuss), dazu
+  einen Hut und einen Grabstein. Dafür gibt es vier neue Hüte und Grabsteine, die der
+  Team-Editor erst nach dem Freischalten anbietet. Medaillen stehen in `progress.json`
+  (`campaign`), erledigte Tutorials unter `tutorials`.
+- **Szenen:** Tutorial-Liste, Kampagnenkarte (Kapitelpfad mit Medaillen), Briefing,
+  Missions-Match (Ziele rechts oben, Hinweis unten, Marker eingeblendet), Ergebnis mit Medaille,
+  „Weiter“ und „Nochmal“.
 
 ---
 
@@ -1042,6 +1136,50 @@ nicht kennt). Fortschritt bleibt nach Neustart erhalten.
 **Abnahme 1.0:** Alle Wünsche W1–W10 sind abgedeckt und getestet, Build startet auf einem Rechner
 ohne Python, 60 FPS bei 4 Teams × 4 Würmern auf der Referenzmaschine. GIF einer 30-s-Runde ist
 kleiner als 8 MB. Zuschauermodus läuft 10 Minuten ohne Hänger (Smoke-Test mit Zeitraffer).
+
+**Status: umgesetzt (2026-12-10).** Offen sind die Prüfungen am echten Rechner: exe ohne Python
+starten und 60 FPS bei 4 × 4 Würmern auf der Referenzmaschine. Entscheidungslog:
+
+- **10.1 Sound:** `src/audio/synth.py` erzeugt acht Klänge (Explosion groß/klein, Wurf, Schuss,
+  Platschen, Quietschen, Kistenlandung, Einsammeln) als 16-Bit-PCM, deterministisch und ohne
+  Dateien. `SoundPlayer` spielt sie zu Ereignissen mit der Lautstärke aus den Optionen. Ohne
+  Audiogerät oder ohne `pygame.mixer` bleibt das Spiel stumm, statt abzustürzen.
+- **10.2 Kill-Kamera:** Bei Tod, Ertrinken, Kettenreaktion ab 3 oder einer Explosion ab 60
+  Schaden läuft die Welt 1,2 s mit 35 % Tempo, die Kamera springt hin. Das ist reine Darstellung,
+  die Simulation bleibt im festen Takt. **Wiederholung (R in Pause/Spielende):** Zu jedem Zugbeginn
+  speichert die Szene eine Kopie des Matchs (`copy.deepcopy`, ≈3 ms; `Terrain.__deepcopy__`
+  vergisst die native Adresse). `ReplayScene` spielt ab dort die aufgezeichneten Befehle nach.
+- **10.3 Modi** (`src/core/modes.py`, Schema `rules.mode` und `rules.mode_points`):
+  - König des Hügels: Wer seinen Zug am höchsten Punkt im mittleren Kartenteil beendet, bekommt
+    einen Punkt.
+  - Kopfgeld: Ein Gegner trägt das Kopfgeld und bringt 3 Punkte, andere Kills bringen 1 Punkt.
+  - Schatzsuche: Eine Kiste liegt in einer Höhle knapp unter der Oberfläche, wer sie hebt, gewinnt.
+
+  Abweichung: Die Modi nutzen nicht die Missions-Engine, sondern einen eigenen kleinen Runner nach
+  demselben Muster. Missions-Ziele kennen keine Team-Punkte.
+- **10.4 Tägliche Herausforderung:** Das Datum bestimmt Seed, Thema und eine Besonderheit
+  (Sturm, Minenfeld, Kistenregen, wenig Leben). Es spielen 3 Würmer gegen zwei starke KI-Teams.
+  Punkte = Schaden + 300 für den Sieg + 10 je Runde unter 30. Der Bestwert pro Tag steht in
+  `progress.json`.
+- **10.5 Gamepad** (`src/gamepad.py`): Tasten, Steuerkreuz und linker Stick werden zu den Tasten
+  der aktuellen Belegung. Gehaltene Richtungen zählen in `Controls.held` mit. So funktionieren
+  alle Szenen und die Tastenbelegung unverändert.
+- **10.6 Balance:** Das Turnier misst jetzt standardmäßig auf Stufe „schwer“ (`BALANCE_LEVEL`).
+  Das entspricht der vollen KI-Stärke, mit der die Korridore in 3b festgelegt wurden. Auf
+  „mittel“ verfehlen die Partien den Zug-Korridor wegen der absichtlich ungenauen KI (35 Züge).
+  Das Sprengschaf ist abgeschwächt (55/55). Das Build-Skript nutzt `os.pathsep` für
+  `--add-data` und läuft damit auch außerhalb von Windows; die Missionen liegen unter `assets/`
+  und kommen mit.
+- **10.7 Zuschauermodus:** Hinter dem Hauptmenü läuft eine KI-Partie mit zufälligem Thema und
+  reduzierten Effekten, ohne HUD und Ton, abgedunkelt. Sie lässt sich in den Optionen abschalten.
+  Nach Spielende oder 4 Minuten folgt eine neue Partie.
+- **10.8 GIF (G in Pause/Spielende):** wie geplant jedes zweite Bild in halber Auflösung. Zwei
+  Ergänzungen halten 30 s unter 8 MB: eine gemeinsame 64-Farben-Palette und eine ruhige Kamera, die
+  springt statt gleitet. Der Smoke-Test misst ≈ 4,3 MB. Pillow bleibt optional, ohne Pillow
+  erscheint ein Hinweis.
+- **10.9 Barrierefreiheit:** zwei farbenblind-taugliche Paletten (Okabe-Ito bzw. für
+  Blau/Gelb-Schwäche), Team-Muster unter Name und Lebenspunkten, HUD-Skalierung 100/125/150 %
+  (Layout auf kleinerem virtuellen Bildschirm, dann vergrößert) und eine optionale Ziellinie.
 
 ---
 

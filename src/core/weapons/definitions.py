@@ -30,6 +30,7 @@ class AIKind(Enum):
     MELEE = "melee"  # enemy must stand within reach in front of the worm
     PLACED = "placed"  # dropped at the worm's position; the AI retreats afterwards
     HOMING = "homing"  # target point plus a launch direction
+    WALKER = "walker"  # walks along the ground (Phase 7): the AI dry-runs the walk
 
 
 @dataclass(frozen=True)

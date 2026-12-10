@@ -1,0 +1,120 @@
+{
+  "id": "t7-objekte",
+  "titel": "7 · Kisten, Minen & Fässer",
+  "art": "tutorial",
+  "kapitel": 0,
+  "briefing": "Kisten bringen Waffen und Gesundheit. Minen ticken, wenn du nah kommst. Fässer explodieren in Ketten.",
+  "karte": {
+    "typ": "flach",
+    "boden": 700,
+    "wasser": 900
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 120,
+      "retreat_time": 3
+    },
+    "crates": {
+      "chance": 0.0
+    },
+    "objects": {
+      "mines": 0,
+      "barrels": 0
+    },
+    "environment": {
+      "wind_max": 0.0
+    },
+    "sudden_death": {
+      "enabled": false
+    }
+  },
+  "teams": [
+    {
+      "name": "Du",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Lehrling",
+          "x": 300,
+          "hp": 100
+        }
+      ],
+      "waffen": {
+        "bazooka": -1
+      }
+    },
+    {
+      "name": "Zielscheiben",
+      "ki": "passiv",
+      "wuermer": [
+        {
+          "name": "Puppe 1",
+          "x": 1560,
+          "hp": 30
+        }
+      ]
+    }
+  ],
+  "objekte": [
+    {
+      "art": "crate",
+      "x": 650,
+      "inhalt": "gesundheit"
+    },
+    {
+      "art": "crate",
+      "x": 950,
+      "inhalt": "grenade"
+    },
+    {
+      "art": "mine",
+      "x": 1200
+    },
+    {
+      "art": "barrel",
+      "x": 1520
+    }
+  ],
+  "marker": [
+    {
+      "id": "fass",
+      "x": 1520,
+      "radius": 20
+    }
+  ],
+  "schritte": [
+    {
+      "text": "Lauf über die Kisten, um sie einzusammeln.",
+      "bis": {
+        "typ": "kiste",
+        "anzahl": 2
+      }
+    },
+    {
+      "text": "Schieß auf das Fass neben der Puppe!",
+      "bis": {
+        "typ": "gegner_tot",
+        "anzahl": 1
+      }
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "kiste_einsammeln",
+      "anzahl": 2,
+      "text": "Sammle beide Kisten"
+    },
+    {
+      "typ": "alle_besiegen",
+      "text": "Besiege die Puppe"
+    },
+    {
+      "typ": "ziel_zerstoeren",
+      "marker": "fass",
+      "optional": true,
+      "text": "Sprenge das Fass"
+    }
+  ],
+  "max_runden": 12,
+  "gold_runden": 3
+}

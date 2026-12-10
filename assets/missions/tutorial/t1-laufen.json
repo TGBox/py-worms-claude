@@ -1,0 +1,123 @@
+{
+  "id": "t1-laufen",
+  "titel": "1 · Laufen & Springen",
+  "art": "tutorial",
+  "kapitel": 0,
+  "briefing": "Lerne die Grundbewegungen: laufen, vorwärts springen, hoch springen und den Rückwärtssalto.",
+  "karte": {
+    "typ": "flach",
+    "boden": 700,
+    "wasser": 900,
+    "bloecke": [
+      [
+        700,
+        730,
+        680
+      ],
+      [
+        1100,
+        1130,
+        665
+      ]
+    ]
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 120,
+      "retreat_time": 3
+    },
+    "crates": {
+      "chance": 0.0
+    },
+    "objects": {
+      "mines": 0,
+      "barrels": 0
+    },
+    "environment": {
+      "wind_max": 0.0
+    },
+    "sudden_death": {
+      "enabled": false
+    }
+  },
+  "teams": [
+    {
+      "name": "Du",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Lehrling",
+          "x": 300,
+          "hp": 100
+        }
+      ]
+    },
+    {
+      "name": "Zielscheiben",
+      "ki": "passiv",
+      "wuermer": [
+        {
+          "name": "Puppe 1",
+          "x": 1900,
+          "hp": 100
+        }
+      ]
+    }
+  ],
+  "marker": [
+    {
+      "id": "a",
+      "x": 560
+    },
+    {
+      "id": "b",
+      "x": 1300
+    }
+  ],
+  "schritte": [
+    {
+      "text": "Laufe mit ← / → zum gelben Kreis.",
+      "bis": {
+        "typ": "position",
+        "marker": "a"
+      }
+    },
+    {
+      "text": "Vorwärtssprung: Enter.",
+      "bis": {
+        "typ": "sprung",
+        "art": "forward"
+      }
+    },
+    {
+      "text": "Hochsprung: Rücktaste.",
+      "bis": {
+        "typ": "sprung",
+        "art": "high"
+      }
+    },
+    {
+      "text": "Rückwärtssalto: Rücktaste zweimal schnell hintereinander.",
+      "bis": {
+        "typ": "sprung",
+        "art": "backflip"
+      }
+    },
+    {
+      "text": "Spring über die Mauern bis zum zweiten Kreis.",
+      "bis": {
+        "typ": "position",
+        "marker": "b"
+      }
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "position_erreichen",
+      "marker": "b",
+      "text": "Erreiche den zweiten Kreis"
+    }
+  ],
+  "max_runden": 10,
+  "gold_runden": 2
+}

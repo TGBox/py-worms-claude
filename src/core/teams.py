@@ -13,6 +13,17 @@ TEAM_VERSION = 1
 TEAM_KIND = "team"
 MAX_WORMS = 8
 
+# Earned in the campaign (boss rewards, Phase 9.4): hidden in the team editor until unlocked.
+CAMPAIGN_HATS = ("wikinger", "zauberer", "astronaut", "feuerwehr")
+CAMPAIGN_GRAVESTONES = ("schneemann", "eiskristall", "ufo", "vulkan")
+
+
+def unlocked_choices(
+    options: dict[str, str], locked: tuple[str, ...], earned: list[str]
+) -> dict[str, str]:
+    return {k: v for k, v in options.items() if k not in locked or k in earned}
+
+
 DIFFICULTIES = {
     "anfaenger": "Anfänger",
     "leicht": "Leicht",
@@ -37,6 +48,10 @@ HATS = {
     "party": "Partyhut",
     "cowboy": "Cowboyhut",
     "pirat": "Piratenhut",
+    "wikinger": "Wikingerhelm",
+    "zauberer": "Zauberhut",
+    "astronaut": "Raumhelm",
+    "feuerwehr": "Feuerwehrhelm",
 }
 GRAVESTONES = {
     "kreuz": "Kreuz",
@@ -47,6 +62,10 @@ GRAVESTONES = {
     "rakete": "Rakete",
     "blume": "Blume",
     "urne": "Urne",
+    "schneemann": "Schneemann",
+    "eiskristall": "Eiskristall",
+    "ufo": "Ufo",
+    "vulkan": "Vulkan",
 }
 FLAGS = {
     "einfarbig": "Einfarbig",

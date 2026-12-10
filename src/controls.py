@@ -44,6 +44,8 @@ class Action(Enum):
     FULLSCREEN = "fullscreen"
     SAVE_MATCH = "save_match"
     SELECT_WORM = "select_worm"
+    REPLAY = "replay"
+    EXPORT_GIF = "export_gif"
 
 
 # Key names as understood by pygame.key.key_code().
@@ -83,6 +85,8 @@ DEFAULT_BINDINGS: dict[Action, tuple[str, ...]] = {
     Action.FULLSCREEN: ("f11",),
     Action.SAVE_MATCH: ("f9",),
     Action.SELECT_WORM: ("c",),
+    Action.REPLAY: ("r",),
+    Action.EXPORT_GIF: ("g",),
 }
 
 CATEGORY_ACTIONS = (
@@ -121,8 +125,10 @@ class Controls:
         return {action for action, keys in self._keys.items() if key in keys}
 
     def held(self, action: Action, pressed: Any) -> bool:
-        """`pressed` is the result of pygame.key.get_pressed()."""
-        return any(pressed[key] for key in self._keys.get(action, ()))
+        """`pressed` is the result of pygame.key.get_pressed(); gamepad keys count as well."""
+        from src.gamepad import virtual_pressed
+
+        return any(pressed[key] or key in virtual_pressed for key in self._keys.get(action, ()))
 
     def to_dict(self) -> dict[str, list[str]]:
         return {action.value: list(names) for action, names in self.bindings.items()}

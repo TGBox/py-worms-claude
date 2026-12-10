@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from src.core import dmath
 from src.core.constants import GIRDER_REACH, MAX_SHOT_SPEED, TOOL_ANGLES, WORM_RADIUS
 from src.core.entities import ClusterSpec, MapObject, ObjectKind, Projectile, Worm, WormState
-from src.core.events import MeleeHit, Teleported, Tracer
+from src.core.events import MeleeHit, Teleported, Tracer, WormDied
 from src.core.weapons.definitions import WeaponDef
 from src.core.weapons.registry import register_behavior
 
@@ -431,4 +431,101 @@ class TurnModifier(Behavior):
     """Turn modifiers are applied by the match (they change rules, not the world)."""
 
     def fire(self, ctx: FireContext) -> bool:
+        return True
+
+
+# ------------------------------------------------------------- Phase 7 actors
+@register_behavior("actor")
+class SpawnActor(Behavior):
+    """Launch an actor from the worm (walkers, fliers, mole, bees, balloon, gravity, piano).
+
+    params["actor"] holds the actor kind and its settings; "count" > 1 spawns a swarm.
+    """
+
+    def preview(self, ctx: FireContext) -> list[Projectile]:
+        """AI stand-ins: straight fliers as a fast shell, the piano as a falling bomb."""
+        w = ctx.weapon
+        spec = w.param("actor", {})
+        if spec.get("kind") == "piano" and ctx.target_x is not None:
+            return [
+                Projectile(
+                    w.key,
+                    x=ctx.target_x,
+                    y=-60.0,
+                    vy=spec.get("speed", 420),
+                    explosion_radius=spec.get("blast", 30),
+                    damage=ctx.damage(spec.get("damage", 30)),
+                    owner=ctx.shooter,
+                )
+            ]
+        return []
+
+    def fire(self, ctx: FireContext) -> bool:
+        from src.core.actors import Actor
+
+        w = ctx.weapon
+        spec = dict(w.param("actor", {}))
+        kind = spec.pop("kind")
+        count = spec.pop("count", 1)
+        shooter = ctx.shooter
+        dx, dy = ctx.direction()
+        base_angle = dmath.atan2(dy, dx)
+        offset = WORM_RADIUS + 4
+        fields = {k: spec.pop(k) for k in ("radius", "blast", "life") if k in spec}
+        damage = ctx.damage(spec.pop("damage", 0))
+        for i in range(count):
+            x, y = shooter.x + dx * offset, shooter.y + dy * offset
+            if kind == "walker" or kind == "mole":
+                x, y = shooter.x + ctx.facing * offset, shooter.y - 2
+            elif kind == "piano":
+                if ctx.target_x is None:
+                    return False
+                x, y = ctx.target_x, -40.0
+            elif kind in ("balloon", "gravity"):
+                x, y = shooter.x, shooter.y - 14
+            angle = base_angle + (i - (count - 1) / 2) * spec.get("spread", 0.0)
+            data = dict(spec)
+            data["phase"] = i * 1.7
+            if kind == "balloon":
+                data["height"] = shooter.y - spec.get("rise", 140)
+            ctx.world.add_actor(
+                Actor(
+                    kind,
+                    x,
+                    y,
+                    owner=shooter,
+                    weapon_key=w.key,
+                    damage=damage,
+                    facing=ctx.facing,
+                    angle=angle,
+                    fuel=spec.get("fuel", 0.0),
+                    controllable=bool(spec.get("controllable", False)),
+                    steerable=bool(spec.get("steerable", False)),
+                    data=data,
+                    **fields,
+                )
+            )
+        if kind == "kamikaze":  # the worm becomes the missile
+            shooter.hp = 0
+            shooter.alive = False
+            shooter.set_state(WormState.DEAD)
+            ctx.world.bus.emit(WormDied(shooter, shooter.x, shooter.y, w.key, shooter))
+        return True
+
+
+@register_behavior("wand")
+class TransformWand(Behavior):
+    """Verwandlungsstab: the first worm along the aim turns into a frog for its next turn."""
+
+    def fire(self, ctx: FireContext) -> bool:
+        w = ctx.weapon
+        dx, dy = ctx.direction()
+        start = (ctx.shooter.x + dx * (WORM_RADIUS + 2), ctx.shooter.y + dy * (WORM_RADIUS + 2))
+        x, y, hit = ctx.world.trace_line(start, (dx, dy), w.param("range", 300), ctx.shooter)
+        ctx.world.bus.emit(Tracer(start[0], start[1], x, y))
+        if hit:
+            for worm in ctx.world.worms:
+                if worm.alive and (worm.x - x) ** 2 + (worm.y - y) ** 2 <= (WORM_RADIUS + 4) ** 2:
+                    worm.frog = True
+                    break
         return True

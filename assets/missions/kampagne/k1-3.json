@@ -1,0 +1,101 @@
+{
+  "id": "k1-3",
+  "titel": "Grüne Insel: Sprengkommando",
+  "briefing": "Im Lager der Rivalen stehen Fässer voller Sprengstoff. Jag es in die Luft!",
+  "karte": {
+    "typ": "insel",
+    "seed": 103,
+    "thema": "erde",
+    "islands": 2,
+    "caves": 1,
+    "platforms": 1
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 45
+    },
+    "objects": {
+      "mines": 2,
+      "barrels": 0
+    },
+    "sudden_death": {
+      "enabled": false
+    }
+  },
+  "teams": [
+    {
+      "name": "Deine Würmer",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Kalle",
+          "x": 300,
+          "hp": 100
+        },
+        {
+          "name": "Berta",
+          "x": 500,
+          "hp": 100
+        },
+        {
+          "name": "Udo",
+          "x": 700,
+          "hp": 100
+        }
+      ]
+    },
+    {
+      "name": "Rivalen",
+      "ki": "leicht",
+      "wuermer": [
+        {
+          "name": "Grimm",
+          "x": 1200,
+          "hp": 100
+        },
+        {
+          "name": "Knurz",
+          "x": 1350,
+          "hp": 100
+        }
+      ]
+    }
+  ],
+  "objekte": [
+    {
+      "art": "barrel",
+      "x": 1560
+    },
+    {
+      "art": "barrel",
+      "x": 1580
+    },
+    {
+      "art": "barrel",
+      "x": 1600
+    }
+  ],
+  "marker": [
+    {
+      "id": "lager",
+      "x": 1580,
+      "radius": 60
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "ziel_zerstoeren",
+      "marker": "lager",
+      "text": "Sprenge das Lager"
+    },
+    {
+      "typ": "alle_besiegen",
+      "optional": true,
+      "text": "Besiege alle Rivalen"
+    }
+  ],
+  "max_runden": 15,
+  "gold_runden": 5,
+  "art": "kampagne",
+  "kapitel": 1
+}

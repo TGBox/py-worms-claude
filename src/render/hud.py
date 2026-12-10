@@ -22,11 +22,26 @@ def _panel(canvas: pygame.Surface, rect: pygame.Rect) -> None:
 
 
 class Hud:
-    def __init__(self, match: Match, view_size: tuple[int, int]) -> None:
+    def __init__(self, match: Match, view_size: tuple[int, int], scale: float = 1.0) -> None:
+        """`scale` > 1 (options: HUD size) lays the HUD out on a smaller virtual screen and
+        enlarges it, so every element grows while staying at its edge."""
         self.match = match
-        self.width, self.height = view_size
+        self.scale = scale
+        self.view_size = view_size
+        self.width, self.height = (round(view_size[0] / scale), round(view_size[1] / scale))
+        self._layer: pygame.Surface | None = None
 
     def draw(self, canvas: pygame.Surface, ai_thinking: bool) -> None:
+        if self.scale == 1.0:
+            self._draw_all(canvas, ai_thinking)
+            return
+        if self._layer is None:
+            self._layer = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+        self._layer.fill((0, 0, 0, 0))
+        self._draw_all(self._layer, ai_thinking)
+        canvas.blit(pygame.transform.smoothscale(self._layer, self.view_size), (0, 0))
+
+    def _draw_all(self, canvas: pygame.Surface, ai_thinking: bool) -> None:
         self._draw_turn_info(canvas, ai_thinking)
         self._draw_teams(canvas)
         self._draw_weapons(canvas)

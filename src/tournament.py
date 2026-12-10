@@ -43,12 +43,15 @@ class GameResult:
     weapons: dict[str, WeaponStats] = field(default_factory=dict)
 
 
+BALANCE_LEVEL = "schwer"  # balance is measured between strong players (plan 10.6)
+
+
 @dataclass
 class Settings:
     scheme_name: str = "Standard"
     teams: int = 2
     worms: int = 3
-    difficulties: tuple[str, ...] = ()  # per team; empty = "mittel" for all
+    difficulties: tuple[str, ...] = ()  # per team; empty = "schwer" for all (balance level)
     personalities: tuple[str, ...] = ()
     max_turns: int = MAX_TURNS
 
@@ -61,7 +64,9 @@ def play_game(seed: int, settings: Settings) -> GameResult:
             f"Team {i + 1}",
             TEAM_COLORS[i % len(TEAM_COLORS)],
             True,
-            difficulty=settings.difficulties[i] if i < len(settings.difficulties) else "mittel",
+            difficulty=settings.difficulties[i]
+            if i < len(settings.difficulties)
+            else BALANCE_LEVEL,
             personality=(
                 settings.personalities[i] if i < len(settings.personalities) else "ausgewogen"
             ),
@@ -298,7 +303,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     import os
 
-    workers = args.workers or max(1, (os.cpu_count() or 2) - 1)
+    workers = args.workers or max(1, os.cpu_count() or 1)
     settings = Settings(
         args.scheme, args.teams, args.worms, tuple(args.difficulty), tuple(args.personality)
     )

@@ -1,5 +1,6 @@
 """Headless smoke tests of the full pygame application (menu, maps, rendering, AI match)."""
 
+import copy
 import os
 
 import pytest
@@ -360,6 +361,249 @@ def test_tools_render_rope_jetpack_laser_and_wrapped_menu() -> None:
     scene.menu.move(0, -1)  # last line: tools (wrapped)
     game.draw()
     assert scene.menu.cursor_weapon() is not None
+
+
+def test_actors_icons_and_crazy_projectiles_render() -> None:
+    from src.core.actors import UPDATERS, Actor
+    from src.core.entities import Projectile
+    from src.core.events import Confetti, FrogSkipped
+    from src.core.weapons import all_weapons
+    from src.render.weapon_icons import draw_weapon
+
+    scene = MatchScene(configs(False, False), RANDOM_MAP, scheme(2), seed=9)
+    game = Game(scene)
+    match = scene.match
+    world = match.world
+    worm = match.teams[0].worms[0]
+    for i, kind in enumerate(UPDATERS):
+        if kind != "gravity":
+            actor = Actor(kind, worm.x + i * 8, worm.y - 80, life=99, radius=8, weapon_key="cake")
+            actor.data.update({"reach": 120, "phase": i})
+            world.actors.append(actor)
+    for key in ("bow", "molotov", "stickymine", "napalm", "fridges", "balloon"):
+        world.projectiles.append(Projectile(key, x=worm.x, y=worm.y - 120, vx=50.0))
+    match.teams[1].worms[0].frog = True
+    world.bus.emit(Confetti(worm.x, worm.y))
+    world.bus.emit(FrogSkipped(worm))
+    for _ in range(3):
+        game.draw()
+    canvas = game.screen
+    for weapon in all_weapons():
+        draw_weapon(canvas, weapon.key, (40, 40), 0.3, 1.5)
+    assert scene.renderer is not None
+
+
+def test_editor_draws_places_saves_and_test_plays(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("PY_WORMS_DATA_DIR", str(tmp_path))
+    from src.core.mapfile import load_map_folder, map_folders
+    from src.maps import available_maps, load_map
+    from src.scenes.editor_scene import EditorMenuScene, EditorScene
+
+    menu = EditorMenuScene()
+    game = Game(menu)
+    game.draw()
+    menu.items()[1].change(1)  # "Neue Insel"
+    editor = menu.next_scene
+    assert isinstance(editor, EditorScene) and editor.doc.terrain.solid_count() > 0
+    game = Game(editor)
+
+    def click(pos, button=1):  # type: ignore[no-untyped-def]
+        editor.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=button))
+        editor.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=pos, button=button))
+
+    def key(code, mod=0, text=""):  # type: ignore[no-untyped-def]
+        editor.handle_event(pygame.event.Event(pygame.KEYDOWN, key=code, mod=mod, unicode=text))
+
+    editor.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(300, 200), button=1))
+    editor.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=(360, 220), rel=(60, 20)))
+    editor.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=(360, 220), button=1))
+    for code, pos in ((pygame.K_3, (500, 300)), (pygame.K_8, (420, 260)), (pygame.K_0, (700, 300))):
+        key(code)
+        if code == pygame.K_3:
+            editor.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=1))
+            editor.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=(560, 340), button=1))
+        else:
+            click(pos)
+    key(pygame.K_9)
+    click((800, 300))
+    key(pygame.K_5)
+    for pos in ((100, 400), (200, 400), (150, 480)):
+        click(pos)
+    click((150, 450), button=3)  # close the polygon
+    key(pygame.K_TAB)
+    key(pygame.K_t)
+    key(pygame.K_PAGEUP)
+    editor.handle_event(pygame.event.Event(pygame.MOUSEWHEEL, y=1, x=0))
+    for _ in range(3):
+        game.draw()
+    steps = len(editor.doc.undo_stack)
+    key(pygame.K_z, mod=pygame.KMOD_CTRL)
+    assert len(editor.doc.undo_stack) == steps - 1
+    key(pygame.K_y, mod=pygame.KMOD_CTRL)
+    assert len(editor.doc.data.spawns) == 1 and len(editor.doc.data.markers) == 1
+    key(pygame.K_s, mod=pygame.KMOD_CTRL)
+    editor.naming = ""
+    for char in "Smoke":
+        key(ord(char.lower()), text=char)
+    key(pygame.K_RETURN)
+    game.draw()
+    folder = map_folders()["Smoke"]
+    assert bytes(load_map_folder(folder).terrain.data) == bytes(editor.doc.terrain.data)
+    assert "Smoke" in available_maps() and load_map("Smoke", 1, 900).data is not None
+    key(pygame.K_F5)
+    match_scene = editor.next_scene
+    assert isinstance(match_scene, MatchScene)
+    play = Game(match_scene)
+    for _ in range(5):
+        play.step(1 / 60)
+    match_scene._back_to_menu()
+    assert isinstance(match_scene.next_scene, EditorScene)
+    assert EditorMenuScene().items()[3].label() == "Bearbeiten: Smoke"
+
+
+def test_campaign_tutorial_briefing_mission_and_result(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("PY_WORMS_DATA_DIR", str(tmp_path))
+    from src.core.progress import load_progress
+    from src.core.teams import TeamProfile
+    from src.scenes.mission_scenes import (
+        BriefingScene,
+        CampaignScene,
+        MissionMatchScene,
+        MissionResultScene,
+        TutorialMenuScene,
+    )
+    from src.scenes.team_editor import TeamEditorScene
+
+    campaign = CampaignScene()
+    game = Game(campaign)
+    game.draw()
+    campaign.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT))
+    campaign.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+    assert campaign.next_scene is None and "gesperrt" in campaign.message
+    campaign.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LEFT))
+    campaign.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+    briefing = campaign.next_scene
+    assert isinstance(briefing, BriefingScene)
+    Game(briefing).draw()
+    briefing.start(seed=3)
+    scene = briefing.next_scene
+    assert isinstance(scene, MissionMatchScene)
+    play = Game(scene)
+    for _ in range(10):
+        play.step(1 / 60)
+    scene.runner.act({"typ": "nachricht", "text": "Hallo"})
+    scene.runner.act({"typ": "sieg"})
+    play.step(1 / 60)
+    assert load_progress().campaign[scene.mission.id] in ("bronze", "silber", "gold")
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+    result = scene.next_scene
+    assert isinstance(result, MissionResultScene)
+    Game(result).draw()
+    assert result.items()[0].label().startswith("Weiter")
+    tutorials = TutorialMenuScene()
+    Game(tutorials).draw()
+    tutorials.items()[0].change(1)
+    lesson = tutorials.next_scene
+    lesson.start(seed=1)
+    tutorial_scene = lesson.next_scene
+    Game(tutorial_scene).step(1 / 60)
+    assert tutorial_scene.runner.hint
+    editor = TeamEditorScene(TeamProfile("Test"))
+    assert "wikinger" not in editor.hats and "zylinder" in editor.hats
+
+
+def test_sound_slowmo_replay_and_gif_of_a_30s_round(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Plan 10 acceptance: the GIF of a 30-second round stays below 8 MB."""
+    monkeypatch.setenv("PY_WORMS_DATA_DIR", str(tmp_path))
+    from src.audio import synth
+    from src.core.events import Explosion, WormDied
+    from src.scenes.replay_scene import ReplayScene
+
+    assert synth.explosion() == synth.explosion() and len(synth.squeak()) > 1000
+    scene = MatchScene(configs(True, True), RANDOM_MAP, scheme(2), seed=21)
+    game = Game(scene)
+    start = scene.match.tick
+    first = copy.deepcopy(scene.match)
+    while scene.match.tick < start + 30 * 60:
+        game.step(1 / 60)
+    assert scene.sound.played  # events reached the (silent) sound player
+    worm = scene.match.teams[0].worms[0]
+    scene.match.world.bus.emit(WormDied(worm, worm.x, worm.y))
+    scene.match.world.bus.emit(Explosion(worm.x, worm.y, 40, 70))
+    game.step(1 / 60)
+    assert scene.slowmo > 0
+    pytest.importorskip("PIL")
+    scene.round_snapshot = first  # treat the whole 30 seconds as one round
+    scene.paused = True
+    path = scene.export_gif()
+    assert path is not None and path.exists()
+    assert path.stat().st_size < 8 * 1024 * 1024
+    from PIL import Image
+
+    with Image.open(path) as gif:
+        assert gif.n_frames > 300 and gif.size == (640, 360)  # identical frames get merged
+    replay = scene.replay_last_round()
+    assert isinstance(replay, ReplayScene)
+    player = Game(replay)
+    for _ in range(30):
+        player.step(1 / 60)
+    replay.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+    assert replay.next_scene is scene
+
+
+def test_spectator_runs_ten_minutes_in_time_lapse() -> None:
+    """Plan 10 acceptance: the menu background match runs 10 minutes without hanging."""
+    import time
+
+    from src.scenes.spectator import SpectatorMatch
+
+    spectator = SpectatorMatch(seed=4)
+    canvas = pygame.Surface((1280, 720))
+    started = time.perf_counter()
+    for tick in range(10 * 60 * 60):
+        spectator.step()
+        if tick % 1200 == 0:
+            spectator.draw(canvas)
+    assert spectator.ticks == 36_000 and spectator.matches >= 2
+    assert time.perf_counter() - started < 600
+
+
+def test_options_modes_and_daily_render(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("PY_WORMS_DATA_DIR", str(tmp_path))
+    from src import options as options_module
+    from src.scenes.daily_scene import DailyMatchScene, DailyScene
+    from src.scenes.menu import MainMenuScene
+
+    options_module.reset_cache()
+    opts = options_module.get_options()
+    opts.palette, opts.team_patterns, opts.aim_line, opts.hud_scale = (
+        "farbenblind-a",
+        True,
+        True,
+        150,
+    )
+    for mode in ("koenig", "kopfgeld", "schatz"):
+        s = scheme(2)
+        s.rules.mode = mode
+        scene = MatchScene(configs(False, True), RANDOM_MAP, s, seed=5)
+        assert scene.mode is not None and scene.hud.scale == 1.5
+        assert scene.match.teams[0].color == (230, 159, 0)
+        game = Game(scene)
+        for _ in range(3):
+            game.step(1 / 60)
+    menu = MainMenuScene()
+    assert menu.spectator is not None
+    Game(menu).step(1 / 60)
+    daily = DailyScene("2026-12-24")
+    Game(daily).draw()
+    daily.start()
+    match_scene = daily.next_scene
+    assert isinstance(match_scene, DailyMatchScene)
+    match_scene.match.winner = match_scene.match.teams[0]
+    match_scene._game_over()
+    assert match_scene.daily_score is not None and match_scene.daily_score >= 300
+    assert "Bestwert heute" in DailyScene("2026-12-24").footer[0]
+    options_module.reset_cache()
 
 
 def _run_to_tick(scene: MatchScene, tick: int) -> None:

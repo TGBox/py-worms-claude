@@ -15,7 +15,7 @@ from src.core.match import Match, Phase, Team, TeamConfig
 from src.core.rng import RngStreams
 from src.core.scheme import GameScheme
 from src.core.terrain import Terrain
-from src.core.weapons import FireContext, get_behavior, get_weapon
+from src.core.weapons import FireContext, all_weapons, get_behavior, get_weapon
 from src.core.world import World
 
 DT = 1 / 60
@@ -185,8 +185,9 @@ def test_crate_weapon_weights_follow_the_scheme() -> None:
         scheme.weapon(key).crate_weight = 0
     scheme.weapon("mortar").crate_weight = 3
     scheme.weapon("uzi").crate_weight = 1
-    for key in ("homing", "cluster", "firepunch", "baseball", "dynamite", "mine", "airstrike"):
-        scheme.weapon(key).crate_weight = 0
+    for weapon in all_weapons():
+        if weapon.key not in ("mortar", "uzi"):
+            scheme.weapon(weapon.key).crate_weight = 0
     rng = random.Random(7)
     draws = [draw_content(rng, scheme).weapon_key for _ in range(10_000)]
     assert set(draws) == {"mortar", "uzi"}

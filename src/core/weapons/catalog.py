@@ -1,5 +1,6 @@
 """The weapon catalog. Adding a weapon usually means adding one entry here plus a test."""
 
+from src.core.weapons.catalog_crazy import CRAZY_CATALOG
 from src.core.weapons.definitions import AIHint, AIKind, AimMode, Category, WeaponDef
 from src.core.weapons.registry import register_weapon
 
@@ -400,6 +401,8 @@ CATALOG: tuple[WeaponDef, ...] = (
         crate_weight=2,
     ),
 )
+
+CATALOG += CRAZY_CATALOG
 
 for _definition in CATALOG:
     register_weapon(_definition, replace=True)

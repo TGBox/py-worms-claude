@@ -1,0 +1,86 @@
+{
+  "id": "k4-1",
+  "titel": "Lavagrube: Erstkontakt",
+  "briefing": "Die Rivalen haben sich auf der Lavagrube breitgemacht. Vertreibe sie!",
+  "karte": {
+    "typ": "insel",
+    "seed": 401,
+    "thema": "lava",
+    "islands": 2,
+    "caves": 1,
+    "platforms": 1
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 45
+    },
+    "objects": {
+      "mines": 2,
+      "barrels": 2
+    },
+    "sudden_death": {
+      "enabled": false
+    }
+  },
+  "teams": [
+    {
+      "name": "Deine Würmer",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Kalle",
+          "x": 300,
+          "hp": 100
+        },
+        {
+          "name": "Berta",
+          "x": 500,
+          "hp": 100
+        },
+        {
+          "name": "Udo",
+          "x": 700,
+          "hp": 100
+        }
+      ]
+    },
+    {
+      "name": "Rivalen",
+      "ki": "mittel",
+      "wuermer": [
+        {
+          "name": "Grimm",
+          "x": 1300,
+          "hp": 100
+        },
+        {
+          "name": "Knurz",
+          "x": 1500,
+          "hp": 100
+        },
+        {
+          "name": "Schleim",
+          "x": 1700,
+          "hp": 100
+        }
+      ]
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "alle_besiegen",
+      "text": "Besiege alle Rivalen"
+    },
+    {
+      "typ": "wurm_ueberlebt",
+      "wurm": "Kalle",
+      "optional": true,
+      "text": "Kalle überlebt"
+    }
+  ],
+  "max_runden": 25,
+  "gold_runden": 10,
+  "art": "kampagne",
+  "kapitel": 4,
+  "freischaltungen_nutzen": true
+}

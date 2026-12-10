@@ -17,7 +17,18 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 - 2–4 Teams mit je 1–6 Würmern, jedes Team wahlweise **Mensch** (Hotseat) oder **KI**
 - Zerstörbares Terrain: **zufällig generierte Inseln** (mit Höhlen und schwebenden Plattformen) oder
   **PNG-Karten** aus `assets/maps/`
-- **29 Waffen und Werkzeuge** in acht Kategorien:
+- **Kampagne** mit 4 Kapiteln (Grüne Insel, Eisige Küste, Mondbasis, Lavagrube) zu je 5
+  Missionen und einem Bosskampf: Medaillen (Bronze/Silber/Gold), Freischaltungen von Waffen, Hüten
+  und Grabsteinen. Dazu **8 Tutorials** mit Hinweisen Schritt für Schritt
+- **Karten-Editor** (siehe „Eigene Karten“)
+- **Spielmodi** König des Hügels, Kopfgeld und Schatzsuche (im Schema-Editor unter Regeln) und
+  eine **tägliche Herausforderung** mit Tagesbestwert
+- **Kill-Kamera** mit Zeitlupe, **Wiederholung** der letzten Runde (R) und **GIF-Export** (G, braucht
+  Pillow) im Pausen- und Spielende-Bildschirm, **prozeduraler Sound** ohne Audiodateien
+- **Gamepad** (Xbox-Layout: A Sprung, B Hochsprung, X Feuer, Y Waffenmenü, Start Pause),
+  **Zuschauermodus** hinter dem Hauptmenü, **Barrierefreiheit**: Farbenblind-Paletten,
+  Team-Muster, größeres HUD, Ziellinie
+- **54 Waffen und Werkzeuge** in acht Kategorien:
   - Artillerie: **Bazooka** (windabhängig), **Lenkrakete** (Ziel per Klick, steuert nach 0,5 s),
     **Mörser** (zerplatzt beim Aufschlag), **Granate**, **Splittergranate**, **Fruchtbombe**
   - Gewehre: **Schrotflinte** (2 Schüsse pro Zug), **Uzi** (Feuerstoß aus 10 Kugeln)
@@ -27,6 +38,14 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
   - Werkzeuge: **Teleporter**, **Brückenteil** (drehbar, unzerstörbar), **Fallschirm** (beendet den
     Zug nicht), **Enterseil** (pendeln, ein-/ausholen, neu anheften, am Seil schießen),
     **Bungee**, **Jetpack** (Treibstoff), **Lötlampe**, **Presslufthammer**, **Bohrer**
+  - Tiere: **Sprengschaf**, **Wanderkuchen**, **Hüpf-Häschen** (laufen los, Feuertaste zündet),
+    **Raketen-Schaf** (mit Links/Rechts lenkbar), **Maulwurfbombe**, **Bienenschwarm**
+  - Verrückt: **Kamikaze**, **Gummiente**, **Schwarzes Loch**, **Tauschgranate**, **Diskokugel**,
+    **Gravitationsumkehr**, **Ballonbombe**, **Magnet**, **Verwandlungsstab**, **Konfetti-Bombe**,
+    dazu **Molotow**, **Gasgranate**, **Minigun**, **Präzisionsgewehr**, **Bogen**, **Haftmine**,
+    **Kühlschrank-Regen**, **Napalmschlag** und **Klavier**. Im Standard-Schema kommen sie aus
+    Kisten, im Chaos-Schema gibt es sie von Anfang an. Superwaffen lassen sich im Schema
+    abschalten oder auf Kisten beschränken
   - Zug-Modifikatoren: **Wenig Schwerkraft**, **Doppelschaden**, **Schnell laufen**,
     **Lasersicht**, **Wurm wählen**, **Zug aussetzen**, **Kapitulieren**
 - Granaten-Zünder 1–5 s und Abprallstärke wählbar
@@ -74,7 +93,8 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
   ohne Server
 - **Spielgefühl:** Bildschirmwackeln, Trefferstopp, Erdbrocken, Wellen; Zug-Bilanz nach jedem Zug;
   Optionen für Effekte, HUD und Tastenbelegung
-- **Balance-Labor:** `uv run tournament` spielt KI-Partien ohne Grafik und wertet jede Waffe aus
+- **Balance-Labor:** `uv run tournament` spielt KI-Partien ohne Grafik (Stufe „schwer“, alle Kerne)
+  und wertet jede Waffe aus. Der Stand zu 1.0 steht in `docs/balance/turnier-1.0.md`
 - Deterministische Simulation mit festen Zeitschritten, plattformunabhängiger Mathematik und
   Eingabeprotokoll. **F9** speichert die laufende Partie zum Nachspielen
 
@@ -95,6 +115,7 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 | Am Seil / mit Jetpack | Links/Rechts schaukeln bzw. steuern, Hoch/Runter Seil ein-/ausholen bzw. Schub, Springen lässt das Seil los |
 | C | Wurm wählen (wenn das Schema freie Wahl erlaubt) |
 | F9 | Partie speichern (zum Nachspielen und für Fehlerberichte) |
+| R / G (in der Pause) | Letzte Runde wiederholen / als GIF speichern |
 | Leertaste | Artillerie: halten zum Laden, loslassen zum Werfen · sonst: schießen/benutzen |
 | Linksklick | Ziel wählen (Luftschlag, Teleporter, Brückenteil, Ziel der Lenkrakete) |
 | Rechte Maustaste ziehen | Kamera verschieben |
@@ -117,6 +138,14 @@ Die Tastenbelegung lässt sich in `settings.json` im selben Ordner anpassen
 Lege eine PNG-Datei in `assets/maps/`. Nicht-transparente Pixel sind fester Boden, transparente Pixel
 sind Luft. Die Karte wird auf 2000×1000 Pixel skaliert, das Wasser beginnt bei y = 930. Die Farben
 des Bildes werden als Terrain-Textur verwendet. Die Karte erscheint automatisch im Menü.
+
+Komfortabler geht es im **Karten-Editor** (Hauptmenü). Dort zeichnest du mit Pinsel, Radierer,
+Rechteck, Ellipse, Polygon, Füllen und einem Pinsel für unzerstörbares Material. Du setzt
+Startpunkte (pro Team oder frei), Minen, Fässer, Kisten und Missionsziele und wählst Thema und
+Wasserspiegel. Bis zu 50 Schritte lassen sich mit Strg+Z/Strg+Y rückgängig machen und wiederholen.
+„Neue Insel“ (G) startet vom Generator, „Bild importieren“ übernimmt eine eigene Zeichnung.
+Strg+S speichert die Karte als Ordner `maps/<name>/` im Nutzerdatenordner (`terrain.png`,
+`indestructible.png`, `map.json`, siehe ADR-0005), F5 startet direkt ein Testspiel.
 
 ## Schnellstart
 
@@ -149,7 +178,8 @@ uv run build
 py-worms-claude/
 ├── assets/
 │   ├── audio/          # Sound-Effekte und Musik (derzeit ungenutzt)
-│   ├── maps/           # PNG-Karten (Doppelinsel, Canyon)
+│   ├── maps/           # PNG-Karten (Doppelinsel, Canyon) und Karten-Ordner aus dem Editor
+│   ├── missions/       # Tutorials (8) und Kampagne (4 Kapitel × 5 Missionen + Boss) als JSON
 │   ├── schemes/        # Spielschemata (Standard, Schnell)
 │   └── sprites/        # Texturen, Sprites und Grafiken
 ├── docs/               # Implementierungsplan und Architekturentscheidungen (ADRs)
@@ -169,11 +199,23 @@ py-worms-claude/
 │   │   ├── entities.py    # Würmer, Geschosse, Minen/Fässer/Kisten, Feuer
 │   │   ├── crates.py      # Kisteninhalte (gewichtete Ziehung)
 │   │   ├── weapons/       # Waffen-Register, Verhaltensbausteine, Katalog
+│   │   ├── tools.py       # Enterseil, Bungee, Jetpack, Grabwerkzeuge
+│   │   ├── actors.py      # Läufer, Flieger, Bienen, Flächeneffekte (Phase 7)
+│   │   ├── impacts.py     # Sonderwirkungen beim Aufschlag (Feuer, Tausch, Haftmine …)
+│   │   ├── png.py         # Kleiner PNG-Codec ohne pygame (Kartenformat)
+│   │   ├── mapfile.py     # Karten-Ordner: terrain.png, indestructible.png, map.json
+│   │   ├── editor.py      # Editor-Dokument: Werkzeuge, Objekte, Rückgängig (50 Schritte)
+│   │   ├── missions.py    # Missionen: Ziele, Trigger, Aktionen, Medaillen, Kampagne
+│   │   ├── mission_bot.py # Test-Bot, der jede Mission headless löst
+│   │   ├── modes.py       # Spielmodi: König des Hügels, Kopfgeld, Schatzsuche
+│   │   ├── daily.py       # Tägliche Herausforderung
 │   │   ├── world.py       # Bewegung, Explosionen, Kettenreaktionen, Objekte, Feuer
 │   │   ├── match.py       # Rundenablauf, Teams, Sieg, Eingabeprotokoll, Replay
 │   │   └── ai.py          # KI-Gegner
 │   ├── render/         # pygame-Darstellung (Terrain, Welt, Wurm-Animation, Waffen-Icons, Waffenmenü, HUD, Effekte, Kamera)
-│   ├── scenes/         # Hauptmenü, Battle-Setup und Spielszene
+│   ├── scenes/         # Menüs, Spielszene, Editor, Kampagne, Wiederholung, Zuschauermodus
+│   ├── audio/          # Klang-Synthesizer und Sound-Player
+│   ├── gamepad.py      # Gamepad → Tastenbelegung
 │   ├── maps.py         # Karten laden (Zufall oder PNG)
 │   ├── controls.py     # Aktions-Mapping und Tastenbelegung
 │   ├── jump_input.py   # Doppeltipp-Erkennung für den Rückwärtssalto
@@ -191,6 +233,10 @@ py-worms-claude/
     ├── test_ai_weapons.py  # KI mit den neuen Waffen, Rückzug, Waffenvielfalt
     ├── test_objects.py     # Minen, Fässer, Feuer, Kisten, Kettenreaktionen, Platzierung
     ├── test_tools.py       # Enterseil, Bungee, Jetpack, Graben, Zug-Modifikatoren, KI-Werkzeuge
+    ├── test_crazy.py       # Tiere, Flieger, verrückte Waffen, Superwaffen-Regeln, Budget
+    ├── test_editor.py      # PNG-Codec, Kartenformat (pixelgenau), Editor-Werkzeuge, Rückgängig
+    ├── test_missions.py    # Missionen lösbar und verlierbar, Trigger, Medaillen, Freischaltungen
+    ├── test_polish.py      # Spielmodi, Tageschallenge, Synth, Gamepad, Paletten
     ├── test_smoke.py   # Headless-Tests der kompletten pygame-Anwendung
     └── test_game.py    # Einstellungen
 ```

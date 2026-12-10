@@ -1,0 +1,82 @@
+{
+  "id": "t2-bazooka",
+  "titel": "2 · Zielen & Bazooka",
+  "art": "tutorial",
+  "kapitel": 0,
+  "briefing": "Wähle die Bazooka, ziele mit ↑ / ↓ und lade den Schuss mit der Leertaste.",
+  "karte": {
+    "typ": "flach",
+    "boden": 700,
+    "wasser": 900
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 90,
+      "retreat_time": 3
+    },
+    "crates": {
+      "chance": 0.0
+    },
+    "objects": {
+      "mines": 0,
+      "barrels": 0
+    },
+    "environment": {
+      "wind_max": 0.0
+    },
+    "sudden_death": {
+      "enabled": false
+    }
+  },
+  "teams": [
+    {
+      "name": "Du",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Lehrling",
+          "x": 300,
+          "hp": 100
+        }
+      ],
+      "waffen": {
+        "bazooka": -1
+      }
+    },
+    {
+      "name": "Zielscheiben",
+      "ki": "passiv",
+      "wuermer": [
+        {
+          "name": "Puppe 1",
+          "x": 900,
+          "hp": 40
+        }
+      ]
+    }
+  ],
+  "schritte": [
+    {
+      "text": "Öffne das Waffenmenü (Tab oder Rechtsklick) und wähle die Bazooka.",
+      "bis": {
+        "typ": "waffe",
+        "waffe": "bazooka"
+      }
+    },
+    {
+      "text": "Ziele mit ↑ / ↓, halte die Leertaste und lass los. Triff die Puppe!",
+      "bis": {
+        "typ": "schuss",
+        "waffe": "bazooka"
+      }
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "alle_besiegen",
+      "text": "Besiege die Zielpuppe"
+    }
+  ],
+  "max_runden": 10,
+  "gold_runden": 2
+}

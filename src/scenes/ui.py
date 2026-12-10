@@ -150,8 +150,11 @@ class ListMenuScene(Scene):
             canvas.blit(subtitle, subtitle.get_rect(midtop=(width // 2, 96)))
         return TOP - 20 if not self.subtitle else TOP
 
-    def draw(self, canvas: pygame.Surface) -> None:
+    def draw_background(self, canvas: pygame.Surface) -> None:
         canvas.fill(COLOR_BACKGROUND)
+
+    def draw(self, canvas: pygame.Surface) -> None:
+        self.draw_background(canvas)
         width = canvas.get_width()
         top = self.draw_header(canvas)
         footer_top = canvas.get_height() - 30 - 24 * len(self.footer)

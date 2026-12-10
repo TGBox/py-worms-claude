@@ -12,6 +12,7 @@ from src.core.match import TeamConfig
 from src.core.scheme import GameScheme, list_schemes, load_scheme_by_name
 from src.core.teams import DIFFICULTIES, Handicap, TeamProfile, list_teams
 from src.maps import RANDOM_MAP, available_maps, load_map
+from src.options import get_options
 from src.render import fonts
 from src.scenes.ui import ListMenuScene, MenuItem
 from src.settings import COLOR_MUTED, COLOR_PRIMARY, TEAM_COLORS, TEAM_NAMES
@@ -44,18 +45,16 @@ class MainMenuScene(ListMenuScene):
     footer = CONTROLS_HELP
 
     def items(self) -> list[MenuItem]:
-        def soon(label: str) -> MenuItem:
-            return MenuItem(lambda: f"{label} (bald)", lambda _d: None, enabled=False)
-
         return [
             MenuItem(lambda: "Schnelles Spiel", lambda _d: self._quick_match(), COLOR_PRIMARY),
             MenuItem(lambda: "Battle einrichten", lambda _d: self._setup()),
             MenuItem(lambda: "Fernpartien (per Datei)", lambda _d: self._remote()),
             MenuItem(lambda: "Teams", lambda _d: self._teams()),
             MenuItem(lambda: "Schema-Editor", lambda _d: self._schemes()),
-            soon("Karten-Editor"),
-            soon("Kampagne"),
-            soon("Tutorial"),
+            MenuItem(lambda: "Karten-Editor", lambda _d: self._editor()),
+            MenuItem(lambda: "Kampagne", lambda _d: self._campaign()),
+            MenuItem(lambda: "Tägliche Herausforderung", lambda _d: self._daily()),
+            MenuItem(lambda: "Tutorial", lambda _d: self._tutorial()),
             MenuItem(lambda: "Optionen", lambda _d: self._options()),
             MenuItem(lambda: "Beenden", lambda _d: self.back(), COLOR_MUTED),
         ]
@@ -87,6 +86,48 @@ class MainMenuScene(ListMenuScene):
         from src.scenes.scheme_editor import SchemeEditorScene
 
         self.next_scene = SchemeEditorScene()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.spectator = None
+        if get_options().spectator_menu:
+            try:
+                from src.scenes.spectator import SpectatorMatch
+
+                self.spectator = SpectatorMatch()
+            except RuntimeError:  # no room for the worms on this map: plain menu
+                self.spectator = None
+
+    def update(self, dt: float, mouse_pos: tuple[int, int]) -> None:
+        super().update(dt, mouse_pos)
+        if self.spectator is not None:
+            self.spectator.update(dt)
+
+    def draw_background(self, canvas: pygame.Surface) -> None:
+        if self.spectator is None:
+            super().draw_background(canvas)
+        else:
+            self.spectator.draw(canvas)
+
+    def _daily(self) -> None:
+        from src.scenes.daily_scene import DailyScene
+
+        self.next_scene = DailyScene()
+
+    def _campaign(self) -> None:
+        from src.scenes.mission_scenes import CampaignScene
+
+        self.next_scene = CampaignScene()
+
+    def _tutorial(self) -> None:
+        from src.scenes.mission_scenes import TutorialMenuScene
+
+        self.next_scene = TutorialMenuScene()
+
+    def _editor(self) -> None:
+        from src.scenes.editor_scene import EditorMenuScene
+
+        self.next_scene = EditorMenuScene()
 
     def _options(self) -> None:
         from src.scenes.options_scene import OptionsScene

@@ -85,11 +85,13 @@ def test_catalog_has_wave_one() -> None:
         "parachute",
     }
     assert wave_one <= keys
-    # Tools are steered by the AI controller itself (Phase 6.4), not through hints.
+    # Tools are steered by the AI controller itself (Phase 6.4), not through hints; other
+    # weapons without a hint name the reason in params["ai_skip"] (Phase 7).
     from src.core.weapons import Category
 
     for weapon in all_weapons():
-        assert (weapon.ai is None) == (weapon.category == Category.TOOL), weapon.key
+        skipped = weapon.category == Category.TOOL or bool(weapon.param("ai_skip"))
+        assert (weapon.ai is None) == skipped, weapon.key
 
 
 # --------------------------------------------------------------------- artillery

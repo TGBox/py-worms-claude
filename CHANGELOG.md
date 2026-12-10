@@ -1,8 +1,13 @@
 # Changelog
 
+## SemVer v1.0.0
+
+- 2026-12-10 (78f1e87): feat: mega upgrades by claude
+
 ## SemVer v0.5.0
 
-- 2026-12-09 (0f5ad55): feat: claude feature run
+- 2026-12-09 (bb34f05): Merge pull request #8 from TGBox/develop
+- 2026-12-09 (9a140ff): feat: claude feature run
 
 ## SemVer v0.4.0
 
@@ -10,6 +15,7 @@
 
 ## SemVer v0.3.5
 
+- 2026-11-01 (641faee): Merge pull request #7 from TGBox/develop
 - 2026-11-01 (0e414f4): Merge pull request #6 from TGBox/master
 - 2026-11-01 (3046a41): fix: update ci.yml to run tests for the rust kernel, as well
 
