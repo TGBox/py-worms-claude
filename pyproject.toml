@@ -1,12 +1,15 @@
 [project]
 name = "py-worms-claude"
-version = "0.5.0"
+version = "1.0.0"
 description = "A python adaptation of the classic worms game."
 requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
     "pygame-ce>=2.5.0",
 ]
+
+[project.optional-dependencies]
+gif = ["pillow>=10.0"]  # "Letzte Runde als GIF" (plan 10.8)
 
 [project.scripts]
 py-worms-claude = "src.main:main"
@@ -22,6 +25,7 @@ tournament = "src.tournament:main"
 dev = [
     "pytest>=8.0",
     "pyinstaller>=6.0",
+    "pillow>=10.0",
     "ruff>=0.6",
 ]
 

@@ -1,0 +1,100 @@
+{
+  "id": "k2-2",
+  "titel": "Eisige Küste: Nachschub",
+  "briefing": "Drei Kisten liegen verstreut. Hol sie dir, bevor die Rivalen es tun.",
+  "karte": {
+    "typ": "insel",
+    "seed": 202,
+    "thema": "eis",
+    "islands": 2,
+    "caves": 1,
+    "platforms": 1
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 45
+    },
+    "objects": {
+      "mines": 2,
+      "barrels": 2
+    },
+    "sudden_death": {
+      "enabled": false
+    },
+    "crates": {
+      "chance": 0.0
+    }
+  },
+  "teams": [
+    {
+      "name": "Deine Würmer",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Kalle",
+          "x": 300,
+          "hp": 100
+        },
+        {
+          "name": "Berta",
+          "x": 500,
+          "hp": 100
+        }
+      ],
+      "waffen": {
+        "teleport": 3,
+        "bazooka": -1,
+        "grenade": 3,
+        "shotgun": 2
+      },
+      "nur_waffen": false
+    },
+    {
+      "name": "Rivalen",
+      "ki": "leicht",
+      "wuermer": [
+        {
+          "name": "Grimm",
+          "x": 1500,
+          "hp": 100
+        },
+        {
+          "name": "Knurz",
+          "x": 1700,
+          "hp": 100
+        }
+      ]
+    }
+  ],
+  "objekte": [
+    {
+      "art": "crate",
+      "x": 900
+    },
+    {
+      "art": "crate",
+      "x": 1150
+    },
+    {
+      "art": "crate",
+      "x": 1350
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "kiste_einsammeln",
+      "anzahl": 3,
+      "text": "Sammle drei Kisten"
+    },
+    {
+      "typ": "alle_besiegen",
+      "optional": true,
+      "text": "Besiege auch die Rivalen"
+    }
+  ],
+  "max_runden": 15,
+  "gold_runden": 6,
+  "art": "kampagne",
+  "kapitel": 2,
+  "freischaltungen_nutzen": true
+}

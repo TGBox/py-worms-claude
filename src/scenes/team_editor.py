@@ -6,6 +6,8 @@ import pygame
 
 from src.core.constants import DEFAULT_WORM_NAMES
 from src.core.teams import (
+    CAMPAIGN_GRAVESTONES,
+    CAMPAIGN_HATS,
     DANCES,
     DIFFICULTIES,
     FLAGS,
@@ -21,6 +23,7 @@ from src.core.teams import (
     list_teams,
     random_team_name,
     save_team,
+    unlocked_choices,
 )
 from src.core.weapons import all_weapons, get_weapon
 from src.render.cosmetics import draw_flag, draw_gravestone, draw_hat
@@ -94,6 +97,16 @@ class TeamEditorScene(TabbedMenuScene):
         super().__init__()
         self.team = team
         self.title = f"Team: {team.name}"
+        from src.core.missions import unlocks_for
+        from src.core.progress import load_progress
+
+        earned = unlocks_for(load_progress().campaign)
+        self.hats = unlocked_choices(
+            HATS, CAMPAIGN_HATS, earned.get("huete", []) + [h.hat for h in team.worms]
+        )
+        self.gravestones = unlocked_choices(
+            GRAVESTONES, CAMPAIGN_GRAVESTONES, earned.get("grabsteine", []) + [team.gravestone]
+        )
 
     def back(self) -> None:
         self.next_scene = TeamsScene()
@@ -195,7 +208,7 @@ class TeamEditorScene(TabbedMenuScene):
             ),
             MenuItem(
                 lambda: f"Grabstein: {GRAVESTONES[t.gravestone]}",
-                lambda d: self._set("gravestone", cycle(GRAVESTONES, t.gravestone, d)),
+                lambda d: self._set("gravestone", cycle(self.gravestones, t.gravestone, d)),
             ),
             MenuItem(
                 lambda: f"Siegestanz: {DANCES[t.victory_dance]}",
@@ -208,7 +221,7 @@ class TeamEditorScene(TabbedMenuScene):
             worm = t.worms[index]
 
             def change(direction: int, worm: WormProfile = worm) -> None:
-                worm.hat = cycle(HATS, worm.hat, direction)
+                worm.hat = cycle(self.hats, worm.hat, direction)
 
             items.append(
                 MenuItem(lambda worm=worm, i=index: f"Hut Wurm {i + 1}: {HATS[worm.hat]}", change)

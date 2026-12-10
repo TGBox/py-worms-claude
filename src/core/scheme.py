@@ -119,6 +119,23 @@ class RuleOptions:
     party_rules: list = option(  # type: ignore[type-arg]  # noqa: RUF009
         list(PARTY_RULES), "Erlaubte Party-Regeln", multi=PARTY_RULES
     )
+    super_weapons: str = option(
+        "normal",
+        "Superwaffen",
+        choices={"normal": "Normal", "kisten": "Nur aus Kisten", "aus": "Aus"},
+    )
+    favorite_super: bool = option(False, "Lieblings-Superwaffe der Teams (1x)")
+    mode: str = option(
+        "normal",
+        "Spielmodus",
+        choices={
+            "normal": "Normal",
+            "koenig": "König des Hügels",
+            "kopfgeld": "Kopfgeld",
+            "schatz": "Schatzsuche",
+        },
+    )
+    mode_points: int = option(5, "Punkte zum Sieg (Modus)", min=1, max=20, step=1)
 
 
 @dataclass

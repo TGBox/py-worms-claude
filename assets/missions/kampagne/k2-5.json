@@ -1,0 +1,141 @@
+{
+  "id": "k2-5",
+  "titel": "Eisige Küste: Flut",
+  "briefing": "Das Wasser steigt jede Runde. Nur der Turm in der Mitte bleibt trocken: Teleporter und Brückenteile helfen hinauf.",
+  "karte": {
+    "typ": "flach",
+    "boden": 780,
+    "wasser": 900,
+    "thema": "eis",
+    "bloecke": [
+      [
+        960,
+        1040,
+        330
+      ],
+      [
+        300,
+        360,
+        720
+      ],
+      [
+        1500,
+        1560,
+        700
+      ]
+    ]
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 45
+    },
+    "objects": {
+      "mines": 0,
+      "barrels": 0
+    },
+    "sudden_death": {
+      "enabled": false
+    }
+  },
+  "teams": [
+    {
+      "name": "Deine Würmer",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Kalle",
+          "x": 400,
+          "hp": 100
+        },
+        {
+          "name": "Berta",
+          "x": 600,
+          "hp": 100
+        },
+        {
+          "name": "Udo",
+          "x": 800,
+          "hp": 100
+        }
+      ],
+      "waffen": {
+        "teleport": 2,
+        "girder": 4
+      },
+      "nur_waffen": false
+    },
+    {
+      "name": "Rivalen",
+      "ki": "mittel",
+      "wuermer": [
+        {
+          "name": "Grimm",
+          "x": 1300,
+          "hp": 100
+        },
+        {
+          "name": "Knurz",
+          "x": 1500,
+          "hp": 100
+        },
+        {
+          "name": "Schleim",
+          "x": 1700,
+          "hp": 100
+        }
+      ]
+    }
+  ],
+  "marker": [
+    {
+      "id": "turm",
+      "x": 1000,
+      "radius": 40
+    }
+  ],
+  "trigger": [
+    {
+      "wenn": {
+        "typ": "runde",
+        "ab": 2
+      },
+      "einmal": false,
+      "dann": [
+        {
+          "typ": "wasser_steigen",
+          "um": 45
+        }
+      ]
+    },
+    {
+      "wenn": {
+        "typ": "runde",
+        "ab": 2
+      },
+      "dann": [
+        {
+          "typ": "nachricht",
+          "text": "Das Wasser steigt! Rette dich auf den Turm."
+        }
+      ]
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "ueberleben_runden",
+      "runden": 6,
+      "marker": "turm",
+      "text": "Überlebe sechs Runden (der Turm ist sicher)"
+    },
+    {
+      "typ": "alle_besiegen",
+      "optional": true,
+      "text": "Besiege alle Rivalen"
+    }
+  ],
+  "max_runden": 8,
+  "gold_runden": 7,
+  "art": "kampagne",
+  "kapitel": 2,
+  "freischaltungen_nutzen": true
+}

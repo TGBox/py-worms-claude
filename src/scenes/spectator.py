@@ -1,0 +1,88 @@
+"""Spectator mode (Phase 10.7): an AI-vs-AI match running behind the main menu.
+
+Random map, reduced effects, no HUD and no sound; a finished match is replaced by a new one.
+"""
+
+import random
+
+import pygame
+
+from src.core.ai import AIController
+from src.core.constants import SIM_DT
+from src.core.match import Match, Phase, TeamConfig
+from src.core.scheme import load_scheme_by_name
+from src.maps import RANDOM_MAP, load_map
+from src.render.camera import Camera
+from src.render.effects import Effects
+from src.render.terrain_view import TerrainView
+from src.render.themes import theme
+from src.render.world_renderer import WorldRenderer
+from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH, TEAM_COLORS, TEAM_NAMES
+
+THEMES = ("erde", "eis", "mond", "lava", "suess")
+MAX_MATCH_SECONDS = 240.0  # a match that drags on is replaced as well
+
+
+class SpectatorMatch:
+    def __init__(self, seed: int | None = None) -> None:
+        self.rng = random.Random(seed)
+        self.matches = 0
+        self.ticks = 0
+        self._accumulator = 0.0
+        self._new_match()
+
+    def _new_match(self) -> None:
+        seed = self.rng.randrange(1_000_000)
+        scheme = load_scheme_by_name("Standard").copy()
+        scheme.terrain.theme = self.rng.choice(THEMES)
+        scheme.turn.turn_time = 20
+        scheme.turn.handover_time = 0
+        scheme.worms.count = 3
+        loaded = load_map(RANDOM_MAP, seed, scheme.terrain.water_level, scheme.terrain)
+        level = self.rng.choice(("mittel", "schwer"))
+        configs = [
+            TeamConfig(TEAM_NAMES[i], TEAM_COLORS[i], is_ai=True, difficulty=level)
+            for i in range(2)
+        ]
+        self.match = Match.create(configs, loaded.terrain, seed, scheme)
+        terrain = self.match.world.terrain
+        view = TerrainView(terrain, None, seed, theme(scheme.terrain.theme))
+        self.renderer = WorldRenderer(self.match, view, (SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.camera = Camera(SCREEN_WIDTH, SCREEN_HEIGHT, terrain.width, terrain.height)
+        self.camera.center_on(self.match.active_worm.x, self.match.active_worm.y)
+        self.effects = Effects(seed, 0.4)  # "reduziert"
+        self.ai = AIController(self.match)
+        self.started = 0
+        self.matches += 1
+
+    def step(self) -> None:
+        match = self.match
+        self.ai.update(SIM_DT)
+        match.update(SIM_DT)
+        self.ticks += 1
+        self.started += 1
+        for event in match.world.bus.drain():
+            self.effects.spawn(event)
+            self.renderer.animator.on_event(event)
+        self.effects.update(SIM_DT, match.world.terrain, match.world.water_level)
+        world = match.world
+        target = (
+            world.projectiles[0]
+            if world.projectiles
+            else (world.actors[0] if world.actors else match.active_worm)
+        )
+        self.camera.follow(target.x, target.y, SIM_DT, stiffness=2.5)
+        if match.phase == Phase.GAME_OVER or self.started * SIM_DT > MAX_MATCH_SECONDS:
+            self._new_match()
+
+    def update(self, dt: float) -> None:
+        self._accumulator = min(self._accumulator + dt, SIM_DT * 4)
+        while self._accumulator >= SIM_DT:
+            self._accumulator -= SIM_DT
+            self.step()
+
+    def draw(self, canvas: pygame.Surface) -> None:
+        self.renderer.draw(canvas, self.camera, self.effects, SIM_DT)
+        shade = pygame.Surface(canvas.get_size(), pygame.SRCALPHA)
+        shade.fill((10, 12, 20, 150))  # keep the menu readable
+        canvas.blit(shade, (0, 0))

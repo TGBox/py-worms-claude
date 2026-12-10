@@ -1,0 +1,95 @@
+{
+  "id": "t3-wind",
+  "titel": "3 · Wind lesen",
+  "art": "tutorial",
+  "kapitel": 0,
+  "briefing": "Die Bazooka fliegt mit dem Wind. Der Pfeil oben zeigt Richtung und Stärke.",
+  "karte": {
+    "typ": "flach",
+    "boden": 700,
+    "wasser": 900,
+    "bloecke": [
+      [
+        1000,
+        1040,
+        600
+      ]
+    ]
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 90,
+      "retreat_time": 3
+    },
+    "crates": {
+      "chance": 0.0
+    },
+    "objects": {
+      "mines": 0,
+      "barrels": 0
+    },
+    "environment": {
+      "wind_max": 1.0
+    },
+    "sudden_death": {
+      "enabled": false
+    }
+  },
+  "teams": [
+    {
+      "name": "Du",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Lehrling",
+          "x": 300,
+          "hp": 100
+        }
+      ],
+      "waffen": {
+        "bazooka": -1
+      }
+    },
+    {
+      "name": "Zielscheiben",
+      "ki": "passiv",
+      "wuermer": [
+        {
+          "name": "Puppe 1",
+          "x": 1350,
+          "hp": 45
+        }
+      ]
+    }
+  ],
+  "trigger": [
+    {
+      "wenn": {
+        "typ": "immer"
+      },
+      "dann": [
+        {
+          "typ": "nachricht",
+          "text": "Achte auf den Windpfeil: Gegenwind bremst, Rückenwind trägt."
+        }
+      ]
+    }
+  ],
+  "schritte": [
+    {
+      "text": "Schieße über die Mauer und lies dabei den Wind.",
+      "bis": {
+        "typ": "schuss",
+        "waffe": "bazooka"
+      }
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "alle_besiegen",
+      "text": "Besiege die Puppe hinter der Mauer"
+    }
+  ],
+  "max_runden": 12,
+  "gold_runden": 3
+}

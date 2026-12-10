@@ -56,6 +56,7 @@ class Worm(Body):
     digging: Any = None  # tools.Dig while a digging tool works
     jetpack: float = 0.0  # fuel seconds left (> 0: jetpack switched on)
     bungee: bool = False  # armed: catches the next fall
+    frog: bool = False  # Verwandlungsstab: sits out its next turn
     tool_input_x: int = 0  # per-tick intents from the match commands (rope swing, thrust)
     tool_input_y: float = 0.0
     last_source: str = ""  # cause of the last damage this turn (kill statistics)
@@ -129,7 +130,7 @@ class MapObject(Body):
 
 @dataclass(frozen=True)
 class CrateContent:
-    kind: str  # "waffe" | "werkzeug" | "gesundheit" | "falle"
+    kind: str  # "waffe" | "werkzeug" | "gesundheit" | "falle" | "schatz"
     weapon_key: str | None = None
     amount: int = 1
 
@@ -138,6 +139,8 @@ class CrateContent:
             return f"+{self.amount} Gesundheit"
         if self.kind == "falle":
             return "Falle!"
+        if self.kind == "schatz":
+            return "Der Schatz!"
         from src.core.weapons import get_weapon
 
         name = get_weapon(self.weapon_key or "").name
@@ -155,3 +158,5 @@ class Fire:
     vy: float = 0.0
     grounded: bool = False
     tick: float = 0.0  # time until the next damage tick
+    source: str = "fire"  # weapon that lit it (Molotow, Napalm), for the statistics
+    attacker: Any = None

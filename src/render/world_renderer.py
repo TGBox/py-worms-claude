@@ -9,6 +9,8 @@ from src.core.entities import MapObject, ObjectKind, Projectile, Worm
 from src.core.match import Match, Phase
 from src.core.weapons import AimMode
 from src.render import fonts
+from src.render.accessibility import draw_pattern
+from src.render.actor_view import draw_actor
 from src.render.camera import Camera
 from src.render.effects import Effects
 from src.render.terrain_view import TerrainView
@@ -35,6 +37,8 @@ def _vertical_gradient(
 class WorldRenderer:
     def __init__(self, match: Match, terrain_view: TerrainView, view_size: tuple[int, int]):
         self.match = match
+        self.team_patterns = False  # options (Phase 10.9)
+        self.aim_line = False
         self.terrain_view = terrain_view
         self.view_width, self.view_height = view_size
         self.palette = theme(match.scheme.terrain.theme)
@@ -88,8 +92,15 @@ class WorldRenderer:
                     self._draw_parachute(canvas, camera.to_screen(worm.x, worm.y - 4), 1.0)
                 self._draw_tools(canvas, camera, effects, worm)
                 self.animator.draw(canvas, camera, worm)
+                if worm.frog:  # Verwandlungsstab: frog eyes on top
+                    fx, fy = camera.to_screen(worm.x, worm.y - 9)
+                    for dx in (-3, 3):
+                        pygame.draw.circle(canvas, (90, 200, 80), (fx + dx, fy), 3)
+                        pygame.draw.circle(canvas, (20, 20, 20), (fx + dx, fy), 1)
         for projectile in world.projectiles:
             self._draw_projectile(canvas, camera, effects, projectile)
+        for actor in world.actors:
+            draw_actor(canvas, camera, actor, self.time)
         self._draw_fires(canvas, camera)
         self._draw_target(canvas, camera)
 
@@ -113,6 +124,17 @@ class WorldRenderer:
         if key.endswith(":child"):
             color = (250, 214, 60) if key.startswith("banana") else (70, 70, 80)
             pygame.draw.circle(canvas, color, (sx, sy), 3)
+            return
+        if key in ("bow", "stickymine", "molotov", "napalm", "fridges", "balloon"):
+            angle = math.atan2(p.vy, p.vx)
+            if key == "bow":
+                tail = (sx - math.cos(angle) * 10, sy - math.sin(angle) * 10)
+                pygame.draw.line(canvas, (150, 110, 60), tail, (sx, sy), 2)
+                pygame.draw.circle(canvas, (200, 200, 210), (sx, sy), 2)
+            else:
+                draw_weapon(canvas, key, (sx - 5, sy), 0.0, 1.0)
+                if key in ("molotov", "napalm") and effects.level > 0:
+                    effects.smoke_trail(p.x, p.y - 4)
             return
         if p.fuse is not None:  # thrown or placed explosives with a visible countdown
             draw_weapon(canvas, key, (sx - 5, sy), 0.0, 1.0)
@@ -208,6 +230,8 @@ class WorldRenderer:
         name = fonts.outlined(worm.name, 16, color)
         canvas.blit(hp, hp.get_rect(midbottom=(sx, sy - 12)))
         canvas.blit(name, name.get_rect(midbottom=(sx, sy - 26)))
+        if self.team_patterns:
+            draw_pattern(canvas, pygame.Rect(sx - 12, sy - 11, 24, 5), worm.team_index, color)
         match = self.match
         if worm is match.active_worm and match.phase == Phase.AIMING:
             bob = math.sin(self.time * 6) * 3
@@ -257,6 +281,9 @@ class WorldRenderer:
             self._draw_laser(canvas, camera, worm)
         dx, dy = worm.aim_vector()
         sx, sy = camera.to_screen(worm.x, worm.y)
+        if self.aim_line and match.weapon.aim not in (AimMode.TARGET_POINT, AimMode.NONE):
+            for i in range(60, 320, 14):  # optional aiming aid: a dotted line
+                pygame.draw.circle(canvas, (255, 200, 200), (sx + dx * i, sy + dy * i), 1)
         if match.weapon.aim not in (AimMode.TARGET_POINT, AimMode.NONE):
             cross = (sx + dx * 46, sy + dy * 46)
             pygame.draw.circle(canvas, (255, 70, 70), cross, 6, 2)

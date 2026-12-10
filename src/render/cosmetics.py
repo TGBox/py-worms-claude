@@ -47,6 +47,19 @@ def draw_hat(canvas: pygame.Surface, kind: str, at: At, team_color: tuple[int, i
     elif kind == "pirat":
         pygame.draw.polygon(canvas, DARK, [at(-7, -3), at(7, -3), at(4, -9), at(-4, -9)])
         pygame.draw.circle(canvas, (240, 240, 240), at(0, -6), 1.3)
+    elif kind == "wikinger":  # campaign rewards (Phase 9.4)
+        pygame.draw.polygon(canvas, (150, 150, 160), [at(-6, -2), at(-4, -9), at(4, -9), at(6, -2)])
+        pygame.draw.line(canvas, (240, 230, 200), at(-6, -6), at(-9, -12), 2)
+        pygame.draw.line(canvas, (240, 230, 200), at(6, -6), at(9, -12), 2)
+    elif kind == "zauberer":
+        pygame.draw.polygon(canvas, (70, 60, 160), [at(-6, -3), at(6, -3), at(1, -17)])
+        pygame.draw.circle(canvas, (250, 230, 90), at(0, -9), 1.5)
+    elif kind == "astronaut":
+        pygame.draw.circle(canvas, (210, 230, 250), at(0, -1), 9, 2)
+        pygame.draw.line(canvas, (240, 240, 240), at(0, -10), at(0, -14), 1)
+    elif kind == "feuerwehr":
+        pygame.draw.polygon(canvas, (210, 40, 40), [at(-7, -3), at(7, -3), at(4, -10), at(-4, -10)])
+        pygame.draw.circle(canvas, (250, 204, 21), at(0, -7), 2)
 
 
 def draw_gravestone(
@@ -83,6 +96,21 @@ def draw_gravestone(
     elif style == "urne":
         pygame.draw.ellipse(canvas, (120, 100, 140), (x - 5, y - 6, 10, 12))
         pygame.draw.rect(canvas, (90, 70, 110), (x - 3, y - 9, 6, 3))
+    elif style == "schneemann":
+        pygame.draw.circle(canvas, (240, 245, 250), (x, y + 4), 5)
+        pygame.draw.circle(canvas, (240, 245, 250), (x, y - 4), 4)
+        pygame.draw.line(canvas, (240, 140, 40), (x, y - 4), (x + 4, y - 3), 2)
+    elif style == "eiskristall":
+        for dx, dy in ((0, 9), (8, 4), (8, -4)):
+            pygame.draw.line(canvas, (170, 220, 255), (x - dx, y - dy), (x + dx, y + dy), 2)
+    elif style == "ufo":
+        pygame.draw.ellipse(canvas, (150, 160, 180), (x - 8, y - 2, 16, 6))
+        pygame.draw.ellipse(canvas, (150, 230, 150), (x - 4, y - 7, 8, 7))
+    elif style == "vulkan":
+        pygame.draw.polygon(
+            canvas, (90, 60, 50), [(x - 8, y + 8), (x + 8, y + 8), (x + 2, y - 6), (x - 2, y - 6)]
+        )
+        pygame.draw.circle(canvas, (255, 120, 40), (x, y - 8), 3)
     else:  # "stein"
         pygame.draw.rect(canvas, stone, (x - 5, y - 6, 10, 14), border_radius=4)
         pygame.draw.line(canvas, (90, 90, 100), (x, y - 3), (x, y + 4), 2)

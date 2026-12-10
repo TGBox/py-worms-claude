@@ -1,0 +1,102 @@
+{
+  "id": "t8-superwaffen",
+  "titel": "8 · Superwaffen & Sudden Death",
+  "art": "tutorial",
+  "kapitel": 0,
+  "briefing": "Superwaffen sind selten und mächtig. Läuft die Zeit ab, beginnt Sudden Death: das Wasser steigt.",
+  "karte": {
+    "typ": "flach",
+    "boden": 700,
+    "wasser": 900
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 60,
+      "retreat_time": 3
+    },
+    "crates": {
+      "chance": 0.0
+    },
+    "objects": {
+      "mines": 0,
+      "barrels": 0
+    },
+    "environment": {
+      "wind_max": 0.0
+    },
+    "sudden_death": {
+      "enabled": true,
+      "after_minutes": 2.0,
+      "mode": "wasser"
+    }
+  },
+  "teams": [
+    {
+      "name": "Du",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Lehrling",
+          "x": 300,
+          "hp": 100
+        }
+      ],
+      "waffen": {
+        "piano": 1,
+        "blackhole": 1,
+        "bazooka": -1
+      }
+    },
+    {
+      "name": "Zielscheiben",
+      "ki": "passiv",
+      "wuermer": [
+        {
+          "name": "Puppe 1",
+          "x": 1300,
+          "hp": 60
+        },
+        {
+          "name": "Puppe 2",
+          "x": 1360,
+          "hp": 60
+        },
+        {
+          "name": "Puppe 3",
+          "x": 1420,
+          "hp": 60
+        }
+      ]
+    }
+  ],
+  "trigger": [
+    {
+      "wenn": {
+        "typ": "runde",
+        "ab": 3
+      },
+      "dann": [
+        {
+          "typ": "nachricht",
+          "text": "Gleich beginnt Sudden Death!"
+        }
+      ]
+    }
+  ],
+  "schritte": [
+    {
+      "text": "Lass das Klavier auf die Puppen fallen (F3, Klick aufs Ziel).",
+      "bis": {
+        "typ": "schuss"
+      }
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "alle_besiegen",
+      "text": "Besiege alle Puppen"
+    }
+  ],
+  "max_runden": 15,
+  "gold_runden": 3
+}

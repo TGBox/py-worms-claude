@@ -20,11 +20,13 @@ from src.core.entities import JumpKind, MapObject, ObjectKind, Worm
 from src.core.events import (
     CrateSpawned,
     Damage,
+    FrogSkipped,
     GameOver,
     TurnStarted,
     WeaponFired,
     WormSelected,
 )
+from src.core.mapfile import MapData
 from src.core.rng import RngStreams
 from src.core.scheme import GameScheme
 from src.core.stats import MatchStats
@@ -40,6 +42,7 @@ COMMANDS = frozenset(
     {
         "select_weapon",
         "select_weapon_key",
+        "trigger",
         "move",
         "face",
         "jump",
@@ -121,9 +124,17 @@ class Match:
         self.teams = teams
         self.rng = rng
         self.scheme = scheme or world.scheme
+        supers = self.scheme.rules.super_weapons
         for team in teams:
             for weapon in all_weapons():
-                team.ammo.setdefault(weapon.key, self.scheme.weapon(weapon.key).ammo)
+                ammo = self.scheme.weapon(weapon.key).ammo
+                if weapon.param("super") and supers != "normal":
+                    ammo = 0  # "nur Kisten" / "aus": nobody starts with super weapons
+                team.ammo.setdefault(weapon.key, ammo)
+            favorite = team.profile.superweapon if team.profile is not None else ""
+            wanted = self.scheme.rules.favorite_super and favorite and supers != "aus"
+            if wanted and team.ammo.get(favorite, 0) >= 0:
+                team.ammo[favorite] = team.ammo.get(favorite, 0) + 1
             for key, extra in team.handicap.extra_weapons.items():
                 if team.ammo.get(key, 0) >= 0:
                     team.ammo[key] = team.ammo.get(key, 0) + extra
@@ -153,6 +164,8 @@ class Match:
         self.base_wind_acceleration = world.wind_acceleration
         self.acted = False  # the active worm moved or fired this turn (no worm switching)
         self.turn_mods: set[str] = set()  # modifiers bought for this turn
+        self.layout: MapData | None = None  # editor map (markers for missions)
+        self.ai_goals: dict[int, list[tuple[float, float]]] = {}  # team -> mission targets
         self._gust_timer = GUST_INTERVAL
         self._between_done = False
         world.crate_handler = self._collect_crate
@@ -165,13 +178,25 @@ class Match:
         terrain: Terrain,
         seed: int,
         scheme: GameScheme | None = None,
+        layout: "MapData | None" = None,
     ) -> "Match":
+        """`layout`: an editor map with start points, objects and markers (Phase 8)."""
         scheme = scheme or GameScheme()
         rng = RngStreams(seed)
         world = World(terrain, scheme, rng.stream("objects"))
         count = scheme.worms.count
         positions = world.spawn_positions(len(configs) * count, rng.stream("spawn"))
         rng.stream("spawn").shuffle(positions)
+        fixed: dict[int, list[tuple[float, float]]] = {}  # team -> start points of the map
+        if layout is not None:
+            free = [(s.x, s.y) for s in layout.spawns if s.team < 0]
+            rng.stream("spawn").shuffle(free)
+            for team_index in range(len(configs)):
+                own = [(s.x, s.y) for s in layout.spawns if s.team == team_index]
+                fixed[team_index] = own[:count]
+            for team_index in range(len(configs)):
+                while len(fixed[team_index]) < count and free:
+                    fixed[team_index].append(free.pop())
         names = list(DEFAULT_WORM_NAMES)
         rng.stream("names").shuffle(names)
         teams = []
@@ -180,7 +205,8 @@ class Match:
             own = config.profile.worm_names(count) if config.profile else []
             hp = max(1, round(scheme.worms.hp * config.handicap.hp_percent / 100))
             for index in range(count):
-                x, y = positions.pop()
+                spots = fixed.get(team_index, [])
+                x, y = spots[index] if index < len(spots) else positions.pop()
                 name = names.pop() if names else f"Wurm {len(world.worms) + 1}"
                 if index < len(own):
                     name = own[index]
@@ -208,9 +234,21 @@ class Match:
                 for worm, (x, y) in zip(team.worms, spots, strict=True):
                     worm.x, worm.y = x, y
                     worm.facing = 1 if x < terrain.width / 2 else -1
+        if layout is not None:
+            for item in layout.items:
+                kind = ObjectKind(item.kind)
+                obj = MapObject(
+                    kind, x=item.x, y=item.y, radius=6.0 if kind != ObjectKind.CRATE else 8.0
+                )
+                if kind == ObjectKind.CRATE:
+                    obj.content = draw_content(rng.stream("crates"), scheme)
+                obj.asleep = True
+                world.add_object(obj)
         world.place_objects(ObjectKind.BARREL, scheme.objects.barrels, SPAWN_CLEARANCE)
         world.place_objects(ObjectKind.MINE, scheme.objects.mines, SPAWN_CLEARANCE)
-        return cls(world, teams, rng, scheme)
+        match = cls(world, teams, rng, scheme)
+        match.layout = layout
+        return match
 
     # ------------------------------------------------------------ queries
     @property
@@ -279,7 +317,30 @@ class Match:
         self.active_worm = alive[(index + 1) % len(alive)]
         self.world.bus.emit(WormSelected(self.active_worm))
 
+    @property
+    def controlled_actor(self) -> Any:
+        """The active worm's walker/flier/balloon that still listens to the keys (Phase 7)."""
+        if self.phase not in (Phase.AIMING, Phase.RETREAT):
+            return None
+        worm = self.active_worm
+        for actor in self.world.actors:
+            if actor.alive and actor.controllable and actor.owner is worm:
+                return actor
+        return None
+
+    def trigger(self) -> None:
+        """Fire key while an actor is under control: set it off (sheep) or drop (balloon)."""
+        actor = self.controlled_actor
+        if actor is not None:
+            self._record("trigger")
+            actor.trigger()
+
     def move(self, direction: int, dt: float) -> None:
+        actor = self.controlled_actor
+        if actor is not None and actor.steerable:
+            self._record("move", direction, dt)
+            actor.input_x = direction  # steer the rocket sheep
+            return
         if self.can_move and not self.charging:
             self.acted = True
             self._record("move", direction, dt)
@@ -397,7 +458,8 @@ class Match:
             if self.phase == Phase.AIMING and self.turn_timer <= 0:
                 self._begin_settling()
         elif self.phase == Phase.RETREAT:
-            self.phase_timer -= dt
+            if self.controlled_actor is None:  # the retreat starts once the sheep is gone
+                self.phase_timer -= dt
             if self.phase_timer <= 0:
                 self._begin_settling()
         elif self.phase == Phase.SETTLING:
@@ -606,6 +668,10 @@ class Match:
         self.phase = Phase.AIMING
         self.turn_number += 1
         self.world.bus.emit(TurnStarted(self.team_index, self.active_worm, self.turn_number))
+        if self.active_worm.frog:  # Verwandlungsstab: this turn is lost
+            self.active_worm.frog = False
+            self.world.bus.emit(FrogSkipped(self.active_worm))
+            self._begin_settling()
 
 
 def replay(match: Match, log: list[Command], ticks: int, dt: float) -> Match:

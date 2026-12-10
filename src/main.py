@@ -5,6 +5,7 @@ import sys
 import pygame
 
 from src.controls import Action, get_controls
+from src.gamepad import GamepadMapper
 from src.scenes.base import Scene
 from src.settings import COLOR_BACKGROUND, FPS, SCREEN_HEIGHT, SCREEN_WIDTH, TITLE
 
@@ -30,6 +31,7 @@ class Game:
         self.canvas = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT)).convert()
         self.clock = pygame.time.Clock()
         self.running = True
+        self.gamepad = GamepadMapper()
         if scene is None:
             from src.scenes.menu import MainMenuScene
 
@@ -50,7 +52,10 @@ class Game:
         return (int(x), int(y))
 
     def handle_events(self) -> None:
+        events = []
         for event in pygame.event.get():
+            events.extend(self.gamepad.translate(event) or [event])
+        for event in events:
             if event.type == pygame.QUIT:
                 self.running = False
                 continue

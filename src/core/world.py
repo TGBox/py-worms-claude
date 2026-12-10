@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from typing import Any
 
 from src.core import dmath, native, tools
+from src.core.actors import Actor, update_actors
 from src.core.constants import (
     BARREL_BLAST,
     BARREL_FIRES,
@@ -68,6 +69,7 @@ from src.core.events import (
     WormDied,
     WormDrowned,
 )
+from src.core.impacts import apply_impact
 from src.core.physics import Body, PhysicsWorld
 from src.core.scheme import GameScheme
 from src.core.terrain import Terrain
@@ -212,6 +214,7 @@ class World(PhysicsWorld):
         self.dry_damage = 0
         self.objects: list[MapObject] = []
         self.fires: list[Fire] = []
+        self.actors: list[Actor] = []  # Phase 7: walkers, fliers, area effects
         self.crate_handler: CrateHandler | None = None  # set by the match (ammo, traps)
         self._blasts: list[tuple[float, float, float, int, float, str, Worm | None]] = []
         self._blasting = False
@@ -269,6 +272,10 @@ class World(PhysicsWorld):
     def add_projectile(self, projectile: Projectile) -> Projectile:
         self.projectiles.append(projectile)
         return projectile
+
+    def add_actor(self, actor: Actor) -> Actor:
+        self.actors.append(actor)
+        return actor
 
     def add_object(self, obj: MapObject) -> MapObject:
         if obj.kind == ObjectKind.BARREL and obj.hp <= 0:
@@ -353,7 +360,7 @@ class World(PhysicsWorld):
             self.dry_run = False
 
     def is_settled(self) -> bool:
-        if self.projectiles or self.fires:
+        if self.projectiles or self.fires or self.actors:
             return False
         if any(o.alive and not o.settled for o in self.objects):
             return False
@@ -759,13 +766,22 @@ class World(PhysicsWorld):
         blast = (obj.x, obj.y, radius, damage, 1.0, obj.kind.value, attacker or obj.owner)
         self._queue_blast(blast, 1)
 
-    def spawn_fires(self, x: float, y: float, count: int, speed: float = 160.0) -> None:
+    def spawn_fires(
+        self,
+        x: float,
+        y: float,
+        count: int,
+        speed: float = 160.0,
+        source: str = "fire",
+        attacker: Worm | None = None,
+    ) -> None:
         low, high = FIRE_LIFE
         for i in range(count):
             angle = -dmath.PI / 2 + (i - (count - 1) / 2) * 0.45
             push = speed * (0.6 + 0.4 * self.rng.random())
             fire = Fire(x, y, self.rng.uniform(low, high), dmath.cos(angle) * push)
             fire.vy = dmath.sin(angle) * push
+            fire.source, fire.attacker = source, attacker
             self.fires.append(fire)
 
     def damage_worm(
@@ -794,7 +810,10 @@ class World(PhysicsWorld):
         if result == "explode":
             p.alive = False
             source = p.weapon_key.split(":")[0]
-            self.explode(p.x, p.y, p.explosion_radius, p.damage, source=source, attacker=p.owner)
+            if not apply_impact(self, p, source):
+                self.explode(
+                    p.x, p.y, p.explosion_radius, p.damage, source=source, attacker=p.owner
+                )
             if p.cluster is not None:
                 self.add_projectile_children(p)
         elif result == "gone":
@@ -879,6 +898,8 @@ class World(PhysicsWorld):
                 targets = [t for t in targets if t.alive]
                 self._finish_projectile(p, step_projectile(p, self, targets, dt))
         self.projectiles = [p for p in self.projectiles if p.alive]
+        if self.actors:
+            update_actors(self, dt)
         self._update_worms(dt)
         self._drown_resting()
         self._update_objects(dt)
@@ -1079,7 +1100,7 @@ class World(PhysicsWorld):
         reach_sq = (FIRE_RADIUS + WORM_RADIUS) ** 2
         for worm in self.worms:
             if worm.alive and (worm.x - fire.x) ** 2 + (worm.y - fire.y) ** 2 <= reach_sq:
-                self.damage_worm(worm, FIRE_DAMAGE, "fire")
+                self.damage_worm(worm, FIRE_DAMAGE, fire.source, fire.attacker)
         for obj in self.objects:
             close = (obj.x - fire.x) ** 2 + (obj.y - fire.y) ** 2 <= (FIRE_RADIUS + obj.radius) ** 2
             if obj.alive and close and obj.kind == ObjectKind.BARREL:

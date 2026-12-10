@@ -1,0 +1,97 @@
+{
+  "id": "t6-seil",
+  "titel": "6 · Enterseil-Parcours",
+  "art": "tutorial",
+  "kapitel": 0,
+  "briefing": "Schieße das Seil an die Decke, schaukle mit ← / →, hole es mit ↑ / ↓ ein und lass mit Enter los.",
+  "karte": {
+    "typ": "flach",
+    "boden": 700,
+    "wasser": 900,
+    "luecken": [
+      [
+        800,
+        1200
+      ]
+    ],
+    "decken": [
+      [
+        650,
+        1350,
+        300,
+        330
+      ]
+    ]
+  },
+  "schema": {
+    "turn": {
+      "turn_time": 120,
+      "retreat_time": 3
+    },
+    "crates": {
+      "chance": 0.0
+    },
+    "objects": {
+      "mines": 0,
+      "barrels": 0
+    },
+    "environment": {
+      "wind_max": 0.0
+    },
+    "sudden_death": {
+      "enabled": false
+    }
+  },
+  "teams": [
+    {
+      "name": "Du",
+      "spieler": true,
+      "wuermer": [
+        {
+          "name": "Lehrling",
+          "x": 500,
+          "hp": 100
+        }
+      ],
+      "waffen": {
+        "rope": -1,
+        "teleport": 1
+      }
+    },
+    {
+      "name": "Zielscheiben",
+      "ki": "passiv",
+      "wuermer": [
+        {
+          "name": "Puppe 1",
+          "x": 1900,
+          "hp": 100
+        }
+      ]
+    }
+  ],
+  "marker": [
+    {
+      "id": "ziel",
+      "x": 1450
+    }
+  ],
+  "schritte": [
+    {
+      "text": "Schwing dich mit dem Enterseil über die Schlucht (Notfall: 1 Teleporter).",
+      "bis": {
+        "typ": "position",
+        "marker": "ziel"
+      }
+    }
+  ],
+  "ziele": [
+    {
+      "typ": "position_erreichen",
+      "marker": "ziel",
+      "text": "Komm auf die andere Seite"
+    }
+  ],
+  "max_runden": 10,
+  "gold_runden": 2
+}

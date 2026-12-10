@@ -165,6 +165,156 @@
       "delay": 0,
       "power": 1.0,
       "crate_weight": 2
+    },
+    "sheep": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "cake": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "bunny": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "rocketsheep": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "mole": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "bees": {
+      "ammo": 1,
+      "delay": 2,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "kamikaze": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "duck": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "blackhole": {
+      "ammo": 1,
+      "delay": 2,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "swap": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "disco": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "gravity": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "balloon": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "magnet": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "wand": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "confetti": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "molotov": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "gasgrenade": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "minigun": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "sniper": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "bow": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "stickymine": {
+      "ammo": 2,
+      "delay": 0,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "fridges": {
+      "ammo": 1,
+      "delay": 2,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "napalm": {
+      "ammo": 1,
+      "delay": 2,
+      "power": 1.0,
+      "crate_weight": 3
+    },
+    "piano": {
+      "ammo": 1,
+      "delay": 2,
+      "power": 1.0,
+      "crate_weight": 3
     }
   }
 }

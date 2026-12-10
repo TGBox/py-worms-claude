@@ -11,10 +11,12 @@ import pygame
 from src.core.constants import GRAVITY
 from src.core.events import (
     ChainReaction,
+    Confetti,
     CrateCollected,
     Damage,
     Event,
     Explosion,
+    FrogSkipped,
     Lightning,
     MeleeHit,
     MineDud,
@@ -126,6 +128,24 @@ class Effects:
 
     def spawn(self, event: Event) -> None:
         rng = self.rng
+        if isinstance(event, Confetti):
+            colors = ((255, 80, 80), (80, 220, 120), (90, 140, 255), (255, 220, 60), (230, 90, 230))
+            for i in range(int(60 * max(0.3, self.level))):
+                self.particles.append(
+                    Particle(
+                        event.x,
+                        event.y,
+                        rng.uniform(-220, 220),
+                        rng.uniform(-320, -60),
+                        2.0,
+                        2.0,
+                        colors[i % len(colors)],
+                        rng.uniform(1.5, 3),
+                        0.25,
+                    )
+                )
+        elif isinstance(event, FrogSkipped):
+            self._text(event.worm.x, event.worm.y - 30, "Quak! Zug verpasst", (120, 220, 90), 2.0)
         if isinstance(event, Explosion) and self.level > 0:
             self.shake = min(SHAKE_MAX * self.level, self.shake + event.damage * SHAKE_PER_DAMAGE)
             if event.radius >= 12:
