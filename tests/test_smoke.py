@@ -91,7 +91,21 @@ def test_menu_navigation_starts_match_and_returns() -> None:
     game.step(DT)
     assert isinstance(game.scene, MatchScene)
     assert game.scene.match.scheme.name == setup.state.scheme_name
+    scene = game.scene
+    post(pygame.KEYDOWN, key=pygame.K_ESCAPE)  # Esc pauses ...
+    game.step(DT)
+    assert scene.paused and isinstance(game.scene, MatchScene)
+    tick = scene.match.tick
+    game.step(DT)
+    game.draw()
+    assert scene.match.tick == tick  # nothing moves while paused
+    post(pygame.KEYDOWN, key=pygame.K_ESCAPE)  # ... and a second Esc resumes
+    game.step(DT)
+    assert not scene.paused and isinstance(game.scene, MatchScene)
     post(pygame.KEYDOWN, key=pygame.K_ESCAPE)
+    for _ in range(3):  # leaving needs the pause menu: down to "Spiel verlassen"
+        post(pygame.KEYDOWN, key=pygame.K_DOWN)
+    post(pygame.KEYDOWN, key=pygame.K_RETURN)
     game.step(DT)
     game.step(DT)
     assert isinstance(game.scene, MainMenuScene)
@@ -534,7 +548,7 @@ def test_sound_slowmo_replay_and_gif_of_a_30s_round(tmp_path, monkeypatch) -> No
     assert scene.slowmo > 0
     pytest.importorskip("PIL")
     scene.round_snapshot = first  # treat the whole 30 seconds as one round
-    scene.paused = True
+    scene.set_paused(True)
     path = scene.export_gif()
     assert path is not None and path.exists()
     assert path.stat().st_size < 8 * 1024 * 1024
@@ -604,6 +618,15 @@ def test_options_modes_and_daily_render(tmp_path, monkeypatch) -> None:  # type:
     assert match_scene.daily_score is not None and match_scene.daily_score >= 300
     assert "Bestwert heute" in DailyScene("2026-12-24").footer[0]
     options_module.reset_cache()
+
+
+def test_every_weapon_has_a_painted_icon() -> None:
+    from src.core.weapons import all_weapons
+    from src.render.weapon_icons import icon_surface
+
+    for weapon in all_weapons():
+        surface = icon_surface(weapon.icon or weapon.key, 38)
+        assert surface is not None and surface.get_size() == (38, 38), weapon.key
 
 
 def _run_to_tick(scene: MatchScene, tick: int) -> None:

@@ -49,7 +49,8 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
   - Zug-Modifikatoren: **Wenig Schwerkraft**, **Doppelschaden**, **Schnell laufen**,
     **Lasersicht**, **Wurm wählen**, **Zug aussetzen**, **Kapitulieren**
 - Granaten-Zünder 1–5 s und Abprallstärke wählbar
-- **Waffenmenü** als Raster nach Kategorien mit gezeichneten Icons, Munition und Verfügbarkeit
+- **Waffenmenü** als Raster nach Kategorien mit gemalten Icons (`assets/icons/`, erzeugt mit
+  `scripts/make_icons.py`), Munition und Verfügbarkeit
   („ab R2“), bedienbar mit Maus, Pfeiltasten und F1–F8
 - **Objekte auf der Karte:** Minen (Zünder, Blindgänger möglich) und Ölfässer, die explodieren und
   brennende Flächen hinterlassen. Fässer und Minen lösen sich gegenseitig aus (**Kettenreaktionen**,
@@ -115,12 +116,12 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 | Am Seil / mit Jetpack | Links/Rechts schaukeln bzw. steuern, Hoch/Runter Seil ein-/ausholen bzw. Schub, Springen lässt das Seil los |
 | C | Wurm wählen (wenn das Schema freie Wahl erlaubt) |
 | F9 | Partie speichern (zum Nachspielen und für Fehlerberichte) |
-| R / G (in der Pause) | Letzte Runde wiederholen / als GIF speichern |
+| R / G (in der Pause) | Letzte Runde wiederholen / als GIF speichern (Abkürzungen im Pausenmenü) |
 | Leertaste | Artillerie: halten zum Laden, loslassen zum Werfen · sonst: schießen/benutzen |
 | Linksklick | Ziel wählen (Luftschlag, Teleporter, Brückenteil, Ziel der Lenkrakete) |
 | Rechte Maustaste ziehen | Kamera verschieben |
-| P | Pause |
-| ESC | Zurück zum Menü (im Menü: Beenden) |
+| ESC / P | Pause und wieder weiter. Im Pausenmenü: Wiederholung, GIF, Spiel verlassen |
+| ESC (in Menüs) | Zurück (im Hauptmenü: Beenden) |
 | F11 | Vollbild umschalten |
 
 ## Eigene Spielschemata
@@ -178,12 +179,14 @@ uv run build
 py-worms-claude/
 ├── assets/
 │   ├── audio/          # Sound-Effekte und Musik (derzeit ungenutzt)
+│   ├── icons/          # Waffen-Icons (128 × 128 PNG)
 │   ├── maps/           # PNG-Karten (Doppelinsel, Canyon) und Karten-Ordner aus dem Editor
 │   ├── missions/       # Tutorials (8) und Kampagne (4 Kapitel × 5 Missionen + Boss) als JSON
 │   ├── schemes/        # Spielschemata (Standard, Schnell)
 │   └── sprites/        # Texturen, Sprites und Grafiken
 ├── docs/               # Implementierungsplan und Architekturentscheidungen (ADRs)
 ├── native/             # Rust-Kernel für die Physik (C-ABI, über ctypes geladen)
+├── scripts/            # make_icons.py: zeichnet die Waffen-Icons neu (braucht cairocffi)
 ├── src/
 │   ├── core/           # Reine Spiellogik ohne pygame
 │   │   ├── constants.py   # Feste Simulationskonstanten
