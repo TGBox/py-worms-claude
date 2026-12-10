@@ -14,9 +14,25 @@ from src.core.teams import DIFFICULTIES, Handicap, TeamProfile, list_teams
 from src.maps import RANDOM_MAP, available_maps, load_map
 from src.options import get_options
 from src.render import fonts
+from src.render.title import build_logo, draw_reticle, side_shade
 from src.scenes.ui import ListMenuScene, MenuItem
-from src.settings import COLOR_MUTED, COLOR_PRIMARY, TEAM_COLORS, TEAM_NAMES
+from src.settings import (
+    COLOR_BACKGROUND,
+    COLOR_MUTED,
+    COLOR_PRIMARY,
+    SCREEN_HEIGHT,
+    SCREEN_WIDTH,
+    TEAM_COLORS,
+    TEAM_NAMES,
+)
 
+TEXT_X = 92  # left edge of the menu text; the reticle sits left of it
+COLUMN = 214  # second column of the small "Werkstatt" entries
+CHALK = (238, 241, 245)
+STONE = (204, 210, 222)
+MUTED = (141, 151, 171)
+MUTED_ITEM = (176, 184, 200)
+HEADING = (150, 196, 108)  # the grass green of the logo, toned down
 CONTROLS_HELP = (
     "Steuerung im Spiel",
     "Pfeile/WASD: Laufen & Zielen  ·  Enter: Sprung  ·  Rücktaste: Hochsprung (2×: Salto)",
@@ -41,23 +57,146 @@ def copy_to_clipboard(text: str) -> bool:
 
 
 class MainMenuScene(ListMenuScene):
-    subtitle = f"Ein Worms-Klon in Python  ·  Physik: {native.backend_name()}"
-    footer = CONTROLS_HELP
+    """Title screen: logo and a left-aligned menu over a live AI battle (Phase 10.7)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.spectator = None
+        if get_options().spectator_menu:
+            try:
+                from src.scenes.spectator import SpectatorMatch
+
+                self.spectator = SpectatorMatch(focus_shift=SCREEN_WIDTH * 0.18)
+            except RuntimeError:  # no room for the worms on this map: plain menu
+                self.spectator = None
+        self.logo = build_logo(size=84)
+        self.shade = side_shade((SCREEN_WIDTH, SCREEN_HEIGHT), 470, 330)
+        self.cursor: tuple[float, float] | None = None
+        self.calm = get_options().effect_factor <= 0  # no gliding cursor with effects off
+        self._sublines = self._read_progress()
+
+    # ---------------------------------------------------------------- content
+    def _read_progress(self) -> dict[str, str]:
+        from src.core.daily import TWISTS, daily_setup
+        from src.core.progress import load_progress
+
+        progress = load_progress()
+        daily = daily_setup()
+        best = progress.daily.get(daily.date)
+        best_text = f", dein Bestwert {best['best']}" if isinstance(best, dict) else ""
+        medals = sum(1 for value in progress.campaign.values() if value)
+        lessons = sum(1 for value in progress.tutorials.values() if value)
+        return {
+            "quick": "Du gegen die KI auf einer neuen Insel",
+            "setup": "Teams, Karte und Regeln selbst wählen",
+            "campaign": f"{medals} von 24 Missionen geschafft"
+            if medals
+            else "Vier Kapitel, 24 Missionen",
+            "daily": f"Heute: {TWISTS[daily.twist].split(':')[0]}{best_text}",
+            "tutorial": f"{lessons} von 8 Lektionen erledigt"
+            if lessons
+            else "Von den ersten Schritten bis zum Enterseil",
+        }
+
+    def sections(self) -> list[tuple[str, list[tuple[MenuItem, str, str]]]]:
+        """(heading, [(item, subline key, style)]) in the order the arrow keys walk."""
+
+        def item(label: str, action) -> MenuItem:  # type: ignore[no-untyped-def]
+            return MenuItem(lambda: label, lambda _d: action())
+
+        return [
+            (
+                "Spielen",
+                [
+                    (item("Schnelles Spiel", self._quick_match), "quick", "big"),
+                    (item("Battle einrichten", self._setup), "setup", "normal"),
+                    (item("Kampagne", self._campaign), "campaign", "normal"),
+                    (item("Tägliche Herausforderung", self._daily), "daily", "normal"),
+                    (item("Tutorial", self._tutorial), "tutorial", "normal"),
+                ],
+            ),
+            (
+                "Werkstatt",
+                [
+                    (item("Teams", self._teams), "", "small"),
+                    (item("Schema-Editor", self._schemes), "", "small"),
+                    (item("Karten-Editor", self._editor), "", "small"),
+                    (item("Fernpartien", self._remote), "", "small"),
+                    (item("Optionen", self._options), "", "small"),
+                    (item("Beenden", self.back), "", "small"),
+                ],
+            ),
+        ]
 
     def items(self) -> list[MenuItem]:
-        return [
-            MenuItem(lambda: "Schnelles Spiel", lambda _d: self._quick_match(), COLOR_PRIMARY),
-            MenuItem(lambda: "Battle einrichten", lambda _d: self._setup()),
-            MenuItem(lambda: "Fernpartien (per Datei)", lambda _d: self._remote()),
-            MenuItem(lambda: "Teams", lambda _d: self._teams()),
-            MenuItem(lambda: "Schema-Editor", lambda _d: self._schemes()),
-            MenuItem(lambda: "Karten-Editor", lambda _d: self._editor()),
-            MenuItem(lambda: "Kampagne", lambda _d: self._campaign()),
-            MenuItem(lambda: "Tägliche Herausforderung", lambda _d: self._daily()),
-            MenuItem(lambda: "Tutorial", lambda _d: self._tutorial()),
-            MenuItem(lambda: "Optionen", lambda _d: self._options()),
-            MenuItem(lambda: "Beenden", lambda _d: self.back(), COLOR_MUTED),
-        ]
+        return [entry[0] for _, entries in self.sections() for entry in entries]
+
+    # ------------------------------------------------------------------ frame
+    def update(self, dt: float, mouse_pos: tuple[int, int]) -> None:
+        super().update(dt, mouse_pos)
+        if self.spectator is not None:
+            self.spectator.update(dt)
+        target = self._target
+        if target is not None:
+            if self.cursor is None or self.calm:
+                self.cursor = target
+            else:  # the reticle glides to the chosen entry
+                k = min(1.0, dt * 16)
+                self.cursor = (
+                    self.cursor[0] + (target[0] - self.cursor[0]) * k,
+                    self.cursor[1] + (target[1] - self.cursor[1]) * k,
+                )
+
+    _target: tuple[float, float] | None = None
+
+    def draw(self, canvas: pygame.Surface) -> None:
+        if self.spectator is not None:
+            self.spectator.draw(canvas, dim=False)
+        else:
+            canvas.fill(COLOR_BACKGROUND)
+        canvas.blit(self.shade, (0, 0))
+        canvas.blit(self.logo, (46, 16))
+        tagline = fonts.styled("Ein Worms-Klon in Python", "body", 19, MUTED)
+        canvas.blit(tagline, (58, 16 + self.logo.get_height() - 6))
+        self.item_rects = []
+        y = 178
+        index = 0
+        for heading, entries in self.sections():
+            canvas.blit(fonts.styled(heading, "menu-medium", 17, HEADING), (TEXT_X, y))
+            y += 26
+            grid = all(style == "small" for _, _, style in entries)
+            for number, (entry, subline_key, style) in enumerate(entries):
+                selected = index == self.selected
+                x = TEXT_X + (COLUMN if grid and number % 2 else 0)
+                size = {"big": 38, "normal": 27, "small": 22}[style]
+                color = CHALK if selected else (STONE if style != "small" else MUTED_ITEM)
+                label = fonts.styled(entry.label(), "menu", size, color)
+                top = y
+                canvas.blit(label, (x, y))
+                bottom = y + label.get_height() - (6 if style == "big" else 4)
+                subline = self._sublines.get(subline_key, "")
+                if subline:
+                    shade = (188, 196, 212) if selected else MUTED
+                    text = fonts.styled(subline, "body", 16, shade)
+                    canvas.blit(text, (x + 1, bottom))
+                    bottom += text.get_height() + 4
+                width = COLUMN - 8 if grid else 470
+                self.item_rects.append(
+                    (index, pygame.Rect(x - 40, top - 2, width + 40, bottom - top + 2))
+                )
+                if selected:
+                    self._target = (x - 24, top + label.get_height() / 2 - 1)
+                if not grid or number % 2 or number == len(entries) - 1:
+                    y = bottom + (2 if grid else 6)
+                index += 1
+            y += 16
+        if self.cursor is not None:
+            draw_reticle(canvas, self.cursor)
+        physics = fonts.styled(f"Physik-Kern: {native.backend_name()}", "body", 16, MUTED)
+        canvas.blit(physics, physics.get_rect(bottomright=(SCREEN_WIDTH - 16, SCREEN_HEIGHT - 12)))
+        if self.message_time > 0:
+            note = fonts.styled(self.message, "menu", 22, CHALK)
+            canvas.blit(note, (TEXT_X, SCREEN_HEIGHT - 44))
 
     def _quick_match(self) -> None:
         from src.scenes.match_scene import MatchScene  # avoid an import cycle
@@ -86,28 +225,6 @@ class MainMenuScene(ListMenuScene):
         from src.scenes.scheme_editor import SchemeEditorScene
 
         self.next_scene = SchemeEditorScene()
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.spectator = None
-        if get_options().spectator_menu:
-            try:
-                from src.scenes.spectator import SpectatorMatch
-
-                self.spectator = SpectatorMatch()
-            except RuntimeError:  # no room for the worms on this map: plain menu
-                self.spectator = None
-
-    def update(self, dt: float, mouse_pos: tuple[int, int]) -> None:
-        super().update(dt, mouse_pos)
-        if self.spectator is not None:
-            self.spectator.update(dt)
-
-    def draw_background(self, canvas: pygame.Surface) -> None:
-        if self.spectator is None:
-            super().draw_background(canvas)
-        else:
-            self.spectator.draw(canvas)
 
     def _daily(self) -> None:
         from src.scenes.daily_scene import DailyScene

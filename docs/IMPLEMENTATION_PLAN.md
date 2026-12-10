@@ -1187,6 +1187,13 @@ starten und 60 FPS bei 4 × 4 Würmern auf der Referenzmaschine. Entscheidungslo
   - Esc beendet ein laufendes Spiel nicht mehr. Esc pausiert, ein zweites Esc setzt fort.
     Verlassen geht nur über den Punkt „Spiel verlassen“ im Pausenmenü (mit Wiederholung und GIF).
     Nach Spielende führen Esc oder Enter wie bisher zurück.
+  - Hauptmenü neu gestaltet:
+    - Die KI-Partie läuft unverdunkelt rechts. Links liegt eine dunkle, auslaufende Fläche mit
+      dem Logo „py-worms“ als Inselstück (Erde, Graskante, Krater).
+    - Das Menü ist in „Spielen“ (mit Fortschritt je Eintrag) und „Werkstatt“ (zweispaltig)
+      gegliedert. Das rote Fadenkreuz aus dem Match ist der Cursor und gleitet zur Auswahl; mit
+      Effekten aus springt es direkt.
+    - Die Schriften Archivo Black und Fira Sans (SIL OFL) liegen unter `assets/fonts`.
 
 ---
 

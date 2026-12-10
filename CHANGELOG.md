@@ -1,8 +1,13 @@
 # Changelog
 
+## SemVer v1.1.0
+
+- 2026-12-10 (72048db): fix: fix menu screen design and layout
+
 ## SemVer v1.0.1
 
-- 2026-12-10 (a483dd5): feat: recreate all weapon icons in the inventory
+- 2026-12-10 (a9b5190): Merge pull request #10 from TGBox/icon-rework
+- 2026-12-10 (613393c): feat: recreate all weapon icons in the inventory
 
 ## SemVer v1.0.0
 
