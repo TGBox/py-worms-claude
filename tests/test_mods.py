@@ -136,3 +136,51 @@ def test_active_mods_are_remembered_and_discovered(tmp_path) -> None:  # type: i
     active = mods.activate_saved()
     assert [m.id for m in active] == ["beispiel-feuerwerk"]
     assert mods.missing_weapons({"bazooka": {}, "mod.weg.waffe": {}}) == ["mod.weg.waffe"]
+
+
+# ------------------------------------------------------- records and turn files (14.4)
+def test_record_with_mod_weapon_needs_the_mod() -> None:
+    from src.core.constants import SIM_DT
+    from src.core.mapgen import generate_terrain
+    from src.core.match import Match, TeamConfig
+    from src.core.record import MatchRecord
+
+    mods.activate(["beispiel-feuerwerk"])
+    configs = [TeamConfig("A", (1, 1, 1), False), TeamConfig("B", (2, 2, 2), False)]
+    match = Match.create(configs, generate_terrain(2000, 1000, 930, 3), 3)
+    match.select_weapon_key("mod.beispiel-feuerwerk.boeller")
+    for _ in range(30):
+        match.update(SIM_DT)
+    record = MatchRecord.from_dict(MatchRecord.from_match(match, "Zufällig").to_dict())
+    assert record.setup.mods_hash == mods.fingerprint() and record.setup.mods[0]["id"]
+    record.replay(generate_terrain(2000, 1000, 930, 3))  # same mods: replays
+    mods.deactivate()
+    with pytest.raises(mods.ModError, match="Feuerwerk"):
+        record.replay(generate_terrain(2000, 1000, 930, 3))
+
+
+def test_old_records_and_turn_files_migrate_to_no_mods() -> None:
+    from src.core.record import MatchRecord
+    from src.core.remote import RemoteError, RemoteGame
+
+    old = {
+        "version": 1,
+        "kind": "record",
+        "setup": {"seed": 1, "map": "Zufällig", "scheme": {}, "teams": []},
+        "commands": [],
+    }
+    assert MatchRecord.from_dict(old).setup.mods_hash == ""
+    turns = {
+        "version": 1,
+        "kind": "turn",
+        "game_id": "x",
+        "setup": {"seed": 1, "map": "Zufällig", "scheme": {}, "teams": []},
+        "turns": [],
+    }
+    game = RemoteGame.from_dict(turns)
+    assert game.mods_hash == "" and game.mods == []
+    game.mods_hash, game.mods = "abc", [{"id": "weg", "name": "Weg", "version": "1"}]
+    from src.core.mapgen import generate_terrain
+
+    with pytest.raises(RemoteError, match="braucht die Mods"):
+        game.create_match(generate_terrain(2000, 1000, 930, 1))

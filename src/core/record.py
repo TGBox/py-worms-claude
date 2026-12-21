@@ -9,13 +9,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.core import mods
 from src.core.constants import SIM_DT
 from src.core.match import Command, Match, TeamConfig, replay
-from src.core.persistence import load_json, migrate, save_json
+from src.core.persistence import load_json, migrate, register_migration, save_json
 from src.core.scheme import GameScheme
 from src.core.terrain import Terrain
 
-RECORD_VERSION = 1
+RECORD_VERSION = 2  # 2: active mods (plan 2, phase 14)
 RECORD_KIND = "record"
 
 
@@ -25,11 +26,15 @@ class MatchSetup:
     map_name: str
     scheme: dict[str, Any]
     teams: list[dict[str, Any]]  # name, color, is_ai (+ later: profile data)
+    mods_hash: str = ""  # fingerprint of the active mods ("" = none)
+    mods: list[dict[str, str]] = field(default_factory=list)  # id, name, version
 
     @classmethod
     def from_match(cls, match: Match, map_name: str) -> "MatchSetup":
         teams = [{"name": t.name, "color": list(t.color), "is_ai": t.is_ai} for t in match.teams]
-        return cls(match.rng.seed, map_name, match.scheme.to_dict(), teams)
+        setup = cls(match.rng.seed, map_name, match.scheme.to_dict(), teams)
+        setup.mods_hash, setup.mods = mods.fingerprint(), mods.summary()
+        return setup
 
     def configs(self) -> list[TeamConfig]:
         return [
@@ -41,6 +46,7 @@ class MatchSetup:
         return GameScheme.from_dict(self.scheme)
 
     def create(self, terrain: Terrain) -> Match:
+        mods.require(self.mods_hash, self.mods)  # ModError if other mods are active
         return Match.create(self.configs(), terrain, self.seed, self.game_scheme())
 
 
@@ -66,6 +72,8 @@ class MatchRecord:
                 "map": setup.map_name,
                 "scheme": setup.scheme,
                 "teams": setup.teams,
+                "mods_hash": setup.mods_hash,
+                "mods": setup.mods,
             },
             "commands": [[c.tick, c.name, list(c.args)] for c in self.commands],
             "ticks": self.ticks,
@@ -77,7 +85,12 @@ class MatchRecord:
         data = migrate(RECORD_KIND, data, RECORD_VERSION)
         raw = data["setup"]
         setup = MatchSetup(
-            int(raw["seed"]), str(raw["map"]), dict(raw["scheme"]), list(raw["teams"])
+            int(raw["seed"]),
+            str(raw["map"]),
+            dict(raw["scheme"]),
+            list(raw["teams"]),
+            str(raw.get("mods_hash", "")),
+            list(raw.get("mods", [])),
         )
         commands = [Command(int(t), str(n), tuple(a)) for t, n, a in data.get("commands", [])]
         return cls(setup, commands, int(data.get("ticks", 0)), str(data.get("checksum", "")))
@@ -94,6 +107,14 @@ class MatchRecord:
         """A fresh match with the commands applied (AI moves are part of the log)."""
         match = self.setup.create(terrain)
         return replay(match, self.commands, self.ticks if ticks is None else ticks, SIM_DT)
+
+
+@register_migration(RECORD_KIND, 1)
+def _record_without_mods(data: dict[str, Any]) -> dict[str, Any]:
+    """Version 1 had no mods: such records need a game without active mods."""
+    data["setup"].setdefault("mods_hash", "")
+    data["setup"].setdefault("mods", [])
+    return data
 
 
 def _h(value: float) -> str:

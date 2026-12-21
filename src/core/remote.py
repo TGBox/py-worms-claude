@@ -12,16 +12,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from src.core import native
+from src.core import mods, native
 from src.core.constants import SIM_DT
 from src.core.match import Command, Match, Phase, TeamConfig
-from src.core.persistence import load_json, migrate, user_dir
+from src.core.persistence import load_json, migrate, register_migration, user_dir
 from src.core.record import state_crc
 from src.core.scheme import GameScheme
 from src.core.teams import Handicap
 from src.core.terrain import Terrain
 
-TURN_VERSION = 1
+TURN_VERSION = 2  # 2: active mods (plan 2, phase 14)
 TURN_KIND = "turn"
 SUFFIX = ".wurmzug"
 MAX_TURN_TICKS = 60 * 60 * 10  # safety net: no turn lasts 10 minutes
@@ -49,6 +49,8 @@ class RemoteGame:
     turns: list[TurnEntry] = field(default_factory=list)
     game_version: str = ""
     kernel: str = ""
+    mods_hash: str = ""  # fingerprint of the mods the game needs ("" = none)
+    mods: list[dict[str, str]] = field(default_factory=list)
 
     # ------------------------------------------------------------------ setup
     @classmethod
@@ -86,6 +88,8 @@ class RemoteGame:
             teams,
             game_version=game_version,
             kernel=backend_tag(),
+            mods_hash=mods.fingerprint(),
+            mods=mods.summary(),
         )
 
     def configs(self) -> list[TeamConfig]:
@@ -115,6 +119,10 @@ class RemoteGame:
         return GameScheme.from_dict(self.scheme)
 
     def create_match(self, terrain: Terrain) -> Match:
+        try:
+            mods.require(self.mods_hash, self.mods)
+        except mods.ModError as error:
+            raise RemoteError(str(error)) from error
         return Match.create(self.configs(), terrain, self.seed, self.game_scheme())
 
     def owner(self, team_index: int) -> int:
@@ -128,6 +136,8 @@ class RemoteGame:
             "game_id": self.game_id,
             "game_version": self.game_version,
             "kernel": self.kernel,
+            "mods_hash": self.mods_hash,
+            "mods": self.mods,
             "setup": {
                 "seed": self.seed,
                 "map": self.map_name,
@@ -159,6 +169,8 @@ class RemoteGame:
             list(setup["teams"]),
             game_version=str(data.get("game_version", "")),
             kernel=str(data.get("kernel", "")),
+            mods_hash=str(data.get("mods_hash", "")),
+            mods=list(data.get("mods", [])),
         )
         for turn in data.get("turns", []):
             game.turns.append(
@@ -185,6 +197,14 @@ class RemoteGame:
             return cls.from_dict(load_json(path))
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise RemoteError(f"Zugdatei kann nicht gelesen werden: {error}") from error
+
+
+@register_migration(TURN_KIND, 1)
+def _turns_without_mods(data: dict[str, Any]) -> dict[str, Any]:
+    """Version 1 had no mods: such games need a game without active mods."""
+    data.setdefault("mods_hash", "")
+    data.setdefault("mods", [])
+    return data
 
 
 def backend_tag() -> str:
