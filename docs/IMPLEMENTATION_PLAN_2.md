@@ -2,7 +2,7 @@
 
 Stand: 2026-12-21 · Ausgangsbasis: v1.1.0 (Commit `a09bfb2`, „Merge pull request #11“) ·
 Vorgänger: [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) (0.2 → 1.0, abgeschlossen) ·
-**Umgesetzt: Phase 11, 12, 13** · Nächster Schritt: **Phase 14** (Mod-Ordner) · Offene Fragen: entschieden (C.3)
+**Umgesetzt: Phase 11, 12, 13, 14** · Nächster Schritt: **Phase 15** (LAN-Mehrspieler) · Offene Fragen: entschieden (C.3)
 
 Der erste Plan hat alle Wünsche W1–W10 umgesetzt. Dieser Plan nimmt die offenen Prüfungen aus
 1.0 und die Themen aus Teil D des Vorgängers auf und ordnet sie zu fünf Phasen. Aufbau wie zuvor:
@@ -671,6 +671,36 @@ Replay-Determinismus-Test mit `collapse: voll`.
 
 **Tests:** Laden gültig/ungültig, Namensraum-Konflikt, Fingerabdruck stabil bei umsortierten
 Schlüsseln, Replay mit Mod-Waffe.
+
+**Status: umgesetzt (2026-12-21).** Entscheidungslog (ADR-0014):
+
+- **14.1 Abweichung:** `ParamSpec` wird nicht in jeder Verhaltensklasse von Hand gepflegt,
+  sondern aus dem eingebauten Katalog abgeleitet (`param_specs(behavior)`).
+  - Zahlen gehen von 0 bis zum Dreifachen des größten eingebauten Werts, Texte nur eingebaute
+    Werte. Dazu kommen `ai_radius`, `ai_damage` und `fun` für alle. `super` und `ai_skip` sind
+    gesperrt.
+  - Vorteil: keine zweite Wahrheit, neue Waffen erweitern die Regeln automatisch.
+  - Die verschachtelte Akteur-Angabe wird über alle Akteur-Arten zusammen geprüft, nicht pro
+    `kind`.
+- **14.2:** `src/core/mods.py` übernimmt Suche, Prüfung, Namensraum, Aktivierung, Fingerabdruck
+  (16 Hex-Zeichen von SHA-256) und `require()`. Meldungen sind deutsch, Ausnahmen nur bei
+  `require`. IDs: a-z, 0-9 und `-`, Waffen-Schlüssel zusätzlich `_`.
+- **14.3:** Mod-Waffen werden hinter den eingebauten registriert. Icons sind PNG-Pfade im
+  Mod-Ordner (der Pfad wird geprüft), sonst gibt es die Vektor-Ersatzform. Kisten enthalten
+  Mod-Waffen automatisch über `crate_weight`.
+- **14.4:** Record- und Zugdatei-Version 2 mit Migration. Der Abgleich passiert beim Erstellen
+  des Matchs (`MatchSetup.create`, `RemoteGame.create_match`).
+- **14.5:** Werkstatt → „Mods“ (zwischen Fernpartien und Optionen).
+  - Schalten mit Enter oder Links/Rechts, Fehler als Hinweis unten.
+  - „Mod-Ordner öffnen“ nutzt `os.startfile`, `open` oder `xdg-open`.
+  - Die Auswahl steht in `mods.json`, aktiviert in `main()` und im Turnier.
+  - Fehlende Mod-Waffen eines Schemas nennt die Partie beim Start.
+- **14.6:** Das Beispiel-Mod „Feuerwerk-Paket“ bringt Silvesterrakete (cluster), Böller
+  (ballistic) und Wunderkerze (hitscan, 2 Schüsse) mit, jeweils mit gemaltem Icon.
+  `docs/mods.md` wird erzeugt (`uv run mod-docs`), ein Test prüft die Aktualität.
+- **14.7:** Labor mit dem Beispiel-Mod (8 Partien je Waffe): Böller 117 Einsätze und 91 %
+  Abdeckung, Silvesterrakete 95 und 92 %, Wunderkerze 90 und 78 %. Die KI nutzt alle drei.
+  Gestartete Labor-Prozesse aktivieren die Mods selbst (Windows startet sie neu).
 
 ---
 
