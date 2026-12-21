@@ -219,3 +219,11 @@ def test_lab_measures_a_mod_weapon() -> None:
     assert key in lab.lab_weapons()
     game = lab.play_lab_game(key, seed=2, worms=2, turns=4)
     assert game.uses >= 1
+
+
+def test_mod_guide_is_up_to_date() -> None:
+    from src import mod_docs
+
+    assert mod_docs.DOC_PATH.read_text(encoding="utf-8") == mod_docs.render(), (
+        "docs/mods.md ist veraltet: uv run mod-docs"
+    )
