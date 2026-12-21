@@ -272,3 +272,16 @@ def test_kernel_speeds_up_ai_planning() -> None:
 
     fast, slow = both(plan)
     assert slow / fast >= 3.0, f"nur {slow / fast:.1f}x schneller"
+
+
+def test_find_loose_is_identical() -> None:
+    """Plan 2, 13.3: loose chunks after random craters, kernel versus Python reference."""
+    rng = random.Random(13)
+    for seed in range(6):
+        terrain = island(seed)
+        for _ in range(25):  # swiss cheese: many overlapping craters free some chunks
+            terrain.carve_circle(rng.uniform(200, 1800), rng.uniform(400, 950), rng.uniform(20, 70))
+        seeds = [(rng.randrange(0, 2000), rng.randrange(300, 1000)) for _ in range(400)]
+        for limit in (50, 2500, 20000):
+            fast, slow = both(lambda t=terrain, s=seeds, m=limit: t.find_loose(s, m))
+            assert fast == slow

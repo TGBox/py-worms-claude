@@ -13,7 +13,7 @@ use std::slice;
 use std::sync::OnceLock;
 
 /// Kernel version; the Python loader refuses libraries with another version.
-const KERNEL_VERSION: i32 = 5;
+const KERNEL_VERSION: i32 = 6;
 
 struct Config {
     /// Centre followed by the rim sample offsets (unit circle), as computed in Python.
@@ -703,4 +703,108 @@ pub unsafe extern "C" fn wk_ground_mask(
             grid.circle_collides(x, below, r) || others.blocking_index(x, below, r, x, y) >= 0;
         out[i] = if hit { 1.0 } else { 0.0 };
     }
+}
+
+// ------------------------------------------------------------------------ loose chunks
+
+/// Terrain collapse (plan 2, B.4.2): flood-fill the solid cells reachable from each seed
+/// (4-neighbourhood, order left, right, up, down). A component is anchored as soon as it
+/// touches the left, right or bottom map edge, hard material (2), a cell of an earlier
+/// anchored component, or grows beyond `max_pixels`. Loose components are written to `out`
+/// as `count, index, index, ...` with indices sorted ascending; returns the number of loose
+/// components, or -1 if `out` is too small. Mirrors `Terrain.find_loose`.
+#[no_mangle]
+pub unsafe extern "C" fn wk_find_loose(
+    data: *const u8,
+    width: i32,
+    height: i32,
+    seeds: *const i32,
+    n_seeds: i32,
+    max_pixels: i32,
+    out: *mut i32,
+    out_cap: i32,
+) -> i32 {
+    let w = width as i64;
+    let h = height as i64;
+    let len = (w * h) as usize;
+    let grid = slice::from_raw_parts(data, len);
+    let seeds = slice::from_raw_parts(seeds, (n_seeds as usize) * 2);
+    let out = slice::from_raw_parts_mut(out, out_cap as usize);
+    // 0 = unvisited, 1 = in the current fill, 2 = done (anchored or already reported)
+    let mut marks = vec![0u8; len];
+    let mut written: usize = 0;
+    let mut chunks: i32 = 0;
+    let mut queue: Vec<i64> = Vec::new();
+    let mut component: Vec<i64> = Vec::new();
+    for pair in seeds.chunks_exact(2) {
+        let (sx, sy) = (pair[0] as i64, pair[1] as i64);
+        if sx < 0 || sy < 0 || sx >= w || sy >= h {
+            continue;
+        }
+        let start = sy * w + sx;
+        if grid[start as usize] == 0 || marks[start as usize] != 0 {
+            continue;
+        }
+        queue.clear();
+        component.clear();
+        marks[start as usize] = 1;
+        queue.push(start);
+        let mut head = 0;
+        let mut anchored = false;
+        while head < queue.len() {
+            let cell = queue[head];
+            head += 1;
+            component.push(cell);
+            let (x, y) = (cell % w, cell / w);
+            if x == 0 || x == w - 1 || y == h - 1 || grid[cell as usize] == 2 {
+                anchored = true;
+                break;
+            }
+            if component.len() as i64 > max_pixels as i64 {
+                anchored = true;
+                break;
+            }
+            let neighbours = [cell - 1, cell + 1, cell - w, cell + w];
+            let mut hit_done = false;
+            for (k, &next) in neighbours.iter().enumerate() {
+                if (k == 2 && y == 0) || next < 0 || next as usize >= len {
+                    continue;
+                }
+                let index = next as usize;
+                if grid[index] == 0 {
+                    continue;
+                }
+                match marks[index] {
+                    0 => {
+                        marks[index] = 1;
+                        queue.push(next);
+                    }
+                    2 => hit_done = true,
+                    _ => {}
+                }
+            }
+            if hit_done {
+                anchored = true;
+                break;
+            }
+        }
+        for &cell in queue.iter() {
+            marks[cell as usize] = 2;
+        }
+        if anchored {
+            continue;
+        }
+        component.sort_unstable();
+        if written + 1 + component.len() > out.len() {
+            return -1;
+        }
+        out[written] = component.len() as i32;
+        written += 1;
+        for &cell in component.iter() {
+            out[written] = cell as i32;
+            written += 1;
+        }
+        chunks += 1;
+    }
+    chunks
 }
