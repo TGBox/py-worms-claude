@@ -2,7 +2,8 @@
 
 ## SemVer v1.4.0
 
-- 2026-12-21 (9b2009d): feat(net): find LAN games by UDP broadcast announcements
+- 2026-12-21 (c726e98): feat(net): send the map checksum so clients notice a different map
+- 2026-12-21 (2ae6652): feat(net): find LAN games by UDP broadcast announcements
 - 2026-12-21 (89cc7ce): test(net): add net-sim (host and two clients with latency) and LAN tests
 - 2026-12-21 (94be9a2): feat(net): add client that joins, follows the driver and opens the match
 - 2026-12-21 (6a07d80): feat(net): add host with lobby, frame relay, checksum comparison and rejoin
