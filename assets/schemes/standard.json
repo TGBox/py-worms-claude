@@ -23,7 +23,8 @@
     "islands": 1,
     "caves": -1,
     "platforms": -1,
-    "roughness": 1.0
+    "roughness": 1.0,
+    "collapse": "aus"
   },
   "environment": {
     "wind_max": 1.0,
@@ -66,7 +67,8 @@
       "halbezeit",
       "unbegrenzt",
       "glatteis",
-      "minenfeld"
+      "minenfeld",
+      "broeselboden"
     ]
   },
   "weapons": {
