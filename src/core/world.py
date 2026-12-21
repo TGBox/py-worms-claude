@@ -84,6 +84,22 @@ from src.core.physics import Body, PhysicsWorld
 from src.core.scheme import GameScheme
 from src.core.terrain import Terrain
 
+_SEED_RINGS: dict[int, list[tuple[float, float]]] = {}
+
+
+def _seed_ring(radius: int) -> list[tuple[float, float]]:
+    """Offsets of the flood-fill seeds on a ring just outside a crater (cached per radius)."""
+    ring = _SEED_RINGS.get(radius)
+    if ring is None:
+        size = radius + 2
+        count = max(12, int(2 * dmath.PI * size / COLLAPSE_SEED_SPACING))
+        ring = [
+            (dmath.cos(2 * dmath.PI * i / count) * size, dmath.sin(2 * dmath.PI * i / count) * size)
+            for i in range(count)
+        ]
+        _SEED_RINGS[radius] = ring
+    return ring
+
 
 def steer_projectile(p: Projectile, world: "World", dt: float) -> None:
     """Homing missiles: turn towards the target and cancel gravity once the delay is over.
@@ -937,11 +953,7 @@ class World(PhysicsWorld):
         limit = COLLAPSE_SMALL if mode == "klein" else COLLAPSE_MAX_PIXELS
         seeds: list[tuple[int, int]] = []
         for cx, cy, radius in craters:
-            ring = radius + 2
-            count = max(12, int(2 * dmath.PI * ring / COLLAPSE_SEED_SPACING))
-            for i in range(count):
-                angle = 2 * dmath.PI * i / count
-                seeds.append((int(cx + dmath.cos(angle) * ring), int(cy + dmath.sin(angle) * ring)))
+            seeds += [(int(cx + dx), int(cy + dy)) for dx, dy in _seed_ring(radius)]
         for cells in terrain.find_loose(seeds, limit):
             self._loosen(cells)
 
