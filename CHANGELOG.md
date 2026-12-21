@@ -2,6 +2,11 @@
 
 ## SemVer v1.4.0
 
+- 2026-12-21 (580ab59): fix: keep the package version in sync with pyproject (1.4.0)
+- 2026-12-21 (934a0f9): chore(release): v1.4.0
+
+## SemVer v1.3.0
+
 - 2026-12-21 (5fdb2ec): docs(plan): record phase 14 decisions and add ADR-0014
 - 2026-12-21 (4ad84fa): feat(mods): name skipped weapons of inactive mods at match start
 - 2026-12-21 (e82f92a): docs(mods): generate the mod guide from the parameter rules (uv run mod-docs)
@@ -11,8 +16,9 @@
 - 2026-12-21 (3ce4635): feat(mods): add example mod Feuerwerk-Paket and load mod icons from their folder
 - 2026-12-21 (b7e7dcd): feat(mods): load, check and activate weapon mods with namespaced keys and a fingerprint
 - 2026-12-21 (2649914): feat(weapons): derive allowed parameters per behavior from the catalog
+- 2026-12-21 (d5a02b9): chore(release): v1.3.0
 
-## SemVer v1.3.0
+## SemVer v1.2.0
 
 - 2026-12-21 (27c74f1): docs(plan): record phase 13 decisions
 - 2026-12-21 (1e80a3c): docs(adr): add ADR-0013 terrain collapse
@@ -28,8 +34,9 @@
 - 2026-12-21 (5fcd4ad): feat(core): cut loose chunks out after craters and let them fall, land, hurt and sink
 - 2026-12-21 (1c4c123): feat(scheme): add terrain collapse option (aus, klein, voll)
 - 2026-12-21 (193da5f): feat(core): find loose terrain chunks in Python and Rust (kernel version 6)
+- 2026-12-21 (682ae32): chore(release): v1.2.0
 
-## SemVer v1.2.0
+## SemVer v1.1.1
 
 - 2026-12-21 (3547fc5): docs(plan): record phase 12 decisions and add ADR-0012
 - 2026-12-21 (48c3849): docs(balance): add tournament and lab reports for 1.2
@@ -46,8 +53,9 @@
 - 2026-12-21 (07767df): feat(ai): personalities prefer odd weapons, cover and heavy hits
 - 2026-12-21 (ee989d3): feat(ai): plan tools, turn modifiers and special weapons before the shot
 - 2026-12-21 (1d57f59): fix(ai): rate shots by hit chance and melee by knockback outcome
+- 2026-12-21 (496c9f6): chore(release): v1.1.1
 
-## SemVer v1.1.1
+## SemVer v1.1.0
 
 - 2026-12-21 (212fb1c): docs(plan): record phase 11 decisions and profile
 - 2026-12-21 (1fb4b19): docs(readme): add benchmark usage and reference machine measurements
@@ -58,10 +66,8 @@
 - 2026-12-21 (f4032cb): feat(bench): add headless benchmark with four scenarios and JSON output
 - 2026-12-21 (70e5c4a): fix(core): find spawn points for 8 teams x 8 worms on crowded maps
 - 2026-12-21 (f10264e): docs: add implementation plan 1.1 -> 2.0 (phases 11-15)
-
-## SemVer v1.1.0
-
-- 2026-12-10 (72048db): fix: fix menu screen design and layout
+- 2026-12-10 (a09bfb2): Merge pull request #11 from TGBox/menu-design
+- 2026-12-10 (68f768c): fix: fix menu screen design and layout
 
 ## SemVer v1.0.1
 
