@@ -53,6 +53,7 @@ class HostEndpoint:
     waiting: list[Waiting] = field(default_factory=list)
     session: NetSession | None = None
     desync_turn: int | None = None
+    terrain_crc: int | None = None
     lost: str = ""  # hosts do not lose their game
     checksums: dict[int, dict[int, str]] = field(default_factory=dict)  # turn -> player -> crc
     _next_id: int = 1
@@ -125,11 +126,22 @@ class HostEndpoint:
             return f"Noch nicht bereit: {', '.join(unready)}"
         return ""
 
-    def start(self, match: Match) -> NetSession:
-        """Start the match prepared from `self.setup` (the scene creates it from the map)."""
+    def start(self, match: Match, terrain_crc: int | None = None) -> NetSession:
+        """Start the match prepared from `self.setup` (the scene creates it from the map).
+
+        `terrain_crc` lets the clients check that their copy of the map is the same.
+        """
         self.session = NetSession(self.setup, HOST_ID, match)
-        self.send_all(start_message(self.session))
+        self.terrain_crc = terrain_crc
+        self.send_all(self._start_message())
         return self.session
+
+    def _start_message(self) -> dict[str, Any]:
+        assert self.session is not None
+        message = start_message(self.session)
+        if self.terrain_crc is not None:
+            message["terrain_crc"] = self.terrain_crc
+        return message
 
     # ------------------------------------------------------------ traffic
     def send_all(self, message: dict[str, Any], except_id: int | None = None) -> None:
@@ -216,7 +228,7 @@ class HostEndpoint:
             session = self.session
             session.dropped[returning.id] = session.match.turn_number + 1
             conn.send(make("welcome", player_id=returning.id))
-            conn.send(start_message(session))
+            conn.send(self._start_message())
             self.send_all(self._dropped_message(), except_id=returning.id)
             return f"{name} ist zurück und spielt ab dem nächsten Zug wieder selbst."
         player = Player(self._next_id, self._unique(name), conn, False, self.clock())
