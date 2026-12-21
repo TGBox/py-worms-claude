@@ -2,7 +2,8 @@
 
 ## SemVer v1.4.0
 
-- 2026-12-21 (b1bf39e): feat(net): add host with lobby, frame relay, checksum comparison and rejoin
+- 2026-12-21 (e6b6f24): feat(net): add client that joins, follows the driver and opens the match
+- 2026-12-21 (6a07d80): feat(net): add host with lobby, frame relay, checksum comparison and rejoin
 - 2026-12-21 (afc9c77): feat(net): add lockstep session over the recorded match commands
 - 2026-12-21 (f2b4cf6): feat(net): add non-blocking TCP and in-memory connections
 - 2026-12-21 (a979428): feat(net): add LAN protocol messages, checks and compatibility test
