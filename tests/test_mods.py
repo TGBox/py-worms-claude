@@ -227,3 +227,20 @@ def test_mod_guide_is_up_to_date() -> None:
     assert mod_docs.DOC_PATH.read_text(encoding="utf-8") == mod_docs.render(), (
         "docs/mods.md ist veraltet: uv run mod-docs"
     )
+
+
+def test_match_names_missing_mod_weapons_of_the_scheme() -> None:
+    import os
+
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    from src.core.match import TeamConfig
+    from src.core.scheme import GameScheme, WeaponOptions
+    from src.maps import RANDOM_MAP
+    from src.scenes.match_scene import MatchScene
+
+    scheme = GameScheme()
+    scheme.worms.count = 1
+    scheme.weapons["mod.weg.drache"] = WeaponOptions()
+    configs = [TeamConfig("A", (1, 1, 1), True), TeamConfig("B", (2, 2, 2), True)]
+    scene = MatchScene(configs, RANDOM_MAP, scheme, seed=1)
+    assert scene.summary is not None and "drache" in scene.summary[0][0]
