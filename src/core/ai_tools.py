@@ -239,7 +239,8 @@ def find_ledge(match: Match, direction: int) -> tuple[float, float] | None:
             world._update_worm(worm, SIM_DT)
             if not worm.grounded:
                 return before
-            if abs(worm.x - start) >= LEDGE_RANGE or worm.x == before[0]:
+            blocked = worm.x == before[0] and worm.walk_progress == 0.0
+            if abs(worm.x - start) >= LEDGE_RANGE or blocked:
                 return None
     return None
 
