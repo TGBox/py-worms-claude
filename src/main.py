@@ -107,6 +107,12 @@ class Game:
         sys.exit(0)
 
 
+def _report(message: str) -> None:
+    """Print to stderr if there is one: windowed PyInstaller builds have no console streams."""
+    if sys.stderr is not None:
+        print(message, file=sys.stderr)
+
+
 def run_smoke(seconds: float) -> int:
     """Start-up check for builds (plan 2, phase 11.3): menu, then an AI match, no input.
 
@@ -120,7 +126,7 @@ def run_smoke(seconds: float) -> int:
 
     try:
         if os.environ.get("PY_WORMS_REQUIRE_NATIVE") == "1" and not native.available():
-            print("Smoke-Test: Rust-Kernel fehlt", file=sys.stderr)
+            _report("Smoke-Test: Rust-Kernel fehlt")
             return 3
         game = Game()
         dt = 1 / FPS
@@ -138,10 +144,10 @@ def run_smoke(seconds: float) -> int:
         game.scene = MatchScene(configs, RANDOM_MAP, scheme, seed=7)
         for _ in range(int(seconds * FPS)):
             game.step(dt)
-        print(f"Smoke-Test bestanden ({seconds:g} s, Physik {native.backend_name()})")
+        _report(f"Smoke-Test bestanden ({seconds:g} s, Physik {native.backend_name()})")
         return 0
     except Exception:  # noqa: BLE001 - every failure must end in a non-zero exit code
-        traceback.print_exc()
+        _report(traceback.format_exc())
         return 1
     finally:
         pygame.quit()
