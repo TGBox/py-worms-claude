@@ -2,7 +2,8 @@
 
 ## SemVer v1.4.0
 
-- 2026-12-21 (41f0839): feat(net): add non-blocking TCP and in-memory connections
+- 2026-12-21 (9b7abd3): feat(net): add lockstep session over the recorded match commands
+- 2026-12-21 (f2b4cf6): feat(net): add non-blocking TCP and in-memory connections
 - 2026-12-21 (a979428): feat(net): add LAN protocol messages, checks and compatibility test
 - 2026-12-21 (8985260): fix: keep the package version in sync with pyproject (1.4.0)
 - 2026-12-21 (934a0f9): chore(release): v1.4.0
