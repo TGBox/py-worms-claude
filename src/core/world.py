@@ -248,8 +248,10 @@ class World(PhysicsWorld):
         positions: list[tuple[float, float]] = []
         margin = 40
         low, high = region or (margin, self.terrain.width - margin)
-        for attempt in range(4000):
-            min_gap = 80 if attempt < 2000 else 25
+        for attempt in range(6000):
+            # Spread out first; crowded maps (8 x 8 worms) fall back to tighter spacing. The
+            # earlier stages are unchanged, so existing seeds keep their spawn points.
+            min_gap = 80 if attempt < 2000 else 25 if attempt < 4000 else 2 * WORM_RADIUS + 2
             x = rng.uniform(max(margin, low), min(self.terrain.width - margin, high))
             start = rng.choice([0, 0, rng.randint(0, int(self.water_level))])
             top = self.terrain.surface_y(x, start)
