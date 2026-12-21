@@ -310,3 +310,12 @@ def test_announcements_are_found_and_forgotten() -> None:
         listener.close()
     assert parse_announce(b"kaputt", "1.2.3.4", 0.0) is None
     assert parse_announce(protocol.encode(protocol.make("ping")), "1.2.3.4", 0.0) is None
+
+
+def test_lan_game_over_real_tcp_connections_on_localhost() -> None:
+    sim = LanSim(11, worms=1, tcp=True)
+    try:
+        checksum = sim.run()
+    finally:
+        sim.close()
+    assert all(state_crc(p.session.match) == checksum for p in sim.peers if p.session)
