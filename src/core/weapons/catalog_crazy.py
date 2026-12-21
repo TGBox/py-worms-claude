@@ -21,9 +21,9 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         aim=AimMode.NONE,
         behavior="actor",
         params={
-            "actor": _walker(70, 260, radius=6, blast=55, damage=55, life=8.0),
+            "actor": _walker(70, 260, radius=6, blast=55, damage=48, life=8.0),
             "radius": 55,
-            "damage": 55,
+            "damage": 48,
         },
         ai=AIHint(AIKind.WALKER),
         icon="sheep",
@@ -175,7 +175,7 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         category=Category.CRAZY,
         aim=AimMode.CHARGED,
         behavior="ballistic",
-        params={"radius": 38, "damage": 40, "fuse": 5.0, "bounce": 0.85, "wind": 0.3},
+        params={"radius": 38, "damage": 40, "fuse": 5.0, "bounce": 0.85, "wind": 0.3, "fun": True},
         ai=AIHint(AIKind.SIMULATE),
         icon="duck",
         default_ammo=0,
@@ -337,6 +337,7 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
             "bounce": 0.4,
             "effect": "confetti",
             "knockback": 2.2,
+            "fun": True,  # knockback joke weapon: damage per use is not its measure
         },
         ai=AIHint(AIKind.SIMULATE),
         icon="confetti",
