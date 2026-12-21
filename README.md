@@ -92,6 +92,8 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 - **Handicap** pro Team (Gesundheit, Zugzeit, Bonus-Superwaffe) und **12 Erfolge**
 - **Fernpartien per Datei:** Zug machen, `.wurmzug`-Datei verschicken, der Gegner spielt weiter –
   ohne Server
+- **LAN-Spiel:** bis zu 4 Rechner im selben Netzwerk, KI-Teams füllen auf. Spiele werden im
+  Netzwerk gefunden; wer die Verbindung verliert, kommt wieder rein
 - **Spielgefühl:** Bildschirmwackeln, Trefferstopp, Erdbrocken, Wellen; Zug-Bilanz nach jedem Zug;
   Optionen für Effekte, HUD und Tastenbelegung
 - **Balance-Labor:** `uv run tournament` spielt KI-Partien ohne Grafik (Stufe „schwer“, alle Kerne)
@@ -147,6 +149,29 @@ Wasserspiegel. Bis zu 50 Schritte lassen sich mit Strg+Z/Strg+Y rückgängig mac
 „Neue Insel“ (G) startet vom Generator, „Bild importieren“ übernimmt eine eigene Zeichnung.
 Strg+S speichert die Karte als Ordner `maps/<name>/` im Nutzerdatenordner (`terrain.png`,
 `indestructible.png`, `map.json`, siehe ADR-0005), F5 startet direkt ein Testspiel.
+
+## Im LAN spielen
+
+1. Ein Rechner wählt **LAN-Spiel → Spiel eröffnen**. Teams, Karte und Schema kommen aus
+   „Battle einrichten“. Oben steht die eigene Adresse (z. B. `192.168.178.20`).
+2. Die anderen wählen **LAN-Spiel**. Das Spiel erscheint nach ein bis zwei Sekunden in der Liste,
+   sonst die Adresse unter „Adresse eingeben“ eintippen.
+3. Jeder Mitspieler wählt ein freies Team und meldet sich **bereit**. Der Gastgeber kann Teams auch
+   selbst verteilen (Links/Rechts). KI-Teams rechnet der Gastgeber.
+4. Der Gastgeber startet. Wer am Zug ist, steuert ohne Verzögerung, die anderen schauen live zu.
+
+Gut zu wissen:
+
+- Alle Rechner brauchen dieselbe Spielversion und dieselben Mods. Eigene Karten müssen überall
+  liegen, sonst gibt es vor dem Start eine Meldung.
+- Windows fragt beim ersten Eröffnen nach der Firewall: „Zugriff zulassen“ für private
+  Netzwerke. Benutzt werden TCP 47820 (Spiel) und UDP 47821 (Suche).
+- Fällt ein Mitspieler raus, spielt die KI sein Team weiter. Mit demselben Namen kommt er über
+  die Liste zurück und steuert ab dem nächsten Zug wieder selbst.
+- Laufen die Rechner auseinander („Abweichung“) oder ist der Gastgeber weg, speichert **S** die
+  Partie als Zugdatei. Dann geht es unter „Fernpartien“ weiter.
+- Ohne zweiten Rechner testen: `uv run net-sim --games 20` spielt Partien mit Gastgeber und zwei
+  Mitspielern in einem Prozess (Latenz einstellbar, `--rejoin`, `--tcp`).
 
 ## Schnellstart
 
@@ -245,8 +270,9 @@ py-worms-claude/
 │   │   ├── world.py       # Bewegung, Explosionen, Kettenreaktionen, Objekte, Feuer
 │   │   ├── match.py       # Rundenablauf, Teams, Sieg, Eingabeprotokoll, Replay
 │   │   └── ai.py          # KI-Gegner
+│   ├── net/            # LAN: Protokoll, Verbindungen, Lockstep, Gastgeber, Client, Suche, net-sim
 │   ├── render/         # pygame-Darstellung (Terrain, Welt, Wurm-Animation, Waffen-Icons, Waffenmenü, HUD, Effekte, Kamera)
-│   ├── scenes/         # Menüs, Spielszene, Editor, Kampagne, Wiederholung, Zuschauermodus
+│   ├── scenes/         # Menüs, Spielszene, Editor, Kampagne, Wiederholung, Zuschauermodus, LAN
 │   ├── audio/          # Klang-Synthesizer und Sound-Player
 │   ├── gamepad.py      # Gamepad → Tastenbelegung
 │   ├── maps.py         # Karten laden (Zufall oder PNG)
@@ -262,6 +288,8 @@ py-worms-claude/
     ├── test_performance.py # Leistungsbudget der Simulation
     ├── test_movement.py    # Sprünge, Wurm-Zustände, Kollisionsmodi, KI-Bewegung
     ├── test_native.py      # Parität Rust-Kernel ↔ Python (bitgenau)
+    ├── test_net.py         # LAN: Protokoll, Sockets, Lobby, Lockstep, Abweichung, Wiederbeitritt
+    ├── test_lan_scenes.py  # LAN-Menü, Lobbys und Spielszene ohne Fenster
     ├── test_weapons.py     # Waffen-Welle 1: ein Logiktest pro Waffe, Zünder, Werkzeuge
     ├── test_ai_weapons.py  # KI mit den neuen Waffen, Rückzug, Waffenvielfalt
     ├── test_objects.py     # Minen, Fässer, Feuer, Kisten, Kettenreaktionen, Platzierung
