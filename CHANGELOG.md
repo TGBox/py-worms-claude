@@ -1,5 +1,23 @@
 # Changelog
 
+## SemVer v1.2.0
+
+- 2026-12-21 (3547fc5): docs(plan): record phase 12 decisions and add ADR-0012
+- 2026-12-21 (48c3849): docs(balance): add tournament and lab reports for 1.2
+- 2026-12-21 (fc14a95): fix(tournament): keep version numbers in report file names
+- 2026-12-21 (fa31ef3): feat(lab): leave joke weapons out of the damage corridor
+- 2026-12-21 (084ee10): fix(tournament): keep tools out of the damage corridor and version numbers in lab file names
+- 2026-12-21 (c610c10): fix(weapons): tune uzi, shotgun, mortar and sheep with the standard tournament
+- 2026-12-21 (8d4f2d8): style(ai): format personality table
+- 2026-12-21 (2dd491a): fix(weapons): rebalance shotgun, mortar, molotov and sniper after the lab
+- 2026-12-21 (3473598): feat(lab): judge walkers as situational and pair the laser sight with the shotgun
+- 2026-12-21 (3eca9d1): fix(ai): detect ledges while the walk step is still building up
+- 2026-12-21 (73dc514): fix(ai): steer the rocket sheep to the enemy and keep fliers clear of the ground
+- 2026-12-21 (04dc6b1): feat(lab): add balance lab that measures every weapon on purpose
+- 2026-12-21 (07767df): feat(ai): personalities prefer odd weapons, cover and heavy hits
+- 2026-12-21 (ee989d3): feat(ai): plan tools, turn modifiers and special weapons before the shot
+- 2026-12-21 (1d57f59): fix(ai): rate shots by hit chance and melee by knockback outcome
+
 ## SemVer v1.1.1
 
 - 2026-12-21 (212fb1c): docs(plan): record phase 11 decisions and profile
