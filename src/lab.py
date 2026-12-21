@@ -109,6 +109,13 @@ def play_lab_game(key: str, seed: int, worms: int = 3, turns: int = LAB_TURNS) -
 
 
 def _play(job: tuple[str, int, int]) -> LabGame:
+    if job[0].startswith("mod."):  # spawned workers (Windows) start without the mods
+        try:
+            get_weapon(job[0])
+        except KeyError:
+            from src.core import mods
+
+            mods.activate_saved()
     return play_lab_game(*job)
 
 
