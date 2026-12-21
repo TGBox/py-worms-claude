@@ -47,6 +47,7 @@ EFFECT_TESTS = {
     "terrain.caves": "test_rules.py::test_generator_sliders",
     "terrain.platforms": "test_rules.py::test_generator_sliders",
     "terrain.roughness": "test_rules.py::test_generator_sliders",
+    "terrain.collapse": "test_collapse.py::test_cut_ledge_falls_and_lands_on_the_ground",
     "environment.wind_max": "test_foundation.py::test_scheme_disables_fall_damage_and_wind",
     "environment.gravity": "test_foundation.py::test_scheme_gravity_changes_jump_height",
     "environment.water_rise": "test_rules.py::test_water_rises_each_round",
