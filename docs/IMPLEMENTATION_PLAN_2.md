@@ -2,7 +2,7 @@
 
 Stand: 2026-12-21 · Ausgangsbasis: v1.1.0 (Commit `a09bfb2`, „Merge pull request #11“) ·
 Vorgänger: [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) (0.2 → 1.0, abgeschlossen) ·
-**Umgesetzt: Phase 11, 12, 13, 14** · Nächster Schritt: **Phase 15** (LAN-Mehrspieler) · Offene Fragen: entschieden (C.3)
+**Umgesetzt: Phase 11, 12, 13, 14, 15** · Offen: Spieltest (11.6) und LAN-Abnahme mit zwei echten Rechnern · Offene Fragen: entschieden (C.3)
 
 Der erste Plan hat alle Wünsche W1–W10 umgesetzt. Dieser Plan nimmt die offenen Prüfungen aus
 1.0 und die Themen aus Teil D des Vorgängers auf und ordnet sie zu fünf Phasen. Aufbau wie zuvor:
@@ -728,6 +728,59 @@ Schlüsseln, Replay mit Mod-Waffe.
 **Tests:** Protokoll-Rundreise aller Nachrichten, Lockstep mit gefälschtem Transport
 (deterministische Warteschlange), Desync-Erkennung durch absichtlich verfälschte Prüfsumme,
 Wiederbeitritt.
+
+**Status: umgesetzt (2026-12-21), bis auf die Abnahme mit zwei echten Rechnern.** Die führst du
+durch (Anleitung in der README unter „Im LAN spielen“). Entscheidungslog (ADR-0015):
+
+- **15.1 Abweichungen:**
+  - Nachrichten sind geprüfte Dicts mit einer Feldtabelle (`FIELDS`), keine Dataclasses.
+    Das hält Kodierung und Prüfung an einer Stelle.
+  - Statt `cmd` pro Befehl gibt es `frame` mit `upto`: alle Befehle vor diesem Tick, gebündelt
+    alle 3 Ticks.
+  - Neu ist `dropped` (wer weg ist und ab welchem Zug er wieder fährt). `start` trägt zusätzlich
+    die Kartenprüfsumme, damit ein Rechner mit anderer Karte vor dem Start abbricht.
+- **15.2 Abweichung:** keine Threads. `SocketConnection` ist nicht-blockierend und wird einmal pro
+  Bild abgefragt. Das braucht keine Locks und ist mit `MemoryConnection` (virtuelle Uhr, Latenz)
+  deterministisch testbar. Ping alle 2 s, nach 10 s Stille gilt die Verbindung als getrennt.
+- **15.3:** Der Gastgeber kündigt sich einmal pro Sekunde auf UDP 47 821 an, die Liste vergisst
+  Spiele nach 3,5 s. Adressen lassen sich mit `:Port` eingeben. Name und letzte Adresse stehen in
+  `lan/lan.json` im Nutzerordner.
+- **15.4 Lobby:**
+  - Der Gastgeber verteilt Menschen-Teams mit Links/Rechts. Mitspieler wählen ein freies Team und
+    melden sich bereit. Ohne Team schauen sie zu.
+  - KI-Teams rechnet immer der Gastgeber. Gestartet wird, sobald alle Mitspieler bereit sind.
+  - Die Chat-Zeile ist weggelassen.
+  - Karten: Zufallsinseln und Karten, die auf allen Rechnern liegen. Fehlt eine Karte oder weicht
+    sie ab, bricht der Mitspieler mit Meldung ab.
+- **15.5 Abweichung:** kein fester Puffer von 6 Ticks. Folgende Rechner simulieren, sobald ein
+  Frame die Ticks bestätigt. Die Bündelung (50 ms) und die Latenz ergeben den Abstand von selbst.
+  - Während man wartet, steht oben „Warte auf <Name> …“.
+  - Liegt ein Rechner mehr als 30 Ticks zurück, holt er mit bis zu 240 Schritten pro Bild auf.
+  - Statistiken und Erfolge zählen in LAN-Partien nicht (jeder Rechner würde dieselbe Partie
+    zählen). Die Rundenwiederholung (R) ist aus.
+- **15.6:** Die Prüfsumme ist `state_crc` wie bei Zugdateien. Alle melden sie dem Gastgeber, der
+  vergleicht. Bei Abweichung oder Verbindungsverlust zeigt jeder Rechner einen Hinweis: **S**
+  speichert die Partie als Zugdatei (weiter unter „Fernpartien“), **Enter** führt zurück.
+- **15.7 Wiederbeitritt:**
+  - Wer geht, dessen Team spielt die KI des Gastgebers weiter (mit der Stufe des Teams, sonst
+    „mittel“), auch mitten im Zug, sobald die bekannten Befehle durch sind.
+  - Kommt ein Spieler mit gleichem Namen zurück, fährt er ab dem nächsten Zug wieder selbst.
+  - Nachspielen ist schnell: Eine Partie mit 66 Zügen (24 000 Ticks) ist mit Python-Physik in
+    0,5 s nachgespielt.
+- **15.8 net-sim:** Gastgeber und zwei Clients plus ein KI-Team. Die Teams der Spieler steuert
+  eine KI auf dem jeweiligen Rechner.
+  - Ergebnis mit 150 ms Latenz und Python-Physik: 20 von 20 Partien ohne Abweichung (Seeds 1–20,
+    zusammen 312 s).
+  - Mit `--rejoin` (Anna geht nach 20 s und kommt nach 3 s zurück): 6 von 6 (Seeds 30–35).
+  - `--tcp` nutzt echte Verbindungen über localhost.
+  - Abweichung von 15.8: TCP verliert keine Nachrichten, deshalb simuliert net-sim nur Latenz,
+    keinen Verlust. Verbindungsabbrüche prüfen die Tests.
+- **15.9:** Hinweis zu Firewall und Version unten in Menü und Lobbys, Abschnitt „Im LAN spielen“
+  in der README.
+- **Fund:** `src.__version__` stand noch auf 0.2.0. Der Handshake vergleicht diese Version, deshalb
+  folgt sie jetzt `pyproject.toml`, ein Test prüft das.
+- **Umgebung:** Diese Phase wurde in einer VM ohne Rust-Compiler gebaut. Alle Tests liefen mit der
+  Python-Physik, die CI prüft beide Backends. Den Kernel ändert Phase 15 nicht.
 
 ---
 

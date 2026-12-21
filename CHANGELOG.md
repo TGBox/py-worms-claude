@@ -2,7 +2,8 @@
 
 ## SemVer v1.4.0
 
-- 2026-12-21 (ae8738b): docs(adr): add ADR-0015 LAN lockstep over the match commands
+- 2026-12-21 (3876a2b): docs(plan): record phase 15 decisions
+- 2026-12-21 (3b0964a): docs(adr): add ADR-0015 LAN lockstep over the match commands
 - 2026-12-21 (045f993): docs(readme): explain LAN games, ports and net-sim
 - 2026-12-21 (e88e8e6): test(net): let net-sim run over real TCP connections on localhost (--tcp)
 - 2026-12-21 (6c2cbd4): test(lan): play a LAN match through the real lobbies and scenes
