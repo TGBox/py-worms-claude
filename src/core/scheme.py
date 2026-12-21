@@ -70,6 +70,9 @@ class TerrainOptions:
     caves: int = option(-1, "Höhlen (-1 = Zufall)", min=-1, max=12, step=1)
     platforms: int = option(-1, "Schwebende Plattformen (-1 = Zufall)", min=-1, max=10, step=1)
     roughness: float = option(1.0, "Rauheit", min=0.25, max=2.5, step=0.25)
+    collapse: str = option(  # plan 2, phase 13: loose chunks fall down
+        "aus", "Erdrutsch", choices={"aus": "Aus", "klein": "Klein", "voll": "Voll"}
+    )
 
 
 @dataclass
