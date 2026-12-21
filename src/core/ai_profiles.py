@@ -28,8 +28,11 @@ class AIProfile:
     nearest_only: bool  # only shoots at the nearest enemy
     kill_bonus: float  # multiplier on the kill bonus
     think_steps: int  # candidates evaluated per frame
+    tools: frozenset[str] = frozenset()  # tools and modifiers the level uses (plan 2, B.2.4)
 
     def knows(self, weapon: WeaponDef) -> bool:
+        if weapon.category == Category.TOOL:
+            return weapon.key in self.tools
         if self.knowledge >= 4:
             return True
         if weapon.key in ("bazooka", "grenade"):
@@ -45,6 +48,21 @@ class AIProfile:
             return True
         return weapon.category in allowed
 
+
+MEDIUM_TOOLS = frozenset({"teleport", "parachute", "girder"})  # plan 2, C.3.3
+ALL_TOOLS = MEDIUM_TOOLS | {
+    "rope",
+    "bungee",
+    "jetpack",
+    "blowtorch",
+    "jackhammer",
+    "drill",
+    "lowgravity",
+    "doubledamage",
+    "fastwalk",
+    "lasersight",
+    "selectworm",
+}
 
 PROFILES = {
     "anfaenger": AIProfile(
@@ -65,6 +83,7 @@ PROFILES = {
         False,
         1.0,
         40,
+        MEDIUM_TOOLS,
     ),
     "schwer": AIProfile(
         "schwer",
@@ -78,6 +97,7 @@ PROFILES = {
         False,
         1.5,
         60,
+        ALL_TOOLS,
     ),
     "experte": AIProfile(
         "experte",
@@ -91,6 +111,7 @@ PROFILES = {
         False,
         2.0,
         80,
+        ALL_TOOLS,
     ),
 }
 

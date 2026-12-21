@@ -5,7 +5,7 @@ import random
 from collections.abc import Generator
 from dataclasses import dataclass, replace
 
-from src.core import ai_profiles, dmath, native
+from src.core import ai_profiles, ai_tools, dmath, native
 from src.core.actors import Actor, simulate_walker
 from src.core.constants import AIM_MAX, AIM_MIN, AIM_SPEED, CHARGE_TIME, SIM_DT, WORM_RADIUS
 from src.core.entities import JumpKind, ObjectKind, Projectile, Worm, WormState
@@ -372,7 +372,12 @@ def plan_turn(
         return best
     points = [(e.x, e.y) for e in enemies] + goals
     facings = sorted({1 if x >= shooter.x else -1 for x, _ in points}) or [shooter.facing]
-    usable = [w for w in all_weapons() if w.ai is not None and match.is_available(w)]
+    tool_kinds = (AIKind.REPOSITION, AIKind.MODIFIER)  # planned by ai_tools, not as shots
+    usable = [
+        w
+        for w in all_weapons()
+        if w.ai is not None and w.ai.kind not in tool_kinds and match.is_available(w)
+    ]
     if level is not None:
         usable = [w for w in usable if level.knows(w)]
     if only is not None:
@@ -383,7 +388,12 @@ def plan_turn(
         usable = [
             w
             for w in usable
-            if (w.aim == AimMode.CHARGED and w.behavior == "ballistic")
+            if (
+                w.aim == AimMode.CHARGED
+                and w.behavior == "ballistic"
+                and w.ai is not None
+                and w.ai.kind == AIKind.SIMULATE
+            )
             or (w.ai is not None and w.ai.kind in cheap)
         ]
     # Reserve weapons are considered last, once the normal options are known.
@@ -569,6 +579,29 @@ def plan_turn(
                 consider(
                     ShotPlan(weapon.key, shooter.facing, shooter.aim, target_x=enemy.x, score=score)
                 )
+        elif kind == AIKind.SPECIAL:
+            from src.core import ai_scorers
+
+            yield None
+            env = ai_scorers.ScoreEnv(
+                match,
+                world,
+                shooter,
+                real,
+                team_index,
+                enemies,
+                facings,
+                lambda x, y, r, d, moved=moved, ignore=None: rate(x, y, r, d, moved, ignore),
+                sim,
+                strength,
+                options,
+                KILL_BONUS * kill_factor,
+                ally_factor,
+                brain,
+            )
+            plans = yield from ai_scorers.get_scorer(weapon.ai.scorer)(env, weapon)
+            for plan in plans:
+                consider(plan)
     return best
 
 
@@ -615,7 +648,7 @@ def explore_routes(match: Match, allow_jumps: bool = True) -> list[Route]:
             start_x = last_sample = worm.x
             jumped = False
             for _ in range(MOVE_MAX_SIM_STEPS):
-                if abs(worm.x - start_x) >= MOVE_RANGE:
+                if abs(worm.x - start_x) >= MOVE_RANGE * world.walk_factor:  # fast walk: 2x
                     break
                 before = worm.x
                 world.walk(worm, direction, SIM_DT)
@@ -715,9 +748,14 @@ class AIController:
         noise: float | None = None,
         use_movement: bool = True,
         use_jumps: bool = True,
+        force: str | None = None,
     ) -> None:
-        """`noise`, `use_movement`, `use_jumps` override the teams' difficulty levels."""
+        """`noise`, `use_movement`, `use_jumps` override the teams' difficulty levels.
+
+        `force`: weapon key the AI must use whenever it finds a plan for it (balance lab, B.3).
+        """
         self.match = match
+        self.force = force
         self.rng = rng or match.rng.stream("ai")
         self.noise_override = noise
         self.use_movement = use_movement
@@ -736,6 +774,9 @@ class AIController:
         self._jitter: dict[str, float] = {}
         self._retreat_dir = 0
         self._retreat_jumps = 0
+        self._tool_used = False
+        self._pending: ShotPlan | None = None  # the shot waiting while a tool is planned
+        self._runner: ai_tools.ToolRunner | None = None
         self.brain = self.brain_for(match.active_team)
 
     def brain_for(self, team: object) -> Brain:
@@ -780,7 +821,7 @@ class AIController:
                 self._route = list(route.steps)
                 self._stage = "move" if self._route else "think_shot"
                 if self._stage == "think_shot":
-                    self._planner = plan_turn(match, jitter=self._jitter, brain=self.brain)
+                    self._planner = self._planned_shot()
                 self._last_x, self._stuck = match.active_worm.x, 0.0
         elif self._stage == "move":
             self._move(dt)
@@ -788,19 +829,32 @@ class AIController:
             plan = self._think()
             if plan is not None:
                 assert isinstance(plan, ShotPlan)
-                if plan.score <= 0 and match.shots_left == 0 and self._tool_turn():
-                    return  # nothing worth shooting: teleport to a crate / fly closer
-                if plan.score == -math.inf and match.shots_left == 0:
-                    match.skip_turn()  # nothing useful to do (e.g. only tools allowed)
-                    self._stage = "done"
+                if match.shots_left == 0 and not self._tool_used:
+                    # Plan B.2.1: a tool or modifier may come before (or instead of) the shot.
+                    self._tool_used = True
+                    self._pending = plan
+                    self._stage = "think_tool"
+                    useful = plan.weapon_key if plan.score > 0 else None
+                    self._planner = ai_tools.plan_tools(
+                        match, self.brain, plan.score, useful, self._jitter, self._forced_tool()
+                    )
+                    self.thinking = True
                     return
-                plan.aim = max(AIM_MIN, min(AIM_MAX, plan.aim + self.rng.gauss(0, self.noise)))
-                plan.power = max(0.1, min(1.0, plan.power + self.rng.gauss(0, self.noise)))
-                self._plan = plan
-                self._stage = "shoot"
-                self._delay = 0.6
-        elif self._stage == "jet":
-            self._jet(dt)
+                self._accept_shot(plan)
+        elif self._stage == "think_tool":
+            self.thinking = True
+            tool = self._think()
+            if tool is not None:
+                assert isinstance(tool, ai_tools.ToolPlan)
+                if tool.action == "none":
+                    assert self._pending is not None
+                    self._accept_shot(self._pending)
+                else:
+                    self._runner = ai_tools.ToolRunner(match, tool)
+                    self._stage = "tool"
+        elif self._stage == "tool":
+            assert self._runner is not None
+            self._after_tool(self._runner.step(dt))
         elif self._stage == "shoot":
             if self._delay > 0:
                 self._delay -= dt
@@ -816,8 +870,8 @@ class AIController:
         self._retreat_dir = 0
         self._retreat_jumps = 0
         self._tool_used = False
-        self._jet_time = 0.0
-        self._jet_dir = 0
+        self._pending = None
+        self._runner = None
         if match.active_team.difficulty == "passiv":  # tutorial dummies just wait
             self._stage = "done"
             self.thinking = False
@@ -827,65 +881,75 @@ class AIController:
             w.key: 1.0 + self.rng.uniform(-WEAPON_JITTER, WEAPON_JITTER) for w in all_weapons()
         }
         self.brain = self.brain_for(match.active_team)
+        self._plan_movement()
+
+    def _plan_movement(self) -> None:
+        """Walk/jump to a better spot first (if the level moves), else plan the shot."""
+        match = self.match
         movement = self.brain.profile.movement
         walk = self.use_movement and movement != "nein"
         jumps = self.use_jumps and movement == "springen"
+        self.thinking = True
         if walk and match.turn_timer >= MOVE_MIN_TURN_TIME:
             self._stage = "think_move"
             self._planner = plan_move(match, jumps, self._jitter, self.brain)
         else:
             self._stage = "think_shot"
-            self._planner = plan_turn(match, jitter=self._jitter, brain=self.brain)
+            self._planner = self._planned_shot()
 
-    # ------------------------------------------------------------ tools (6.4)
-    def _tool_turn(self) -> bool:
-        """Experte only: with no worthwhile shot, teleport onto a crate or jetpack closer."""
+    def _planned_shot(self) -> Generator[None, None, ShotPlan]:
+        """The shot search; a forced weapon (balance lab) wins whenever it has a plan."""
         match = self.match
-        if self._tool_used or self.brain.profile.key != "experte":
-            return False
-        self._tool_used = True
-        worm = match.active_worm
-        teleport, jetpack = get_weapon("teleport"), get_weapon("jetpack")
-        crates = [o for o in match.world.objects if o.alive and o.kind == ObjectKind.CRATE]
-        if crates and match.is_available(teleport):
-            crate = min(crates, key=lambda c: math.hypot(c.x - worm.x, c.y - worm.y))
-            match.select_weapon_key("teleport")
-            match.fire_at(crate.x, crate.y - 4)
-            if match.phase != Phase.AIMING or worm.x == crate.x:
-                self._stage = "done"
-                return True
-        enemies = [w for w in match.world.worms if w.alive and w.team_index != worm.team_index]
-        if enemies and match.is_available(jetpack):
-            target = min(enemies, key=lambda w: abs(w.x - worm.x))
-            if abs(target.x - worm.x) < 250:
-                return False
-            match.select_weapon_key("jetpack")
-            match.fire_direct()
-            if worm.jetpack > 0:
-                self._stage = "jet"
-                self._jet_time = 0.0
-                self._jet_dir = 1 if target.x > worm.x else -1
-                return True
-        return False
+        forced = get_weapon(self.force) if self.force else None
+        tool_kinds = (AIKind.REPOSITION, AIKind.MODIFIER)
+        if forced is not None and forced.ai is not None and forced.ai.kind not in tool_kinds:
+            plan = yield from plan_turn(
+                match, only=forced.key, jitter=self._jitter, brain=self.brain
+            )
+            if plan.score > 0:
+                return plan
+        return (yield from plan_turn(match, jitter=self._jitter, brain=self.brain))
 
-    def _jet(self, dt: float) -> None:
-        """Fly about two seconds towards the enemy, land, then plan the shot again."""
+    def _forced_tool(self) -> str | None:
+        forced = get_weapon(self.force) if self.force else None
+        if forced is None or forced.ai is None:
+            return None
+        return forced.key if forced.ai.kind in (AIKind.REPOSITION, AIKind.MODIFIER) else None
+
+    def _accept_shot(self, plan: ShotPlan) -> None:
         match = self.match
-        worm = match.active_worm
-        self._jet_time += dt
-        if self._jet_time < 2.0 and worm.jetpack > 0:
-            if self._jet_time < 0.7 or worm.vy > 40:
-                match.aim(AIM_SPEED * dt)  # climb / hold height
-            match.move(self._jet_dir, dt)
+        if plan.score == -math.inf and match.shots_left == 0:
+            match.skip_turn()  # nothing useful to do (e.g. only tools allowed)
+            self._stage = "done"
             return
-        if not worm.grounded:
-            return  # glide down (no thrust) until landing
-        if worm.jetpack > 0:
-            match.select_weapon_key("jetpack")
-            match.fire_direct()  # switch off (free)
-        self._stage = "think_shot"
-        self._planner = plan_turn(match, jitter=self._jitter, brain=self.brain)
-        self.thinking = True
+        weapon = get_weapon(plan.weapon_key)
+        noise = self.noise
+        laser = "lasersight" in match.turn_mods and weapon.ai is not None
+        if laser and weapon.ai.kind == AIKind.DIRECT:  # type: ignore[union-attr]
+            noise = 0.0  # the laser shows exactly where the shot goes
+        plan.aim = max(AIM_MIN, min(AIM_MAX, plan.aim + self.rng.gauss(0, noise)))
+        plan.power = max(0.1, min(1.0, plan.power + self.rng.gauss(0, noise)))
+        self._plan = plan
+        self._stage = "shoot"
+        self._delay = 0.6
+        self.thinking = False
+
+    def _after_tool(self, result: str) -> None:
+        """Continue after a tool step: keep the shot, plan it again, move again or stop."""
+        if result == "running":
+            return
+        self._runner = None
+        if result == "shoot" and self._pending is not None:
+            self._accept_shot(self._pending)
+        elif result == "shot":
+            self._stage = "think_shot"
+            self._planner = self._planned_shot()
+            self.thinking = True
+        elif result == "move":
+            self._plan_movement()
+        else:
+            self._stage = "done"
+            self.thinking = False
 
     def _think(self) -> object | None:
         assert self._planner is not None
@@ -900,7 +964,7 @@ class AIController:
     def _finish_move(self) -> None:
         self._route = []
         self._stage = "think_shot"
-        self._planner = plan_turn(self.match, jitter=self._jitter, brain=self.brain)
+        self._planner = self._planned_shot()
         self.thinking = True
 
     def _move(self, dt: float) -> None:
@@ -982,6 +1046,10 @@ class AIController:
             near = [w for w in world.worms if w.alive and w.team_index != worm.team_index]
             if any(math.hypot(w.x - actor.x, w.y - actor.y) <= reach for w in near):
                 match.trigger()  # the sheep reached an enemy
+            elif actor.kind == "balloon" and any(
+                abs(w.x - actor.x) < actor.blast * 0.4 and w.y > actor.y for w in near
+            ):
+                match.trigger()  # the balloon floats above an enemy: drop the bomb
         dangers = [(p.x, p.y) for p in world.projectiles if p.fuse is not None]
         dangers += [(a.x, a.y) for a in world.actors if a.blast > 0]
         dangers += [

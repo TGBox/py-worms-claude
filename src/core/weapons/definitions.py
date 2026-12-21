@@ -31,12 +31,16 @@ class AIKind(Enum):
     PLACED = "placed"  # dropped at the worm's position; the AI retreats afterwards
     HOMING = "homing"  # target point plus a launch direction
     WALKER = "walker"  # walks along the ground (Phase 7): the AI dry-runs the walk
+    REPOSITION = "reposition"  # tool that moves the worm; scored by the best shot afterwards
+    MODIFIER = "modifier"  # turn modifier; scored by what it adds to the following shot
+    SPECIAL = "special"  # own scoring function in src/core/ai_scorers.py (AIHint.scorer)
 
 
 @dataclass(frozen=True)
 class AIHint:
     kind: AIKind
     reserve: bool = False  # only used when nothing else scores well (precious weapons)
+    scorer: str = ""  # SPECIAL only: key in the ai_scorers registry
 
 
 @dataclass(frozen=True)
