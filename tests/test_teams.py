@@ -127,7 +127,10 @@ def test_revenge_memory() -> None:
 # --------------------------------------------------------------------- AI levels
 def test_levels_know_more_weapons() -> None:
     known = [sum(profile(k).knows(w) for w in all_weapons()) for k in PROFILES]
-    assert known == sorted(known) and known[0] == 2 and known[-1] == len(all_weapons())
+    never = {"skipgo", "surrender"}  # the AI never gives up or skips on purpose
+    assert known == sorted(known) and known[0] == 2 and known[-1] == len(all_weapons()) - 2
+    assert not any(profile("experte").knows(w) for w in all_weapons() if w.key in never)
+    assert profile("mittel").tools == {"teleport", "parachute", "girder"}  # plan 2, C.3.3
 
 
 def test_beginner_only_uses_bazooka_or_grenade() -> None:

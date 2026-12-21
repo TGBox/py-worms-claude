@@ -11,6 +11,8 @@ import pygame
 from src.core.constants import GRAVITY
 from src.core.events import (
     ChainReaction,
+    ChunkLanded,
+    ChunkLoosened,
     Confetti,
     CrateCollected,
     Damage,
@@ -126,6 +128,45 @@ class Effects:
             height += wave.strength * fade * math.sin(distance * 0.09 - wave.age * 9)
         return height
 
+    def _rubble(self, event: "ChunkLoosened | ChunkLanded") -> None:
+        """Crumbs when a chunk breaks off, a dust cloud and a rumble when it lands (phase 13)."""
+        chunk = event.chunk
+        rng = self.rng
+        landed = isinstance(event, ChunkLanded)
+        left = event.x if isinstance(event, ChunkLanded) else chunk.x
+        bottom = (event.y if isinstance(event, ChunkLanded) else chunk.y) + chunk.height
+        count = int(min(40, 6 + chunk.pixels / 120) * self.level)
+        for _ in range(count):
+            x = left + rng.uniform(0, chunk.width)
+            if landed:  # dust rolls out sideways along the ground
+                particle = Particle(
+                    x,
+                    bottom - 2,
+                    rng.uniform(-90, 90),
+                    rng.uniform(-60, -10),
+                    1.2,
+                    1.2,
+                    (150, 130, 110),
+                    rng.uniform(2, 5),
+                    0.1,
+                )
+            else:
+                particle = Particle(
+                    x,
+                    bottom,
+                    rng.uniform(-30, 30),
+                    rng.uniform(0, 60),
+                    1.0,
+                    1.0,
+                    (110, 80, 50),
+                    rng.uniform(1.5, 3),
+                    1.0,
+                    True,
+                )
+            self.particles.append(particle)
+        if landed:
+            self.shake = min(SHAKE_MAX * self.level, self.shake + chunk.pixels / 400)
+
     def spawn(self, event: Event) -> None:
         rng = self.rng
         if isinstance(event, Confetti):
@@ -146,6 +187,8 @@ class Effects:
                 )
         elif isinstance(event, FrogSkipped):
             self._text(event.worm.x, event.worm.y - 30, "Quak! Zug verpasst", (120, 220, 90), 2.0)
+        elif isinstance(event, ChunkLoosened | ChunkLanded) and self.level > 0:
+            self._rubble(event)
         if isinstance(event, Explosion) and self.level > 0:
             self.shake = min(SHAKE_MAX * self.level, self.shake + event.damage * SHAKE_PER_DAMAGE)
             if event.radius >= 12:

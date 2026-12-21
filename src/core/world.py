@@ -13,6 +13,13 @@ from src.core.constants import (
     BARREL_BLAST,
     BARREL_FIRES,
     BARREL_HP,
+    CHUNK_DAMAGE_PER_SPEED,
+    CHUNK_MAX_DAMAGE,
+    CHUNK_MAX_SPEED,
+    CHUNK_PUSH,
+    COLLAPSE_MAX_PIXELS,
+    COLLAPSE_SEED_SPACING,
+    COLLAPSE_SMALL,
     CRATE_BLAST,
     CRATE_PARACHUTE_SPEED,
     CRAWL_CLIMB,
@@ -49,6 +56,7 @@ from src.core.constants import (
 )
 from src.core.entities import (
     AIRBORNE_STATES,
+    Chunk,
     Fire,
     JumpKind,
     MapObject,
@@ -59,6 +67,8 @@ from src.core.entities import (
 )
 from src.core.events import (
     ChainReaction,
+    ChunkLanded,
+    ChunkLoosened,
     CrateCollected,
     Damage,
     EventBus,
@@ -73,6 +83,22 @@ from src.core.impacts import apply_impact
 from src.core.physics import Body, PhysicsWorld
 from src.core.scheme import GameScheme
 from src.core.terrain import Terrain
+
+_SEED_RINGS: dict[int, list[tuple[float, float]]] = {}
+
+
+def _seed_ring(radius: int) -> list[tuple[float, float]]:
+    """Offsets of the flood-fill seeds on a ring just outside a crater (cached per radius)."""
+    ring = _SEED_RINGS.get(radius)
+    if ring is None:
+        size = radius + 2
+        count = max(12, int(2 * dmath.PI * size / COLLAPSE_SEED_SPACING))
+        ring = [
+            (dmath.cos(2 * dmath.PI * i / count) * size, dmath.sin(2 * dmath.PI * i / count) * size)
+            for i in range(count)
+        ]
+        _SEED_RINGS[radius] = ring
+    return ring
 
 
 def steer_projectile(p: Projectile, world: "World", dt: float) -> None:
@@ -215,6 +241,9 @@ class World(PhysicsWorld):
         self.objects: list[MapObject] = []
         self.fires: list[Fire] = []
         self.actors: list[Actor] = []  # Phase 7: walkers, fliers, area effects
+        self.chunks: list[Chunk] = []  # plan 2, phase 13: loose terrain falling down
+        self.collapse_override: str | None = None  # party rule "Bröselboden"
+        terrain.craters.clear()  # caves and platforms of the map generator are intended
         self.crate_handler: CrateHandler | None = None  # set by the match (ammo, traps)
         self._blasts: list[tuple[float, float, float, int, float, str, Worm | None]] = []
         self._blasting = False
@@ -248,8 +277,10 @@ class World(PhysicsWorld):
         positions: list[tuple[float, float]] = []
         margin = 40
         low, high = region or (margin, self.terrain.width - margin)
-        for attempt in range(4000):
-            min_gap = 80 if attempt < 2000 else 25
+        for attempt in range(6000):
+            # Spread out first; crowded maps (8 x 8 worms) fall back to tighter spacing. The
+            # earlier stages are unchanged, so existing seeds keep their spawn points.
+            min_gap = 80 if attempt < 2000 else 25 if attempt < 4000 else 2 * WORM_RADIUS + 2
             x = rng.uniform(max(margin, low), min(self.terrain.width - margin, high))
             start = rng.choice([0, 0, rng.randint(0, int(self.water_level))])
             top = self.terrain.surface_y(x, start)
@@ -360,7 +391,7 @@ class World(PhysicsWorld):
             self.dry_run = False
 
     def is_settled(self) -> bool:
-        if self.projectiles or self.fires or self.actors:
+        if self.projectiles or self.fires or self.actors or self.chunks:
             return False
         if any(o.alive and not o.settled for o in self.objects):
             return False
@@ -904,6 +935,114 @@ class World(PhysicsWorld):
         self._drown_resting()
         self._update_objects(dt)
         self._update_fires(dt)
+        self._collapse()
+        if self.chunks:
+            self._update_chunks(dt)
+
+    # ---------------------------------------------------------- terrain collapse (13)
+    def _collapse(self) -> None:
+        """Cut loose chunks out of the grid around this step's craters (plan 2, B.4.2)."""
+        terrain = self.terrain
+        craters = terrain.craters
+        if not craters:
+            return
+        terrain.craters = []
+        mode = self.collapse_override or self.scheme.terrain.collapse
+        if mode == "aus" or self.dry_run:
+            return
+        limit = COLLAPSE_SMALL if mode == "klein" else COLLAPSE_MAX_PIXELS
+        seeds: list[tuple[int, int]] = []
+        for cx, cy, radius in craters:
+            seeds += [(int(cx + dx), int(cy + dy)) for dx, dy in _seed_ring(radius)]
+        for cells in terrain.find_loose(seeds, limit):
+            self._loosen(cells)
+
+    def _loosen(self, cells: list[int]) -> None:
+        terrain = self.terrain
+        width = terrain.width
+        x0, y0, x1, y1 = terrain.remove_cells(cells)
+        chunk_width, chunk_height = x1 - x0, y1 - y0
+        mask = bytearray(chunk_width * chunk_height)
+        for cell in cells:
+            mask[(cell // width - y0) * chunk_width + cell % width - x0] = 1
+        chunk = Chunk(
+            bytes(mask), chunk_width, chunk_height, float(x0), float(y0), x0, y0, len(cells)
+        )
+        self.chunks.append(chunk)
+        self.bus.emit(ChunkLoosened(chunk))
+        for obj in self.objects:  # barrels, mines and crates on top notice the missing ground
+            if x0 - 20 <= obj.x <= x1 + 20 and y0 - 30 <= obj.y <= y1 + 10:
+                obj.wake()
+
+    def _update_chunks(self, dt: float) -> None:
+        for chunk in self.chunks:
+            chunk.vy = min(CHUNK_MAX_SPEED, max(0.0, chunk.vy + self.gravity * dt))
+            distance = chunk.vy * dt
+            steps = int(distance / 2) + 1
+            for _ in range(steps):
+                new_y = chunk.y + distance / steps
+                if self._chunk_blocked(chunk, new_y):
+                    self._land_chunk(chunk)
+                    break
+                old_y, chunk.y = chunk.y, new_y
+                self._chunk_hits(chunk, old_y)
+                if chunk.y > self.water_level:
+                    chunk.alive = False
+                    self.bus.emit(Splash(chunk.x + chunk.width / 2, self.water_level))
+                    break
+        self.chunks = [c for c in self.chunks if c.alive]
+
+    def _chunk_blocked(self, chunk: Chunk, top: float) -> bool:
+        """Would the chunk overlap solid ground with its top-left corner at height `top`?"""
+        data, width, height = self.terrain.data, self.terrain.width, self.terrain.height
+        left, y0 = int(chunk.x), int(top)
+        for column, bottom in enumerate(chunk.bottoms):
+            if bottom < 0:
+                continue
+            x, y = left + column, y0 + bottom + 1
+            if y >= height:
+                return True
+            if 0 <= x < width and y >= 0 and data[y * width + x]:
+                return True
+        return False
+
+    def _chunk_hits(self, chunk: Chunk, old_y: float) -> None:
+        """A falling chunk strikes worms below it: damage by speed, pushed aside."""
+        for worm in self.worms:
+            if not worm.alive or id(worm) in chunk.hit:
+                continue
+            column = int(worm.x - chunk.x)
+            if not 0 <= column < chunk.width or chunk.bottoms[column] < 0:
+                continue
+            bottom = chunk.bottoms[column] + 1
+            before, after = old_y + bottom, chunk.y + bottom
+            top = worm.y - WORM_RADIUS
+            if before <= top + WORM_RADIUS and after >= top:
+                chunk.hit.add(id(worm))
+                damage = min(CHUNK_MAX_DAMAGE, round(chunk.vy * CHUNK_DAMAGE_PER_SPEED))
+                self.damage_worm(worm, damage, "erdrutsch")
+                side = -1 if worm.x < chunk.x + chunk.width / 2 else 1
+                worm.vx, worm.vy = side * CHUNK_PUSH, -120.0
+                worm.grounded = False
+                worm.set_state(WormState.FALL)
+
+    def _land_chunk(self, chunk: Chunk) -> None:
+        x0, y0 = int(chunk.x), int(chunk.y)
+        origin = (chunk.origin_x, chunk.origin_y)
+        self.terrain.stamp(chunk.mask, chunk.width, chunk.height, x0, y0, origin)
+        chunk.alive = False
+        self.bus.emit(ChunkLanded(chunk, x0, y0))
+        for worm in self.worms:  # never leave a worm buried in the landed piece
+            if not worm.alive or not (x0 - WORM_RADIUS <= worm.x <= x0 + chunk.width + WORM_RADIUS):
+                continue
+            lift = 0
+            while lift < chunk.height + WORM_RADIUS and self.terrain.circle_collides(
+                worm.x, worm.y - lift, WORM_RADIUS
+            ):
+                lift += 1
+            if lift:
+                worm.y -= lift
+                worm.grounded = False
 
     def _drown_resting(self) -> None:
         """Rising water also takes worms and objects that stand still."""

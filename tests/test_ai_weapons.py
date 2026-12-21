@@ -58,13 +58,15 @@ def only_weapons(match: Match, keys: set[str]) -> None:
 
 
 def test_every_wave_one_weapon_except_tools_has_a_hint() -> None:
-    # Tools are steered by the AI controller itself (Phase 6.4), not through hints; other
-    # weapons without a hint name the reason in params["ai_skip"] (Phase 7).
-    from src.core.weapons import Category
+    # Plan 2, phase 12: every weapon has an AI hint except giving up and skipping the turn;
+    # special hints name a registered scorer.
+    from src.core.ai_scorers import scorer_keys
+    from src.core.weapons import AIKind
 
     for weapon in all_weapons():
-        skipped = weapon.category == Category.TOOL or bool(weapon.param("ai_skip"))
-        assert (weapon.ai is None) == skipped, weapon.key
+        assert (weapon.ai is None) == (weapon.key in ("skipgo", "surrender")), weapon.key
+        if weapon.ai is not None and weapon.ai.kind == AIKind.SPECIAL:
+            assert weapon.ai.scorer in scorer_keys(), weapon.key
 
 
 def test_ai_punches_adjacent_enemy() -> None:
@@ -145,3 +147,35 @@ def test_ai_uses_at_least_six_weapons_in_twenty_matches() -> None:
     for seed in range(20):
         counts.update(ai_match_weapons(seed))
     assert len(counts) >= 6, counts
+
+
+def test_hit_chance_favours_instant_and_close_shots() -> None:
+    """Plan 2, B.2.5: far ballistic shots are worth less than their ideal impact."""
+    from src.core import ai_profiles
+    from src.core.ai import hit_chance
+    from src.core.weapons import AIKind
+
+    match = flat_match([(300.0, 0), (500.0, 1)])
+    world = match.world
+    world.wind = 1.0
+    level = ai_profiles.profile("schwer")
+    far = hit_chance(world, level, AIKind.SIMULATE, 600, 40)
+    near = hit_chance(world, level, AIKind.SIMULATE, 100, 40)
+    instant = hit_chance(world, level, AIKind.DIRECT, 600, 40)
+    assert far < near <= 1.0
+    assert far < instant
+    assert hit_chance(world, level, AIKind.DIRECT, 600, 10, spread=0.12) > hit_chance(
+        world, level, AIKind.DIRECT, 600, 10
+    )
+    assert hit_chance(world, None, AIKind.SIMULATE, 600, 40) == 1.0
+    assert hit_chance(world, level, AIKind.MELEE, 600, 40) == 1.0
+
+
+def test_bat_knocks_an_enemy_into_the_water() -> None:
+    """The AI rates the knockback of melee weapons (B.2.5) and prefers it at the edge."""
+    match = flat_match([(960.0, 0), (980.0, 1)], width=1000)
+    only_weapons(match, {"bazooka", "baseball"})
+    plan = finish(plan_turn(match))
+    assert plan.weapon_key == "baseball"
+    assert plan.facing == 1
+    assert plan.score > 100

@@ -208,8 +208,11 @@ def test_worm_animator_draws_every_pose() -> None:
         WormState.FALL,
     ]
     others = [w for w in worms if w is not match.active_worm]
-    for worm, state in zip(others, states):
+    for index, (worm, state) in enumerate(zip(others, states)):
         worm.state = state
+        # Off-screen worms are not drawn (phase 11.2): line them up next to the camera target.
+        worm.x, worm.y = match.active_worm.x + 30 * (index + 1), match.active_worm.y
+    scene.camera.center_on(match.active_worm.x + 90, match.active_worm.y)
     animator.on_event(Damage(others[-1], 10, 0, 0))
     game.draw()
     for step in range(30):  # animate a while (crawl wave, blinking, backflip rotation)
@@ -931,3 +934,15 @@ def test_remote_match_by_turn_file() -> None:
     menu = RemoteMenuScene()
     Game(menu).draw()
     assert list_games()
+
+
+def test_smoke_option_runs_menu_and_match(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`--smoke N` (phase 11.3) ends with exit code 0; a required but missing kernel gives 3."""
+    from src import main as entry
+    from src.core import native
+
+    monkeypatch.setattr(pygame, "quit", lambda: None)  # keep cached fonts for later tests
+    assert entry.run_smoke(0.5) == 0
+    monkeypatch.setenv("PY_WORMS_REQUIRE_NATIVE", "1")
+    monkeypatch.setattr(native, "available", lambda: False)
+    assert entry.run_smoke(0.1) == 3

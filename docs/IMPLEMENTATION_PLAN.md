@@ -1236,6 +1236,9 @@ starten und 60 FPS bei 4 × 4 Würmern auf der Referenzmaschine. Entscheidungslo
 
 ## Teil D – Nach 1.0 (bewusst später)
 
+> **Fortsetzung:** Die nächsten Phasen (11–15, v1.1 → 2.0) stehen in
+> [`IMPLEMENTATION_PLAN_2.md`](IMPLEMENTATION_PLAN_2.md).
+
 | Thema | Erster Schritt | Warum später |
 | --- | --- | --- |
 | **Browser-Version (pygbag)** | Spike: Schnellspiel ohne Rust im Browser, 60 FPS mit 2×3 Würmern messen | Rust-Kernel fehlt im Browser; Dateizugriff, Audio und Leistung ungeklärt |

@@ -47,6 +47,7 @@ EFFECT_TESTS = {
     "terrain.caves": "test_rules.py::test_generator_sliders",
     "terrain.platforms": "test_rules.py::test_generator_sliders",
     "terrain.roughness": "test_rules.py::test_generator_sliders",
+    "terrain.collapse": "test_collapse.py::test_cut_ledge_falls_and_lands_on_the_ground",
     "environment.wind_max": "test_foundation.py::test_scheme_disables_fall_damage_and_wind",
     "environment.gravity": "test_foundation.py::test_scheme_gravity_changes_jump_height",
     "environment.water_rise": "test_rules.py::test_water_rises_each_round",
@@ -371,7 +372,10 @@ def test_each_party_rule_has_an_effect(key: str) -> None:
         assert world.ice and not before[2]
     elif key == "minenfeld":
         assert sum(o.kind == ObjectKind.MINE for o in world.objects) == 5
+    elif key == "broeselboden":
+        assert world.collapse_override == "voll" and match.scheme.terrain.collapse == "aus"
     rules.clear_party_rule(match)
+    assert world.collapse_override is None
     assert (world.gravity, world.wind_acceleration, world.ice) == before[:3]
     assert all(
         match.is_available(get_weapon(k)) for k in ("bazooka", "shotgun")

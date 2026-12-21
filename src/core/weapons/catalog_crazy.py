@@ -1,6 +1,6 @@
 """Phase 7: animals, steerable fliers and crazy weapons.
 
-Weapons the AI does not use carry the reason in params["ai_skip"] (plan 7, acceptance).
+Every weapon carries an AI hint; special ones are scored in src/core/ai_scorers.py (plan 2, 12.5).
 Super weapons carry params["super"]; the scheme rule `rules.super_weapons` governs them.
 All of them start with 0 ammo (crates only) unless a scheme hands them out (see "Chaos").
 """
@@ -21,9 +21,9 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         aim=AimMode.NONE,
         behavior="actor",
         params={
-            "actor": _walker(70, 260, radius=6, blast=55, damage=55, life=8.0),
+            "actor": _walker(70, 260, radius=6, blast=55, damage=48, life=8.0),
             "radius": 55,
-            "damage": 55,
+            "damage": 48,
         },
         ai=AIHint(AIKind.WALKER),
         icon="sheep",
@@ -100,6 +100,7 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         category=Category.ANIMAL,
         aim=AimMode.NONE,
         behavior="actor",
+        ai=AIHint(AIKind.SPECIAL, scorer="mole"),
         params={
             "actor": {
                 "kind": "mole",
@@ -112,7 +113,6 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
             },
             "radius": 50,
             "damage": 55,
-            "ai_skip": "gräbt sich unter Gegner, die Wirkung hängt vom Gelände ab",
         },
         icon="mole",
         default_ammo=0,
@@ -153,6 +153,7 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         category=Category.CRAZY,
         aim=AimMode.ANGLE,
         behavior="actor",
+        ai=AIHint(AIKind.SPECIAL, scorer="kamikaze"),
         params={
             "actor": {
                 "kind": "kamikaze",
@@ -163,7 +164,6 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
                 "damage": 60,
                 "life": 4.0,
             },
-            "ai_skip": "opfert den eigenen Wurm",
         },
         icon="kamikaze",
         default_ammo=0,
@@ -175,7 +175,7 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         category=Category.CRAZY,
         aim=AimMode.CHARGED,
         behavior="ballistic",
-        params={"radius": 38, "damage": 40, "fuse": 5.0, "bounce": 0.85, "wind": 0.3},
+        params={"radius": 38, "damage": 40, "fuse": 5.0, "bounce": 0.85, "wind": 0.3, "fun": True},
         ai=AIHint(AIKind.SIMULATE),
         icon="duck",
         default_ammo=0,
@@ -217,13 +217,13 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         category=Category.CRAZY,
         aim=AimMode.CHARGED,
         behavior="ballistic",
+        ai=AIHint(AIKind.SPECIAL, scorer="swap"),
         params={
             "radius": 0,
             "damage": 0,
             "fuse": 2.0,
             "bounce": 0.35,
             "effect": "swap",
-            "ai_skip": "Platztausch ohne Schaden",
         },
         icon="swap",
         default_ammo=0,
@@ -263,9 +263,9 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         category=Category.CRAZY,
         aim=AimMode.NONE,
         behavior="actor",
+        ai=AIHint(AIKind.SPECIAL, scorer="gravity"),
         params={
             "actor": {"kind": "gravity", "factor": 0.6, "life": 1.2},
-            "ai_skip": "wirkt auf alle gleich, nur mit Fallhöhe als Waffe sinnvoll",
         },
         icon="gravity",
         default_ammo=0,
@@ -277,6 +277,7 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         category=Category.CRAZY,
         aim=AimMode.NONE,
         behavior="actor",
+        ai=AIHint(AIKind.SPECIAL, scorer="balloon"),
         params={
             "actor": {
                 "kind": "balloon",
@@ -287,7 +288,6 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
                 "radius": 8,
                 "controllable": True,
             },
-            "ai_skip": "treibt mit dem Wind, Abwurf per Taste",
         },
         icon="balloon",
         default_ammo=0,
@@ -299,6 +299,7 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         category=Category.CRAZY,
         aim=AimMode.CHARGED,
         behavior="ballistic",
+        ai=AIHint(AIKind.SPECIAL, scorer="magnet"),
         params={
             "radius": 0,
             "damage": 0,
@@ -306,7 +307,6 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
             "bounce": 0.2,
             "effect": "actor",
             "actor": {"kind": "magnet", "reach": 240, "pull": 700, "life": 4.0},
-            "ai_skip": "zieht Minen und Fässer heran, kein direkter Schaden",
         },
         icon="magnet",
         default_ammo=0,
@@ -318,7 +318,8 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         category=Category.CRAZY,
         aim=AimMode.ANGLE,
         behavior="wand",
-        params={"range": 300, "ai_skip": "kein Schaden, der Frosch setzt nur einen Zug aus"},
+        ai=AIHint(AIKind.SPECIAL, scorer="wand"),
+        params={"range": 300},
         icon="wand",
         default_ammo=0,
         crate_weight=1,
@@ -336,6 +337,7 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
             "bounce": 0.4,
             "effect": "confetti",
             "knockback": 2.2,
+            "fun": True,  # knockback joke weapon: damage per use is not its measure
         },
         ai=AIHint(AIKind.SIMULATE),
         icon="confetti",
@@ -354,7 +356,7 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
             "damage": 15,
             "wind": 0.6,
             "effect": "fire",
-            "fires": 6,
+            "fires": 3,
             "ai_radius": 40,
             "ai_damage": 35,
         },
@@ -412,7 +414,7 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         category=Category.RIFLE,
         aim=AimMode.ANGLE,
         behavior="hitscan",
-        params={"range": 1400, "radius": 10, "damage": 48, "ai_damage": 40},
+        params={"range": 1400, "radius": 10, "damage": 44, "ai_damage": 40},
         ai=AIHint(AIKind.DIRECT),
         icon="sniper",
         default_ammo=0,
@@ -444,12 +446,13 @@ CRAZY_CATALOG: tuple[WeaponDef, ...] = (
         category=Category.PLACED,
         aim=AimMode.CHARGED,
         behavior="ballistic",
+        ai=AIHint(AIKind.SIMULATE),
         params={
             "radius": 40,
             "damage": 45,
             "effect": "stick_mine",
             "arm": 1.0,
-            "ai_skip": "wirkt erst, wenn ein Wurm vorbeikommt",
+            "ai_damage": 30,
         },
         icon="stickymine",
         default_ammo=0,

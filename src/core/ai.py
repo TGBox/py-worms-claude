@@ -5,10 +5,10 @@ import random
 from collections.abc import Generator
 from dataclasses import dataclass, replace
 
-from src.core import ai_profiles, native
+from src.core import ai_profiles, ai_tools, dmath, native
 from src.core.actors import Actor, simulate_walker
 from src.core.constants import AIM_MAX, AIM_MIN, AIM_SPEED, CHARGE_TIME, SIM_DT, WORM_RADIUS
-from src.core.entities import JumpKind, ObjectKind, Projectile, Worm
+from src.core.entities import JumpKind, ObjectKind, Projectile, Worm, WormState
 from src.core.match import Match, Phase
 from src.core.weapons import (
     AIKind,
@@ -47,6 +47,17 @@ WEAPON_JITTER = 0.12  # per-turn random preference per weapon (variety, determin
 GOAL_SCORE = 60.0  # bonus for hitting a mission target (Phase 9)
 RETREAT_DANGER = 120.0  # px: the AI walks away from fused explosives closer than this
 ESCAPE_JUMPS = (("forward", False), ("backflip", True), ("high", False))
+# Hit chance (plan 2, B.2.5): planned shots are rated as if they landed exactly, but aim noise
+# and misjudged wind make far ballistic shots miss more often than instant ones.
+TYPICAL_SPEED = 320.0  # px/s: average projectile speed for flight-time estimates
+MIN_HIT_CHANCE = 0.35
+MELEE_AIMS = (0.25, 0.55, 0.85)  # launch angles tried for bats (fixed-angle melee uses its own)
+FLING_TIME = 3.0  # s simulated after a melee hit (water, fall damage)
+STEER_TOLERANCE = 0.05  # rad: a steered flier keeps its course within this angle
+COLLAPSE_PROBES = ((-100.0, 16.0), (-60.0, 16.0), (60.0, 16.0), (100.0, 16.0), (0.0, 44.0))
+COLLAPSE_PROBE_RADIUS = 30
+COLLAPSE_BONUS = 25.0  # an enemy whose ground falls away (experte only)
+CHEAP_SCORERS = ("wand", "mole", "balloon", "kamikaze")  # geometric: fine for move planning
 
 
 @dataclass
@@ -205,14 +216,114 @@ def score_explosion(
     return score - min(nearest_enemy, 2000) * 0.01
 
 
-def has_line_of_sight(world: World, x0: float, y0: float, x1: float, y1: float) -> bool:
+def has_line_of_sight(
+    world: World, x0: float, y0: float, x1: float, y1: float, clearance: float = 0.0
+) -> bool:
+    """Free straight line; `clearance` > 0 also checks both sides (flying bodies have a size)."""
     distance = math.hypot(x1 - x0, y1 - y0)
     steps = max(1, int(distance / 3))
+    nx, ny = (-(y1 - y0) / distance, (x1 - x0) / distance) if distance else (0.0, 0.0)
+    offsets = (0.0, clearance, -clearance) if clearance else (0.0,)
     for i in range(1, steps):
         t = i / steps
-        if world.terrain.is_solid(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t):
-            return False
+        x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+        for offset in offsets:
+            if world.terrain.is_solid(x + nx * offset, y + ny * offset):
+                return False
     return True
+
+
+def hit_chance(
+    world: World,
+    level: "ai_profiles.AIProfile | None",
+    kind: AIKind,
+    distance: float,
+    radius: float,
+    spread: float = 0.0,
+) -> float:
+    """Share of the planned value a shot is expected to bring (1.0 = always lands as planned).
+
+    Instant shots (DIRECT) only suffer from aim noise; ballistic ones also from power noise and
+    the wind the AI misjudges. `spread`: cone of multi-shot weapons (rad), which forgives aim
+    errors. Melee, placed, homing and walking weapons count as certain.
+    """
+    if level is None:
+        return 1.0
+    if kind == AIKind.DIRECT:
+        error = distance * level.noise
+    elif kind in (AIKind.SIMULATE, AIKind.TARGET_POINT):
+        flight = distance / TYPICAL_SPEED
+        drift = 0.5 * abs(world.wind) * world.wind_acceleration * flight * flight
+        error = distance * 2.0 * level.noise + drift * (1.0 - level.wind_knowledge)
+    else:
+        return 1.0
+    target = radius + WORM_RADIUS + spread * distance * 0.25  # a cone forgives a little
+    return max(MIN_HIT_CHANCE, min(1.0, target / (target + error)))
+
+
+def fling_outcome(
+    world: World, worm: Worm, weapon: WeaponDef, facing: int, aim: float
+) -> tuple[bool, int]:
+    """(drowned, fall damage) of a worm hit by a melee weapon, simulated without side effects."""
+    angle = weapon.param("angle")
+    angle = aim if angle is None else angle
+    impulse = weapon.param("impulse", 400)
+    with world.look_ahead(worm):
+        worm.vx = dmath.cos(angle) * facing * impulse / worm.mass
+        worm.vy = -dmath.sin(angle) * impulse / worm.mass
+        worm.grounded = False
+        worm.set_state(WormState.FALL)
+        for step in range(int(FLING_TIME / SIM_DT)):
+            world._update_worm(worm, SIM_DT)
+            if not worm.alive or (worm.grounded and step > 2):
+                break
+        return not worm.alive, world.dry_damage
+
+
+def collapse_spots(world: World, enemies: list[Worm]) -> list[tuple[float, float]]:
+    """Crater points that would cut the ground under an enemy loose (plan 2, 13.7).
+
+    Tries a few points below and beside each enemy: carves temporarily (restoring the grid
+    afterwards, nothing is logged) and asks `find_loose` whether the enemy's footing falls.
+    """
+    mode = world.collapse_override or world.scheme.terrain.collapse
+    if mode == "aus" or world.scheme.terrain.indestructible:
+        return []
+    from src.core.constants import COLLAPSE_MAX_PIXELS, COLLAPSE_SMALL
+
+    limit = COLLAPSE_SMALL if mode == "klein" else COLLAPSE_MAX_PIXELS
+    terrain = world.terrain
+    width, height = terrain.width, terrain.height
+    spots: list[tuple[float, float]] = []
+    for enemy in enemies:
+        foot_x, foot_y = int(enemy.x), int(enemy.y + WORM_RADIUS + 2)
+        if (
+            not (0 <= foot_x < width and 0 <= foot_y < height)
+            or not terrain.data[foot_y * width + foot_x]
+        ):
+            continue
+        for dx, dy in COLLAPSE_PROBES:
+            cx, cy = enemy.x + dx, enemy.y + dy
+            x0, x1 = max(0, int(cx) - COLLAPSE_PROBE_RADIUS - 1), min(width, int(cx) + 32)
+            y0, y1 = max(0, int(cy) - COLLAPSE_PROBE_RADIUS - 1), min(height, int(cy) + 32)
+            saved = [bytes(terrain.data[y * width + x0 : y * width + x1]) for y in range(y0, y1)]
+            terrain._set_circle(cx, cy, COLLAPSE_PROBE_RADIUS, 0)
+            try:
+                ring = COLLAPSE_PROBE_RADIUS + 2
+                seeds = [
+                    (
+                        int(cx + dmath.cos(a / 8 * dmath.TWO_PI) * ring),
+                        int(cy + dmath.sin(a / 8 * dmath.TWO_PI) * ring),
+                    )
+                    for a in range(8)
+                ]
+                foot = foot_y * width + foot_x
+                if any(foot in chunk for chunk in terrain.find_loose(seeds, limit)):
+                    spots.append((cx, cy))
+            finally:
+                for row, line in zip(range(y0, y1), saved):
+                    terrain.data[row * width + x0 : row * width + x1] = line
+    return spots
 
 
 def weapon_value(weapon: WeaponDef, strength: float) -> tuple[float, float]:
@@ -257,6 +368,8 @@ def plan_turn(
             power_steps = list(level.powers)
         if level.nearest_only and enemies:
             enemies = [min(enemies, key=lambda e: math.hypot(e.x - shooter.x, e.y - shooter.y))]
+    expert = level is not None and level.key == "experte" and not charged_only
+    spots = collapse_spots(world, enemies) if expert else []
     ally_factor = level.ally_penalty / 1.5 if level else 1.0
     kill_factor = level.kill_bonus if level else 1.0
     wind_factor = level.wind_knowledge if level else 1.0
@@ -295,6 +408,10 @@ def plan_turn(
         for gx, gy in goals:  # a mission target (object to destroy) inside the blast
             if math.hypot(gx - x, gy - y) < radius + 6:
                 score = max(score, 0.0) + GOAL_SCORE
+        for sx, sy in spots:  # the blast cuts the ground under an enemy loose (13.7)
+            if radius >= COLLAPSE_PROBE_RADIUS * 0.8 and math.hypot(sx - x, sy - y) < radius * 0.5:
+                score = max(score, 0.0) + COLLAPSE_BONUS
+                break
         if score <= 0:
             return score
         if traits.barrel_bonus != 1.0 and any(
@@ -311,6 +428,10 @@ def plan_turn(
             score *= traits.revenge_bonus
         if weapon.ai is not None and weapon.ai.kind in (AIKind.MELEE, AIKind.PLACED):
             score *= traits.close_bonus
+        if weapon.key in ai_profiles.FIRE_WEAPONS:
+            score *= traits.special_bonus
+        if damage >= ai_profiles.HEAVY_DAMAGE:
+            score *= traits.heavy_bonus
         return score
 
     fallback = next((w for w in all_weapons() if match.is_available(w)), all_weapons()[0])
@@ -319,18 +440,28 @@ def plan_turn(
         return best
     points = [(e.x, e.y) for e in enemies] + goals
     facings = sorted({1 if x >= shooter.x else -1 for x, _ in points}) or [shooter.facing]
-    usable = [w for w in all_weapons() if w.ai is not None and match.is_available(w)]
+    tool_kinds = (AIKind.REPOSITION, AIKind.MODIFIER)  # planned by ai_tools, not as shots
+    usable = [
+        w
+        for w in all_weapons()
+        if w.ai is not None and w.ai.kind not in tool_kinds and match.is_available(w)
+    ]
     if level is not None:
         usable = [w for w in usable if level.knows(w)]
     if only is not None:
         usable = [w for w in usable if w.key == only]
-    if charged_only:
+    if charged_only and only is None:
         # Plain ballistic weapons stand in for all artillery (same flight paths, cheap).
         cheap = (AIKind.MELEE, AIKind.PLACED)
         usable = [
             w
             for w in usable
-            if (w.aim == AimMode.CHARGED and w.behavior == "ballistic")
+            if (
+                w.aim == AimMode.CHARGED
+                and w.behavior == "ballistic"
+                and w.ai is not None
+                and w.ai.kind == AIKind.SIMULATE
+            )
             or (w.ai is not None and w.ai.kind in cheap)
         ]
     # Reserve weapons are considered last, once the normal options are known.
@@ -380,6 +511,9 @@ def plan_turn(
                         if impact is None:
                             continue
                         score = rate(*impact, radius, damage, moved)
+                        if score > 0:
+                            far = math.hypot(impact[0] - shooter.x, impact[1] - shooter.y)
+                            score *= hit_chance(world, level, kind, far, radius)
                         consider(ShotPlan(weapon.key, facing, aim, power, score=score))
 
         elif kind == AIKind.HOMING:
@@ -417,15 +551,26 @@ def plan_turn(
                 if not AIM_MIN <= aim <= AIM_MAX:
                     continue
                 yield None
-                if not has_line_of_sight(world, shooter.x, shooter.y, enemy.x, enemy.y):
+                # Fliers (rocket sheep, bees) have a body: they must not graze the ground.
+                body = (
+                    weapon.param("actor", {}).get("radius", 0) if weapon.behavior == "actor" else 0
+                )
+                clearance = body + 2 if body else 0.0
+                if not has_line_of_sight(
+                    world, shooter.x, shooter.y, enemy.x, enemy.y - clearance, clearance
+                ):
                     continue
                 shots = weapon.shots_per_turn
                 score = shots * rate(enemy.x, enemy.y, radius, damage, moved)
+                if score > 0:
+                    spread = weapon.param("spread", 0.0)
+                    score *= hit_chance(world, level, kind, math.hypot(dx, dy), radius, spread)
                 consider(ShotPlan(weapon.key, facing, aim, score=score))
 
         elif kind == AIKind.MELEE:
             yield None
             reach = weapon.param("reach", 22) + 2
+            aims = MELEE_AIMS if weapon.aim == AimMode.ANGLE else (shooter.aim,)
             for facing in facings:
                 hits = [
                     w
@@ -438,19 +583,23 @@ def plan_turn(
                 ]
                 if not hits:
                     continue
-                score = 0.0
-                for worm in hits:
-                    kill = KILL_BONUS * kill_factor if damage >= worm.hp else 0.0
-                    value = damage * MELEE_BONUS + kill
-                    if worm is revenge:
-                        value *= traits.revenge_bonus
-                    if worm.team_index != team_index:
-                        score += value
-                    else:
-                        score -= ALLY_PENALTY * ally_factor * value
-                score *= traits.close_bonus
-                aim = 0.5 if weapon.aim == AimMode.ANGLE else shooter.aim
-                consider(ShotPlan(weapon.key, facing, aim, score=score))
+                for aim in aims:
+                    score = 0.0
+                    for worm in hits:
+                        # Knockback into the water or off a cliff is the real value of a bat.
+                        drowned, fall = fling_outcome(world, worm, weapon, facing, aim)
+                        dealt = damage + fall
+                        killed = drowned or dealt >= worm.hp
+                        kill = KILL_BONUS * kill_factor if killed else 0.0
+                        value = (worm.hp if drowned else dealt) * MELEE_BONUS + kill
+                        if worm is revenge:
+                            value *= traits.revenge_bonus
+                        if worm.team_index != team_index:
+                            score += value
+                        else:
+                            score -= ALLY_PENALTY * ally_factor * value
+                    score *= traits.close_bonus
+                    consider(ShotPlan(weapon.key, facing, aim, score=score))
 
         elif kind == AIKind.PLACED:
             yield None
@@ -497,11 +646,39 @@ def plan_turn(
                 projectiles = get_behavior(weapon.behavior).preview(context)
                 score = 0.0
                 for x, y in sim(world, projectiles):
-                    score += 0.5 * rate(x, y, radius, damage)
+                    value = 0.5 * rate(x, y, radius, damage)
+                    if value > 0:
+                        value *= hit_chance(world, level, kind, max(0.0, y), radius)
+                    score += value
                 yield None
                 consider(
                     ShotPlan(weapon.key, shooter.facing, shooter.aim, target_x=enemy.x, score=score)
                 )
+        elif kind == AIKind.SPECIAL:
+            from src.core import ai_scorers
+
+            yield None
+            env = ai_scorers.ScoreEnv(
+                match,
+                world,
+                shooter,
+                real,
+                team_index,
+                enemies,
+                facings,
+                lambda x, y, r, d, moved=moved, ignore=None: rate(x, y, r, d, moved, ignore),
+                sim,
+                strength,
+                options,
+                KILL_BONUS * kill_factor,
+                ally_factor,
+                brain,
+            )
+            plans = yield from ai_scorers.get_scorer(weapon.ai.scorer)(env, weapon)
+            for plan in plans:
+                if plan.score > 0:
+                    plan.score *= traits.special_bonus  # the pyromaniac loves odd weapons
+                consider(plan)
     return best
 
 
@@ -548,7 +725,7 @@ def explore_routes(match: Match, allow_jumps: bool = True) -> list[Route]:
             start_x = last_sample = worm.x
             jumped = False
             for _ in range(MOVE_MAX_SIM_STEPS):
-                if abs(worm.x - start_x) >= MOVE_RANGE:
+                if abs(worm.x - start_x) >= MOVE_RANGE * world.walk_factor:  # fast walk: 2x
                     break
                 before = worm.x
                 world.walk(worm, direction, SIM_DT)
@@ -604,8 +781,12 @@ def plan_move(
     allow_jumps: bool = True,
     jitter: dict[str, float] | None = None,
     brain: Brain | None = None,
+    only: str | None = None,
 ) -> Generator[None, None, Route]:
-    """Pick the reachable position with the best (coarse) shot, if it is worth the walk."""
+    """Pick the reachable position with the best (coarse) shot, if it is worth the walk.
+
+    `only`: rate the positions with this weapon alone (forced weapon of the balance lab).
+    """
     worm = match.active_worm
     routes = explore_routes(match, allow_jumps)
     traits = brain.traits if brain else ai_profiles.personality("ausgewogen")
@@ -620,6 +801,7 @@ def plan_move(
             COARSE_POWERS,
             charged_only=True,
             shooter=stand_in,
+            only=only,
             jitter=jitter,
             brain=brain,
         )
@@ -648,9 +830,14 @@ class AIController:
         noise: float | None = None,
         use_movement: bool = True,
         use_jumps: bool = True,
+        force: str | None = None,
     ) -> None:
-        """`noise`, `use_movement`, `use_jumps` override the teams' difficulty levels."""
+        """`noise`, `use_movement`, `use_jumps` override the teams' difficulty levels.
+
+        `force`: weapon key the AI must use whenever it finds a plan for it (balance lab, B.3).
+        """
         self.match = match
+        self.force = force
         self.rng = rng or match.rng.stream("ai")
         self.noise_override = noise
         self.use_movement = use_movement
@@ -669,6 +856,11 @@ class AIController:
         self._jitter: dict[str, float] = {}
         self._retreat_dir = 0
         self._retreat_jumps = 0
+        self._tool_used = False
+        self._pending: ShotPlan | None = None  # the shot waiting while a tool is planned
+        self._runner: ai_tools.ToolRunner | None = None
+        self._before_tool: tuple[str, float] | None = None  # (tool, shot score before it)
+        self.tool_log: list[tuple[str, float]] = []  # (tool, gain) for the balance lab (B.3)
         self.brain = self.brain_for(match.active_team)
 
     def brain_for(self, team: object) -> Brain:
@@ -713,7 +905,7 @@ class AIController:
                 self._route = list(route.steps)
                 self._stage = "move" if self._route else "think_shot"
                 if self._stage == "think_shot":
-                    self._planner = plan_turn(match, jitter=self._jitter, brain=self.brain)
+                    self._planner = self._planned_shot()
                 self._last_x, self._stuck = match.active_worm.x, 0.0
         elif self._stage == "move":
             self._move(dt)
@@ -721,19 +913,41 @@ class AIController:
             plan = self._think()
             if plan is not None:
                 assert isinstance(plan, ShotPlan)
-                if plan.score <= 0 and match.shots_left == 0 and self._tool_turn():
-                    return  # nothing worth shooting: teleport to a crate / fly closer
-                if plan.score == -math.inf and match.shots_left == 0:
-                    match.skip_turn()  # nothing useful to do (e.g. only tools allowed)
-                    self._stage = "done"
+                if self._before_tool is not None:  # shot planned again after a tool
+                    key, before = self._before_tool
+                    self.tool_log.append((key, max(0.0, plan.score) - max(0.0, before)))
+                    self._before_tool = None
+                if match.shots_left == 0 and not self._tool_used:
+                    # Plan B.2.1: a tool or modifier may come before (or instead of) the shot.
+                    self._tool_used = True
+                    self._pending = plan
+                    self._stage = "think_tool"
+                    useful = plan.weapon_key if plan.score > 0 else None
+                    self._planner = ai_tools.plan_tools(
+                        match, self.brain, plan.score, useful, self._jitter, self._forced_tool()
+                    )
+                    self.thinking = True
                     return
-                plan.aim = max(AIM_MIN, min(AIM_MAX, plan.aim + self.rng.gauss(0, self.noise)))
-                plan.power = max(0.1, min(1.0, plan.power + self.rng.gauss(0, self.noise)))
-                self._plan = plan
-                self._stage = "shoot"
-                self._delay = 0.6
-        elif self._stage == "jet":
-            self._jet(dt)
+                self._accept_shot(plan)
+        elif self._stage == "think_tool":
+            self.thinking = True
+            tool = self._think()
+            if tool is not None:
+                assert isinstance(tool, ai_tools.ToolPlan)
+                if tool.action == "none":
+                    assert self._pending is not None
+                    self._accept_shot(self._pending)
+                else:
+                    self._runner = ai_tools.ToolRunner(match, tool)
+                    self._stage = "tool"
+                    assert self._pending is not None
+                    if tool.then in ("shot", "move"):
+                        self._before_tool = (tool.weapon_key, self._pending.score)
+                    else:  # the turn ends or the shot stays: log the expected gain
+                        self.tool_log.append((tool.weapon_key, tool.score))
+        elif self._stage == "tool":
+            assert self._runner is not None
+            self._after_tool(self._runner.step(dt))
         elif self._stage == "shoot":
             if self._delay > 0:
                 self._delay -= dt
@@ -749,8 +963,9 @@ class AIController:
         self._retreat_dir = 0
         self._retreat_jumps = 0
         self._tool_used = False
-        self._jet_time = 0.0
-        self._jet_dir = 0
+        self._pending = None
+        self._runner = None
+        self._before_tool = None
         if match.active_team.difficulty == "passiv":  # tutorial dummies just wait
             self._stage = "done"
             self.thinking = False
@@ -760,65 +975,85 @@ class AIController:
             w.key: 1.0 + self.rng.uniform(-WEAPON_JITTER, WEAPON_JITTER) for w in all_weapons()
         }
         self.brain = self.brain_for(match.active_team)
+        self._plan_movement()
+
+    def _plan_movement(self) -> None:
+        """Walk/jump to a better spot first (if the level moves), else plan the shot."""
+        match = self.match
         movement = self.brain.profile.movement
         walk = self.use_movement and movement != "nein"
         jumps = self.use_jumps and movement == "springen"
+        self.thinking = True
         if walk and match.turn_timer >= MOVE_MIN_TURN_TIME:
             self._stage = "think_move"
-            self._planner = plan_move(match, jumps, self._jitter, self.brain)
+            self._planner = plan_move(match, jumps, self._jitter, self.brain, self._forced_shot())
         else:
             self._stage = "think_shot"
-            self._planner = plan_turn(match, jitter=self._jitter, brain=self.brain)
+            self._planner = self._planned_shot()
 
-    # ------------------------------------------------------------ tools (6.4)
-    def _tool_turn(self) -> bool:
-        """Experte only: with no worthwhile shot, teleport onto a crate or jetpack closer."""
+    def _planned_shot(self) -> Generator[None, None, ShotPlan]:
+        """The shot search; a forced weapon (balance lab) wins whenever it has a plan."""
         match = self.match
-        if self._tool_used or self.brain.profile.key != "experte":
-            return False
-        self._tool_used = True
-        worm = match.active_worm
-        teleport, jetpack = get_weapon("teleport"), get_weapon("jetpack")
-        crates = [o for o in match.world.objects if o.alive and o.kind == ObjectKind.CRATE]
-        if crates and match.is_available(teleport):
-            crate = min(crates, key=lambda c: math.hypot(c.x - worm.x, c.y - worm.y))
-            match.select_weapon_key("teleport")
-            match.fire_at(crate.x, crate.y - 4)
-            if match.phase != Phase.AIMING or worm.x == crate.x:
-                self._stage = "done"
-                return True
-        enemies = [w for w in match.world.worms if w.alive and w.team_index != worm.team_index]
-        if enemies and match.is_available(jetpack):
-            target = min(enemies, key=lambda w: abs(w.x - worm.x))
-            if abs(target.x - worm.x) < 250:
-                return False
-            match.select_weapon_key("jetpack")
-            match.fire_direct()
-            if worm.jetpack > 0:
-                self._stage = "jet"
-                self._jet_time = 0.0
-                self._jet_dir = 1 if target.x > worm.x else -1
-                return True
-        return False
+        forced = get_weapon(self.force) if self.force else None
+        tool_kinds = (AIKind.REPOSITION, AIKind.MODIFIER)
+        if forced is not None and forced.ai is not None and forced.ai.kind not in tool_kinds:
+            plan = yield from plan_turn(
+                match, only=forced.key, jitter=self._jitter, brain=self.brain
+            )
+            if plan.score > 0:
+                return plan
+        return (yield from plan_turn(match, jitter=self._jitter, brain=self.brain))
 
-    def _jet(self, dt: float) -> None:
-        """Fly about two seconds towards the enemy, land, then plan the shot again."""
+    def _forced_shot(self) -> str | None:
+        """The forced weapon if it is a shot the movement planner can rate cheaply."""
+        forced = get_weapon(self.force) if self.force else None
+        cheap = (AIKind.MELEE, AIKind.PLACED, AIKind.DIRECT, AIKind.SIMULATE)
+        if forced is None or forced.ai is None:
+            return None
+        if forced.ai.kind not in cheap and forced.ai.scorer not in CHEAP_SCORERS:
+            return None
+        return forced.key if self.match.is_available(forced) else None
+
+    def _forced_tool(self) -> str | None:
+        forced = get_weapon(self.force) if self.force else None
+        if forced is None or forced.ai is None:
+            return None
+        return forced.key if forced.ai.kind in (AIKind.REPOSITION, AIKind.MODIFIER) else None
+
+    def _accept_shot(self, plan: ShotPlan) -> None:
         match = self.match
-        worm = match.active_worm
-        self._jet_time += dt
-        if self._jet_time < 2.0 and worm.jetpack > 0:
-            if self._jet_time < 0.7 or worm.vy > 40:
-                match.aim(AIM_SPEED * dt)  # climb / hold height
-            match.move(self._jet_dir, dt)
+        if plan.score == -math.inf and match.shots_left == 0:
+            match.skip_turn()  # nothing useful to do (e.g. only tools allowed)
+            self._stage = "done"
             return
-        if not worm.grounded:
-            return  # glide down (no thrust) until landing
-        if worm.jetpack > 0:
-            match.select_weapon_key("jetpack")
-            match.fire_direct()  # switch off (free)
-        self._stage = "think_shot"
-        self._planner = plan_turn(match, jitter=self._jitter, brain=self.brain)
-        self.thinking = True
+        weapon = get_weapon(plan.weapon_key)
+        noise = self.noise
+        laser = "lasersight" in match.turn_mods and weapon.ai is not None
+        if laser and weapon.ai.kind == AIKind.DIRECT:  # type: ignore[union-attr]
+            noise = 0.0  # the laser shows exactly where the shot goes
+        plan.aim = max(AIM_MIN, min(AIM_MAX, plan.aim + self.rng.gauss(0, noise)))
+        plan.power = max(0.1, min(1.0, plan.power + self.rng.gauss(0, noise)))
+        self._plan = plan
+        self._stage = "shoot"
+        self._delay = 0.6
+        self.thinking = False
+
+    def _after_tool(self, result: str) -> None:
+        """Continue after a tool step: keep the shot, plan it again, move again or stop."""
+        if result == "running":
+            return
+        self._runner = None
+        if result == "shoot" and self._pending is not None:
+            self._accept_shot(self._pending)
+        elif result == "shot":
+            self._stage = "think_shot"
+            self._planner = self._planned_shot()
+            self.thinking = True
+        elif result == "move":
+            self._plan_movement()
+        else:
+            self._stage = "done"
+            self.thinking = False
 
     def _think(self) -> object | None:
         assert self._planner is not None
@@ -833,7 +1068,7 @@ class AIController:
     def _finish_move(self) -> None:
         self._route = []
         self._stage = "think_shot"
-        self._planner = plan_turn(self.match, jitter=self._jitter, brain=self.brain)
+        self._planner = self._planned_shot()
         self.thinking = True
 
     def _move(self, dt: float) -> None:
@@ -902,6 +1137,22 @@ class AIController:
             match.release_charge()  # the charge frame closest to the planned power
             self._stage = "done"
 
+    def _steer(self, actor: Actor) -> None:
+        """Turn a steerable flier towards the nearest enemy (it explodes on contact)."""
+        match = self.match
+        worm = match.active_worm
+        enemies = [w for w in match.world.worms if w.alive and w.team_index != worm.team_index]
+        if not enemies:
+            return
+        target = min(enemies, key=lambda e: math.hypot(e.x - actor.x, e.y - actor.y))
+        if math.hypot(target.x - actor.x, target.y - actor.y) < actor.blast * 0.6:
+            match.trigger()  # close enough: go off before circling past the target
+            return
+        wanted = math.atan2(target.y - actor.y, target.x - actor.x)
+        difference = (wanted - actor.angle + math.pi) % (2 * math.pi) - math.pi
+        if abs(difference) > STEER_TOLERANCE:
+            match.move(1 if difference > 0 else -1, SIM_DT)
+
     def _retreat(self, dt: float) -> None:
         """After the shot: walk (and once jump) away from fused explosives nearby."""
         match = self.match
@@ -910,11 +1161,18 @@ class AIController:
         if not worm.alive:
             return
         actor = match.controlled_actor
+        if actor is not None and actor.steerable:
+            self._steer(actor)  # rocket sheep: fly towards the nearest enemy
+            return
         if actor is not None and not actor.steerable:
             reach = actor.radius + WORM_RADIUS + 6
             near = [w for w in world.worms if w.alive and w.team_index != worm.team_index]
             if any(math.hypot(w.x - actor.x, w.y - actor.y) <= reach for w in near):
                 match.trigger()  # the sheep reached an enemy
+            elif actor.kind == "balloon" and any(
+                abs(w.x - actor.x) < actor.blast * 0.4 and w.y > actor.y for w in near
+            ):
+                match.trigger()  # the balloon floats above an enemy: drop the bomb
         dangers = [(p.x, p.y) for p in world.projectiles if p.fuse is not None]
         dangers += [(a.x, a.y) for a in world.actors if a.blast > 0]
         dangers += [

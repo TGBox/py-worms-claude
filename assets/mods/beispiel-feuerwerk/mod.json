@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "id": "beispiel-feuerwerk",
+  "name": "Feuerwerk-Paket (Beispiel)",
+  "version": "1.0.0",
+  "author": "py-worms-claude",
+  "weapons": [
+    {
+      "key": "rakete",
+      "name": "Silvesterrakete",
+      "category": "Verrückt",
+      "aim": "charged",
+      "behavior": "cluster",
+      "params": {
+        "radius": 24,
+        "damage": 20,
+        "wind": 0.8,
+        "children": 6,
+        "child_radius": 16,
+        "child_damage": 10,
+        "child_speed": 210,
+        "ai_radius": 40,
+        "ai_damage": 38
+      },
+      "ai": {"kind": "simulate"},
+      "icon": "rakete.png",
+      "ammo": 2,
+      "delay": 1,
+      "crate_weight": 2
+    },
+    {
+      "key": "boeller",
+      "name": "Böller",
+      "category": "Artillerie",
+      "aim": "charged",
+      "behavior": "ballistic",
+      "params": {"radius": 24, "damage": 30, "fuse": 2.0, "bounce": 0.5},
+      "ai": {"kind": "simulate"},
+      "icon": "boeller.png",
+      "ammo": 3,
+      "crate_weight": 3
+    },
+    {
+      "key": "wunderkerze",
+      "name": "Wunderkerze",
+      "category": "Gewehre",
+      "aim": "angle",
+      "behavior": "hitscan",
+      "params": {"range": 320, "radius": 9, "damage": 18},
+      "shots": 2,
+      "ai": {"kind": "direct"},
+      "icon": "wunderkerze.png",
+      "ammo": 2,
+      "crate_weight": 2
+    }
+  ]
+}

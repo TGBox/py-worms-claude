@@ -92,6 +92,8 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 - **Handicap** pro Team (Gesundheit, Zugzeit, Bonus-Superwaffe) und **12 Erfolge**
 - **Fernpartien per Datei:** Zug machen, `.wurmzug`-Datei verschicken, der Gegner spielt weiter –
   ohne Server
+- **LAN-Spiel:** bis zu 4 Rechner im selben Netzwerk, KI-Teams füllen auf. Spiele werden im
+  Netzwerk gefunden; wer die Verbindung verliert, kommt wieder rein
 - **Spielgefühl:** Bildschirmwackeln, Trefferstopp, Erdbrocken, Wellen; Zug-Bilanz nach jedem Zug;
   Optionen für Effekte, HUD und Tastenbelegung
 - **Balance-Labor:** `uv run tournament` spielt KI-Partien ohne Grafik (Stufe „schwer“, alle Kerne)
@@ -148,6 +150,29 @@ Wasserspiegel. Bis zu 50 Schritte lassen sich mit Strg+Z/Strg+Y rückgängig mac
 Strg+S speichert die Karte als Ordner `maps/<name>/` im Nutzerdatenordner (`terrain.png`,
 `indestructible.png`, `map.json`, siehe ADR-0005), F5 startet direkt ein Testspiel.
 
+## Im LAN spielen
+
+1. Ein Rechner wählt **LAN-Spiel → Spiel eröffnen**. Teams, Karte und Schema kommen aus
+   „Battle einrichten“. Oben steht die eigene Adresse (z. B. `192.168.178.20`).
+2. Die anderen wählen **LAN-Spiel**. Das Spiel erscheint nach ein bis zwei Sekunden in der Liste,
+   sonst die Adresse unter „Adresse eingeben“ eintippen.
+3. Jeder Mitspieler wählt ein freies Team und meldet sich **bereit**. Der Gastgeber kann Teams auch
+   selbst verteilen (Links/Rechts). KI-Teams rechnet der Gastgeber.
+4. Der Gastgeber startet. Wer am Zug ist, steuert ohne Verzögerung, die anderen schauen live zu.
+
+Gut zu wissen:
+
+- Alle Rechner brauchen dieselbe Spielversion und dieselben Mods. Eigene Karten müssen überall
+  liegen, sonst gibt es vor dem Start eine Meldung.
+- Windows fragt beim ersten Eröffnen nach der Firewall: „Zugriff zulassen“ für private
+  Netzwerke. Benutzt werden TCP 47820 (Spiel) und UDP 47821 (Suche).
+- Fällt ein Mitspieler raus, spielt die KI sein Team weiter. Mit demselben Namen kommt er über
+  die Liste zurück und steuert ab dem nächsten Zug wieder selbst.
+- Laufen die Rechner auseinander („Abweichung“) oder ist der Gastgeber weg, speichert **S** die
+  Partie als Zugdatei. Dann geht es unter „Fernpartien“ weiter.
+- Ohne zweiten Rechner testen: `uv run net-sim --games 20` spielt Partien mit Gastgeber und zwei
+  Mitspielern in einem Prozess (Latenz einstellbar, `--rejoin`, `--tcp`).
+
 ## Schnellstart
 
 Voraussetzung: [uv](https://docs.astral.sh/uv/)
@@ -171,7 +196,36 @@ uv run lint
 
 # Standalone-Executable bauen (PyInstaller)
 uv run build
+
+# Start-Check eines Builds: Menü, dann 20 s KI-Partie, Exit-Code 0 = in Ordnung
+uv run main --smoke 20
 ```
+
+## Leistung
+
+`uv run bench` misst ohne Fenster, wie lange ein Bild dauert (Simulation und Grafik getrennt),
+und wie lange die KI pro Zug nachdenkt. Szenarien: `standard`, `gedraenge` (8 × 8 Würmer),
+`luftschlag` (viele Explosionen) und `ki`. Mit `--out bench.json` entsteht eine JSON-Datei.
+
+```bash
+uv run bench --scenario standard --teams 4 --worms 4 --seconds 60 --render
+```
+
+Referenzmaschine: Arbeitsrechner mit AMD Ryzen 7 7700X, gemessen am 2026-12-21 in einer Linux-VM
+auf diesem Rechner (4 Kerne, Python 3.11, Grafik in eine Fläche ohne Bildschirmausgabe).
+Ziel: 95 % der Bilder unter 16,7 ms (60 FPS).
+
+| Szenario | Physik | Bild p50 / p95 (ms) | Simulation p95 (ms) | Grafik p95 (ms) | KI-Zug p50 / max (s) |
+| --- | --- | --- | --- | --- | --- |
+| standard, 4 × 4 | Rust | 0,76 / 1,81 | 0,99 | 0,94 | – |
+| standard, 4 × 4 | Python | 0,77 / 9,23 | 8,14 | 0,97 | – |
+| gedraenge, 8 × 8 | Rust | 1,15 / 2,92 | 1,75 | 1,42 | – |
+| luftschlag, 4 × 4 | Rust | 1,57 / 2,16 | 0,47 | 1,77 | – |
+| ki, 4 × 4 | Rust | – | – | – | 0,079 / 0,156 |
+| ki, 4 × 4 | Python | – | – | – | 0,562 / 0,999 |
+
+Das Ziel ist in allen Szenarien erreicht, auch ohne Rust-Kernel. Ohne Kernel denkt die KI etwa
+siebenmal länger, das bleibt aber unter einer Sekunde pro Zug.
 
 ## Projektstruktur
 
@@ -216,8 +270,9 @@ py-worms-claude/
 │   │   ├── world.py       # Bewegung, Explosionen, Kettenreaktionen, Objekte, Feuer
 │   │   ├── match.py       # Rundenablauf, Teams, Sieg, Eingabeprotokoll, Replay
 │   │   └── ai.py          # KI-Gegner
+│   ├── net/            # LAN: Protokoll, Verbindungen, Lockstep, Gastgeber, Client, Suche, net-sim
 │   ├── render/         # pygame-Darstellung (Terrain, Welt, Wurm-Animation, Waffen-Icons, Waffenmenü, HUD, Effekte, Kamera)
-│   ├── scenes/         # Menüs, Spielszene, Editor, Kampagne, Wiederholung, Zuschauermodus
+│   ├── scenes/         # Menüs, Spielszene, Editor, Kampagne, Wiederholung, Zuschauermodus, LAN
 │   ├── audio/          # Klang-Synthesizer und Sound-Player
 │   ├── gamepad.py      # Gamepad → Tastenbelegung
 │   ├── maps.py         # Karten laden (Zufall oder PNG)
@@ -233,6 +288,8 @@ py-worms-claude/
     ├── test_performance.py # Leistungsbudget der Simulation
     ├── test_movement.py    # Sprünge, Wurm-Zustände, Kollisionsmodi, KI-Bewegung
     ├── test_native.py      # Parität Rust-Kernel ↔ Python (bitgenau)
+    ├── test_net.py         # LAN: Protokoll, Sockets, Lobby, Lockstep, Abweichung, Wiederbeitritt
+    ├── test_lan_scenes.py  # LAN-Menü, Lobbys und Spielszene ohne Fenster
     ├── test_weapons.py     # Waffen-Welle 1: ein Logiktest pro Waffe, Zünder, Werkzeuge
     ├── test_ai_weapons.py  # KI mit den neuen Waffen, Rückzug, Waffenvielfalt
     ├── test_objects.py     # Minen, Fässer, Feuer, Kisten, Kettenreaktionen, Platzierung

@@ -1,6 +1,7 @@
 """Balance lab: headless AI-versus-AI tournaments with per-weapon statistics (plan 3b.2, B.7).
 
     uv run tournament --games 200 --seed 1 --scheme Standard --teams 2 --worms 3 --out turnier
+    uv run tournament --lab --games-per-weapon 20 --out labor   (balance lab, plan 2 B.3)
 
 Writes <out>.csv (one row per weapon) and <out>.md (summary with the balance corridors of 3b.3).
 """
@@ -22,7 +23,7 @@ from src.core.mapgen import generate_terrain
 from src.core.match import Match, Phase, TeamConfig
 from src.core.scheme import GameScheme, load_scheme_by_name
 from src.core.stats import WeaponStats
-from src.core.weapons import all_weapons, get_weapon
+from src.core.weapons import AIKind, all_weapons, get_weapon
 
 TEAM_COLORS = [(244, 63, 94), (56, 189, 248), (250, 204, 21), (74, 222, 128)]
 MAX_TURNS = 60
@@ -136,11 +137,13 @@ def merge(results: Iterable[GameResult]) -> dict[str, WeaponStats]:
 
 
 def _is_weapon(key: str) -> bool:
+    """A real weapon (not a map object, tool or turn modifier: they deal no damage)."""
     try:
-        get_weapon(key)
+        weapon = get_weapon(key)
     except KeyError:
         return False
-    return True
+    tools = (AIKind.REPOSITION, AIKind.MODIFIER)
+    return weapon.ai is None or weapon.ai.kind not in tools
 
 
 def judge(results: list[GameResult]) -> dict[str, object]:
@@ -300,20 +303,41 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", default="turnier")
     parser.add_argument("--difficulty", nargs="*", default=[], help="KI-Stufe pro Team")
     parser.add_argument("--personality", nargs="*", default=[], help="Persönlichkeit pro Team")
+    parser.add_argument("--lab", action="store_true", help="Waffenlabor: jede Waffe gezielt")
+    parser.add_argument("--games-per-weapon", type=int, default=20)
+    parser.add_argument("--weapons", default="", help="Labor: Komma-Liste (leer = alle)")
     args = parser.parse_args(argv)
     import os
 
     workers = args.workers or max(1, os.cpu_count() or 1)
+    from src.core import mods
+
+    active = mods.activate_saved()  # mod weapons (workshop) can be measured too (14.7)
+    if active:
+        print("Aktive Mods: " + ", ".join(m.label for m in active))
+    if args.lab:
+        from src import lab
+
+        keys = [k for k in args.weapons.split(",") if k] or lab.lab_weapons()
+        start = time.perf_counter()
+        rows = lab.run_lab(keys, args.games_per_weapon, args.seed, args.worms, workers, True)
+        seconds = time.perf_counter() - start
+        # Append the suffix: names like "labor-1.2" must not lose their version number.
+        out = Path(args.out if args.out.endswith(".md") else f"{args.out}.md")
+        lab.write_lab_markdown(out, rows, args.games_per_weapon, seconds)
+        print(f"Fertig in {seconds:.0f} s: {out}")
+        return
     settings = Settings(
         args.scheme, args.teams, args.worms, tuple(args.difficulty), tuple(args.personality)
     )
     start = time.perf_counter()
     results = run_tournament(args.games, args.seed, settings, workers, progress=True)
     seconds = time.perf_counter() - start
-    out = Path(args.out)
-    write_csv(out.with_suffix(".csv"), results)
-    write_markdown(out.with_suffix(".md"), results, settings, seconds)
-    print(f"Fertig in {seconds:.0f} s: {out.with_suffix('.csv')}, {out.with_suffix('.md')}")
+    base = args.out.removesuffix(".md")  # "turnier-1.2" keeps its version number
+    csv_path, md_path = Path(f"{base}.csv"), Path(f"{base}.md")
+    write_csv(csv_path, results)
+    write_markdown(md_path, results, settings, seconds)
+    print(f"Fertig in {seconds:.0f} s: {csv_path}, {md_path}")
 
 
 if __name__ == "__main__":

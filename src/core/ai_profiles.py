@@ -28,8 +28,11 @@ class AIProfile:
     nearest_only: bool  # only shoots at the nearest enemy
     kill_bonus: float  # multiplier on the kill bonus
     think_steps: int  # candidates evaluated per frame
+    tools: frozenset[str] = frozenset()  # tools and modifiers the level uses (plan 2, B.2.4)
 
     def knows(self, weapon: WeaponDef) -> bool:
+        if weapon.category == Category.TOOL:
+            return weapon.key in self.tools
         if self.knowledge >= 4:
             return True
         if weapon.key in ("bazooka", "grenade"):
@@ -45,6 +48,23 @@ class AIProfile:
             return True
         return weapon.category in allowed
 
+
+HEAVY_DAMAGE = 50  # "big single hit" for the avenger's preference
+FIRE_WEAPONS = frozenset({"molotov", "napalm", "firepunch"})  # the pyromaniac's favourites
+MEDIUM_TOOLS = frozenset({"teleport", "parachute", "girder"})  # plan 2, C.3.3
+ALL_TOOLS = MEDIUM_TOOLS | {
+    "rope",
+    "bungee",
+    "jetpack",
+    "blowtorch",
+    "jackhammer",
+    "drill",
+    "lowgravity",
+    "doubledamage",
+    "fastwalk",
+    "lasersight",
+    "selectworm",
+}
 
 PROFILES = {
     "anfaenger": AIProfile(
@@ -65,6 +85,7 @@ PROFILES = {
         False,
         1.0,
         40,
+        MEDIUM_TOOLS,
     ),
     "schwer": AIProfile(
         "schwer",
@@ -78,6 +99,7 @@ PROFILES = {
         False,
         1.5,
         60,
+        ALL_TOOLS,
     ),
     "experte": AIProfile(
         "experte",
@@ -91,6 +113,7 @@ PROFILES = {
         False,
         2.0,
         80,
+        ALL_TOOLS,
     ),
 }
 
@@ -107,13 +130,18 @@ class Personality:
     move_cost: float = 1.0
     crate_value: float = 0.0  # score per crate reached by walking
     retreat: float = 1.0  # retreat distance factor
+    special_bonus: float = 1.0  # special weapons and fire (plan 2, 12.9)
+    tool_bonus: float = 1.0  # gain of repositioning tools (moving into cover)
+    heavy_bonus: float = 1.0  # weapons with a big single hit (>= HEAVY_DAMAGE)
 
 
 PERSONALITY_PROFILES = {
     "ausgewogen": Personality("ausgewogen"),
-    "pyromane": Personality("pyromane", barrel_bonus=1.4, cluster_bonus=1.2),
-    "feigling": Personality("feigling", self_penalty=3.0, keep_distance=300.0, retreat=1.8),
-    "raecher": Personality("raecher", revenge_bonus=1.5),
+    "pyromane": Personality("pyromane", barrel_bonus=1.4, cluster_bonus=1.2, special_bonus=1.3),
+    "feigling": Personality(
+        "feigling", self_penalty=3.0, keep_distance=300.0, retreat=1.8, tool_bonus=1.5
+    ),
+    "raecher": Personality("raecher", revenge_bonus=1.5, heavy_bonus=1.25),
     "draufgaenger": Personality("draufgaenger", close_bonus=1.3, move_cost=0.5),
     "sammler": Personality("sammler", crate_value=25.0),
 }

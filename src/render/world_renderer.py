@@ -20,6 +20,7 @@ from src.render.worm_animator import WormAnimator
 from src.settings import COLOR_TEXT
 
 PARALLAX = 0.35
+WORM_CULL_MARGIN = 60  # px around the view in which worms are still drawn (hats, labels)
 
 
 def _vertical_gradient(
@@ -48,6 +49,7 @@ class WorldRenderer:
         self.water.fill((*self.palette.water, 210 if match.scheme.terrain.theme == "lava" else 190))
         self.time = 0.0
         self.animator = WormAnimator(match)
+        self._chunk_pictures: dict[int, pygame.Surface] = {}  # falling chunks (phase 13)
 
     def _build_mountains(self) -> pygame.Surface:
         world_width = self.match.world.terrain.width
@@ -81,6 +83,7 @@ class WorldRenderer:
 
         self.terrain_view.sync()
         canvas.blit(self.terrain_view.surface, (-round(camera.x), -round(camera.y)))
+        self._draw_chunks(canvas, camera)
 
         for obj in world.objects:
             self._draw_object(canvas, camera, obj)
@@ -91,6 +94,8 @@ class WorldRenderer:
                 if worm.parachute and not worm.grounded and worm.vy > 0:
                     self._draw_parachute(canvas, camera.to_screen(worm.x, worm.y - 4), 1.0)
                 self._draw_tools(canvas, camera, effects, worm)
+                if not camera.visible(worm.x, worm.y, WORM_CULL_MARGIN):
+                    continue  # off screen: skip the body (64 worms cost ~3 ms per frame)
                 self.animator.draw(canvas, camera, worm)
                 if worm.frog:  # Verwandlungsstab: frog eyes on top
                     fx, fy = camera.to_screen(worm.x, worm.y - 9)
@@ -108,7 +113,7 @@ class WorldRenderer:
         self._draw_aim(canvas, camera)
         self._draw_water(canvas, camera, effects)
         for worm in world.worms:
-            if worm.alive:
+            if worm.alive and camera.visible(worm.x, worm.y, WORM_CULL_MARGIN):
                 self._draw_label(canvas, camera, worm)
 
     def _draw_projectile(
@@ -222,6 +227,22 @@ class WorldRenderer:
         pygame.draw.circle(canvas, (90, 170, 255), (sx, sy), pulse, 2)
         pygame.draw.line(canvas, (90, 170, 255), (sx - 16, sy), (sx + 16, sy), 1)
         pygame.draw.line(canvas, (90, 170, 255), (sx, sy - 16), (sx, sy + 16), 1)
+
+    def _draw_chunks(self, canvas: pygame.Surface, camera: Camera) -> None:
+        chunks = self.match.world.chunks
+        if not chunks and not self._chunk_pictures:
+            return
+        alive = {id(chunk) for chunk in chunks}
+        for key in [k for k in self._chunk_pictures if k not in alive]:
+            del self._chunk_pictures[key]
+        for chunk in chunks:
+            picture = self._chunk_pictures.get(id(chunk))
+            if picture is None:
+                picture = self.terrain_view.chunk_surface(
+                    chunk.mask, chunk.width, chunk.height, chunk.origin_x, chunk.origin_y
+                )
+                self._chunk_pictures[id(chunk)] = picture
+            canvas.blit(picture, camera.to_screen(chunk.x, chunk.y))
 
     def _draw_label(self, canvas: pygame.Surface, camera: Camera, worm: Worm) -> None:
         sx, sy = camera.to_screen(worm.x, worm.y)

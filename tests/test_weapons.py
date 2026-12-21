@@ -85,13 +85,15 @@ def test_catalog_has_wave_one() -> None:
         "parachute",
     }
     assert wave_one <= keys
-    # Tools are steered by the AI controller itself (Phase 6.4), not through hints; other
-    # weapons without a hint name the reason in params["ai_skip"] (Phase 7).
-    from src.core.weapons import Category
+    # Plan 2, phase 12: every weapon has an AI hint except giving up and skipping the turn;
+    # special hints name a registered scorer.
+    from src.core.ai_scorers import scorer_keys
+    from src.core.weapons import AIKind
 
     for weapon in all_weapons():
-        skipped = weapon.category == Category.TOOL or bool(weapon.param("ai_skip"))
-        assert (weapon.ai is None) == skipped, weapon.key
+        assert (weapon.ai is None) == (weapon.key in ("skipgo", "surrender")), weapon.key
+        if weapon.ai is not None and weapon.ai.kind == AIKind.SPECIAL:
+            assert weapon.ai.scorer in scorer_keys(), weapon.key
 
 
 # --------------------------------------------------------------------- artillery
