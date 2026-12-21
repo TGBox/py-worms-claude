@@ -10,6 +10,16 @@ from src.core import native
 from src.core.geometry import CIRCLE_POINTS
 
 AIR, SOIL, HARD = 0, 1, 2
+LOOSE_BUFFER = 65536  # first output size for wk_find_loose (grows on demand)
+_buffers: dict[int, ctypes.Array] = {}
+
+
+def _int_buffer(size: int) -> ctypes.Array:
+    """Reusable int32 output buffer for the kernel (allocating 600k ints per crater is slow)."""
+    buffer = _buffers.get(size)
+    if buffer is None:
+        buffer = _buffers[size] = (ctypes.c_int32 * size)()
+    return buffer
 
 
 class Terrain:
@@ -134,10 +144,11 @@ class Terrain:
     def find_loose(self, seeds: list[tuple[int, int]], max_pixels: int) -> list[list[int]]:
         """Solid components reachable from the seeds that hang in the air (plan 2, B.4.2).
 
-        Flood fill over solid cells (4-neighbourhood: left, right, up, down). A component is
-        anchored when it touches the left, right or bottom edge, hard material, an earlier
-        anchored component or grows beyond `max_pixels`. Returns the loose components as sorted
-        flat indices, in seed order. The Rust kernel (`wk_find_loose`) is bit-identical.
+        Depth-first fill over solid cells (4-neighbourhood, pushed left, right, up, down, so it
+        dives down first). A component is anchored when it touches the left, right or bottom
+        edge, hard material, an earlier anchored component or grows beyond `max_pixels`.
+        Returns the loose components as sorted flat indices, in seed order. The Rust kernel
+        (`wk_find_loose`) is bit-identical.
         """
         if not seeds:
             return []
@@ -155,13 +166,11 @@ class Terrain:
             if data[start] == AIR or marks[start]:
                 continue
             marks[start] = 1
-            queue = [start]
+            stack = [start]  # depth first: the fill dives down and finds the ground quickly
             component: list[int] = []
-            head = 0
             anchored = False
-            while head < len(queue):
-                cell = queue[head]
-                head += 1
+            while stack:
+                cell = stack.pop()
                 component.append(cell)
                 x, y = cell % width, cell // width
                 if x == 0 or x == width - 1 or y == height - 1 or data[cell] == HARD:
@@ -177,13 +186,15 @@ class Terrain:
                     mark = marks[neighbour]
                     if mark == 0:
                         marks[neighbour] = 1
-                        queue.append(neighbour)
+                        stack.append(neighbour)
                     elif mark == 2:
                         touches_done = True
                 if touches_done:
                     anchored = True
                     break
-            for cell in queue:
+            for cell in component:
+                marks[cell] = 2
+            for cell in stack:
                 marks[cell] = 2
             if not anchored:
                 loose.append(sorted(component))
@@ -194,11 +205,23 @@ class Terrain:
     ) -> list[list[int]]:
         flat = [value for seed in seeds for value in seed]
         seed_array = (ctypes.c_int32 * len(flat))(*flat)
-        capacity = min(self.width * self.height, len(seeds) * (max_pixels + 1)) + len(seeds)
-        out = (ctypes.c_int32 * capacity)()
-        count = kernel.wk_find_loose(  # type: ignore[attr-defined]
-            self.address, self.width, self.height, seed_array, len(seeds), max_pixels, out, capacity
-        )
+        largest = min(self.width * self.height, len(seeds) * (max_pixels + 1)) + len(seeds)
+        capacity = min(largest, LOOSE_BUFFER)
+        while True:  # usually nothing is loose: start small, grow only when the kernel asks
+            out = _int_buffer(capacity)
+            count = kernel.wk_find_loose(  # type: ignore[attr-defined]
+                self.address,
+                self.width,
+                self.height,
+                seed_array,
+                len(seeds),
+                max_pixels,
+                out,
+                capacity,
+            )
+            if count >= 0 or capacity >= largest:
+                break
+            capacity = largest
         loose: list[list[int]] = []
         position = 0
         for _ in range(count):
