@@ -54,6 +54,9 @@ MIN_HIT_CHANCE = 0.35
 MELEE_AIMS = (0.25, 0.55, 0.85)  # launch angles tried for bats (fixed-angle melee uses its own)
 FLING_TIME = 3.0  # s simulated after a melee hit (water, fall damage)
 STEER_TOLERANCE = 0.05  # rad: a steered flier keeps its course within this angle
+COLLAPSE_PROBES = ((-100.0, 16.0), (-60.0, 16.0), (60.0, 16.0), (100.0, 16.0), (0.0, 44.0))
+COLLAPSE_PROBE_RADIUS = 30
+COLLAPSE_BONUS = 25.0  # an enemy whose ground falls away (experte only)
 CHEAP_SCORERS = ("wand", "mole", "balloon", "kamikaze")  # geometric: fine for move planning
 
 
@@ -277,6 +280,52 @@ def fling_outcome(
         return not worm.alive, world.dry_damage
 
 
+def collapse_spots(world: World, enemies: list[Worm]) -> list[tuple[float, float]]:
+    """Crater points that would cut the ground under an enemy loose (plan 2, 13.7).
+
+    Tries a few points below and beside each enemy: carves temporarily (restoring the grid
+    afterwards, nothing is logged) and asks `find_loose` whether the enemy's footing falls.
+    """
+    mode = world.collapse_override or world.scheme.terrain.collapse
+    if mode == "aus" or world.scheme.terrain.indestructible:
+        return []
+    from src.core.constants import COLLAPSE_MAX_PIXELS, COLLAPSE_SMALL
+
+    limit = COLLAPSE_SMALL if mode == "klein" else COLLAPSE_MAX_PIXELS
+    terrain = world.terrain
+    width, height = terrain.width, terrain.height
+    spots: list[tuple[float, float]] = []
+    for enemy in enemies:
+        foot_x, foot_y = int(enemy.x), int(enemy.y + WORM_RADIUS + 2)
+        if (
+            not (0 <= foot_x < width and 0 <= foot_y < height)
+            or not terrain.data[foot_y * width + foot_x]
+        ):
+            continue
+        for dx, dy in COLLAPSE_PROBES:
+            cx, cy = enemy.x + dx, enemy.y + dy
+            x0, x1 = max(0, int(cx) - COLLAPSE_PROBE_RADIUS - 1), min(width, int(cx) + 32)
+            y0, y1 = max(0, int(cy) - COLLAPSE_PROBE_RADIUS - 1), min(height, int(cy) + 32)
+            saved = [bytes(terrain.data[y * width + x0 : y * width + x1]) for y in range(y0, y1)]
+            terrain._set_circle(cx, cy, COLLAPSE_PROBE_RADIUS, 0)
+            try:
+                ring = COLLAPSE_PROBE_RADIUS + 2
+                seeds = [
+                    (
+                        int(cx + dmath.cos(a / 8 * dmath.TWO_PI) * ring),
+                        int(cy + dmath.sin(a / 8 * dmath.TWO_PI) * ring),
+                    )
+                    for a in range(8)
+                ]
+                foot = foot_y * width + foot_x
+                if any(foot in chunk for chunk in terrain.find_loose(seeds, limit)):
+                    spots.append((cx, cy))
+            finally:
+                for row, line in zip(range(y0, y1), saved):
+                    terrain.data[row * width + x0 : row * width + x1] = line
+    return spots
+
+
 def weapon_value(weapon: WeaponDef, strength: float) -> tuple[float, float]:
     """(radius, damage) the AI scores a weapon with (cluster weapons use their AI estimate)."""
     radius = weapon.param("ai_radius", weapon.param("radius", 30))
@@ -319,6 +368,8 @@ def plan_turn(
             power_steps = list(level.powers)
         if level.nearest_only and enemies:
             enemies = [min(enemies, key=lambda e: math.hypot(e.x - shooter.x, e.y - shooter.y))]
+    expert = level is not None and level.key == "experte" and not charged_only
+    spots = collapse_spots(world, enemies) if expert else []
     ally_factor = level.ally_penalty / 1.5 if level else 1.0
     kill_factor = level.kill_bonus if level else 1.0
     wind_factor = level.wind_knowledge if level else 1.0
@@ -357,6 +408,10 @@ def plan_turn(
         for gx, gy in goals:  # a mission target (object to destroy) inside the blast
             if math.hypot(gx - x, gy - y) < radius + 6:
                 score = max(score, 0.0) + GOAL_SCORE
+        for sx, sy in spots:  # the blast cuts the ground under an enemy loose (13.7)
+            if radius >= COLLAPSE_PROBE_RADIUS * 0.8 and math.hypot(sx - x, sy - y) < radius * 0.5:
+                score = max(score, 0.0) + COLLAPSE_BONUS
+                break
         if score <= 0:
             return score
         if traits.barrel_bonus != 1.0 and any(

@@ -200,3 +200,19 @@ def test_erdrutsch_scheme_and_party_rule() -> None:
     world.terrain.carve_circle(110, 160, 14)
     world.update(1 / 60)
     assert len(world.chunks) == 1
+
+
+def test_expert_ai_knows_where_the_ground_falls_away() -> None:
+    """13.7: a crater below the enemy on the ledge would cut it loose; nothing is changed."""
+    from src.core.ai import collapse_spots
+    from src.core.constants import WORM_RADIUS
+    from src.core.entities import Worm
+
+    world = collapse_world()
+    enemy = world.add_worm(Worm("E", 1, x=200, y=150 - WORM_RADIUS - 1, grounded=True))
+    before = bytes(world.terrain.data)
+    spots = collapse_spots(world, [enemy])
+    assert spots
+    assert bytes(world.terrain.data) == before and not world.terrain.carved
+    world.scheme.terrain.collapse = "aus"
+    assert collapse_spots(world, [enemy]) == []
