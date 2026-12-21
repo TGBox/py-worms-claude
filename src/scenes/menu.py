@@ -93,6 +93,7 @@ class MainMenuScene(ListMenuScene):
             if medals
             else "Vier Kapitel, 24 Missionen",
             "daily": f"Heute: {TWISTS[daily.twist].split(':')[0]}{best_text}",
+            "lan": "Mehrere Rechner im selben Netzwerk",
             "tutorial": f"{lessons} von 8 Lektionen erledigt"
             if lessons
             else "Von den ersten Schritten bis zum Enterseil",
@@ -112,6 +113,7 @@ class MainMenuScene(ListMenuScene):
                     (item("Battle einrichten", self._setup), "setup", "normal"),
                     (item("Kampagne", self._campaign), "campaign", "normal"),
                     (item("Tägliche Herausforderung", self._daily), "daily", "normal"),
+                    (item("LAN-Spiel", self._lan), "lan", "normal"),
                     (item("Tutorial", self._tutorial), "tutorial", "normal"),
                 ],
             ),
@@ -211,6 +213,11 @@ class MainMenuScene(ListMenuScene):
 
     def _setup(self) -> None:
         self.next_scene = BattleSetupScene()
+
+    def _lan(self) -> None:
+        from src.scenes.lan_scene import LanMenuScene
+
+        self.next_scene = LanMenuScene()
 
     def _remote(self) -> None:
         from src.scenes.remote_scene import RemoteMenuScene
