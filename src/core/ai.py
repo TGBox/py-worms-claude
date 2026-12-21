@@ -254,7 +254,7 @@ def hit_chance(
         error = distance * 2.0 * level.noise + drift * (1.0 - level.wind_knowledge)
     else:
         return 1.0
-    target = radius + WORM_RADIUS + spread * distance * 0.5
+    target = radius + WORM_RADIUS + spread * distance * 0.25  # a cone forgives a little
     return max(MIN_HIT_CHANCE, min(1.0, target / (target + error)))
 
 
