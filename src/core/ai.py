@@ -5,10 +5,10 @@ import random
 from collections.abc import Generator
 from dataclasses import dataclass, replace
 
-from src.core import ai_profiles, native
+from src.core import ai_profiles, dmath, native
 from src.core.actors import Actor, simulate_walker
 from src.core.constants import AIM_MAX, AIM_MIN, AIM_SPEED, CHARGE_TIME, SIM_DT, WORM_RADIUS
-from src.core.entities import JumpKind, ObjectKind, Projectile, Worm
+from src.core.entities import JumpKind, ObjectKind, Projectile, Worm, WormState
 from src.core.match import Match, Phase
 from src.core.weapons import (
     AIKind,
@@ -47,6 +47,12 @@ WEAPON_JITTER = 0.12  # per-turn random preference per weapon (variety, determin
 GOAL_SCORE = 60.0  # bonus for hitting a mission target (Phase 9)
 RETREAT_DANGER = 120.0  # px: the AI walks away from fused explosives closer than this
 ESCAPE_JUMPS = (("forward", False), ("backflip", True), ("high", False))
+# Hit chance (plan 2, B.2.5): planned shots are rated as if they landed exactly, but aim noise
+# and misjudged wind make far ballistic shots miss more often than instant ones.
+TYPICAL_SPEED = 320.0  # px/s: average projectile speed for flight-time estimates
+MIN_HIT_CHANCE = 0.35
+MELEE_AIMS = (0.25, 0.55, 0.85)  # launch angles tried for bats (fixed-angle melee uses its own)
+FLING_TIME = 3.0  # s simulated after a melee hit (water, fall damage)
 
 
 @dataclass
@@ -215,6 +221,53 @@ def has_line_of_sight(world: World, x0: float, y0: float, x1: float, y1: float) 
     return True
 
 
+def hit_chance(
+    world: World,
+    level: "ai_profiles.AIProfile | None",
+    kind: AIKind,
+    distance: float,
+    radius: float,
+    spread: float = 0.0,
+) -> float:
+    """Share of the planned value a shot is expected to bring (1.0 = always lands as planned).
+
+    Instant shots (DIRECT) only suffer from aim noise; ballistic ones also from power noise and
+    the wind the AI misjudges. `spread`: cone of multi-shot weapons (rad), which forgives aim
+    errors. Melee, placed, homing and walking weapons count as certain.
+    """
+    if level is None:
+        return 1.0
+    if kind == AIKind.DIRECT:
+        error = distance * level.noise
+    elif kind in (AIKind.SIMULATE, AIKind.TARGET_POINT):
+        flight = distance / TYPICAL_SPEED
+        drift = 0.5 * abs(world.wind) * world.wind_acceleration * flight * flight
+        error = distance * 2.0 * level.noise + drift * (1.0 - level.wind_knowledge)
+    else:
+        return 1.0
+    target = radius + WORM_RADIUS + spread * distance * 0.5
+    return max(MIN_HIT_CHANCE, min(1.0, target / (target + error)))
+
+
+def fling_outcome(
+    world: World, worm: Worm, weapon: WeaponDef, facing: int, aim: float
+) -> tuple[bool, int]:
+    """(drowned, fall damage) of a worm hit by a melee weapon, simulated without side effects."""
+    angle = weapon.param("angle")
+    angle = aim if angle is None else angle
+    impulse = weapon.param("impulse", 400)
+    with world.look_ahead(worm):
+        worm.vx = dmath.cos(angle) * facing * impulse / worm.mass
+        worm.vy = -dmath.sin(angle) * impulse / worm.mass
+        worm.grounded = False
+        worm.set_state(WormState.FALL)
+        for step in range(int(FLING_TIME / SIM_DT)):
+            world._update_worm(worm, SIM_DT)
+            if not worm.alive or (worm.grounded and step > 2):
+                break
+        return not worm.alive, world.dry_damage
+
+
 def weapon_value(weapon: WeaponDef, strength: float) -> tuple[float, float]:
     """(radius, damage) the AI scores a weapon with (cluster weapons use their AI estimate)."""
     radius = weapon.param("ai_radius", weapon.param("radius", 30))
@@ -380,6 +433,9 @@ def plan_turn(
                         if impact is None:
                             continue
                         score = rate(*impact, radius, damage, moved)
+                        if score > 0:
+                            far = math.hypot(impact[0] - shooter.x, impact[1] - shooter.y)
+                            score *= hit_chance(world, level, kind, far, radius)
                         consider(ShotPlan(weapon.key, facing, aim, power, score=score))
 
         elif kind == AIKind.HOMING:
@@ -421,11 +477,15 @@ def plan_turn(
                     continue
                 shots = weapon.shots_per_turn
                 score = shots * rate(enemy.x, enemy.y, radius, damage, moved)
+                if score > 0:
+                    spread = weapon.param("spread", 0.0)
+                    score *= hit_chance(world, level, kind, math.hypot(dx, dy), radius, spread)
                 consider(ShotPlan(weapon.key, facing, aim, score=score))
 
         elif kind == AIKind.MELEE:
             yield None
             reach = weapon.param("reach", 22) + 2
+            aims = MELEE_AIMS if weapon.aim == AimMode.ANGLE else (shooter.aim,)
             for facing in facings:
                 hits = [
                     w
@@ -438,19 +498,23 @@ def plan_turn(
                 ]
                 if not hits:
                     continue
-                score = 0.0
-                for worm in hits:
-                    kill = KILL_BONUS * kill_factor if damage >= worm.hp else 0.0
-                    value = damage * MELEE_BONUS + kill
-                    if worm is revenge:
-                        value *= traits.revenge_bonus
-                    if worm.team_index != team_index:
-                        score += value
-                    else:
-                        score -= ALLY_PENALTY * ally_factor * value
-                score *= traits.close_bonus
-                aim = 0.5 if weapon.aim == AimMode.ANGLE else shooter.aim
-                consider(ShotPlan(weapon.key, facing, aim, score=score))
+                for aim in aims:
+                    score = 0.0
+                    for worm in hits:
+                        # Knockback into the water or off a cliff is the real value of a bat.
+                        drowned, fall = fling_outcome(world, worm, weapon, facing, aim)
+                        dealt = damage + fall
+                        killed = drowned or dealt >= worm.hp
+                        kill = KILL_BONUS * kill_factor if killed else 0.0
+                        value = (worm.hp if drowned else dealt) * MELEE_BONUS + kill
+                        if worm is revenge:
+                            value *= traits.revenge_bonus
+                        if worm.team_index != team_index:
+                            score += value
+                        else:
+                            score -= ALLY_PENALTY * ally_factor * value
+                    score *= traits.close_bonus
+                    consider(ShotPlan(weapon.key, facing, aim, score=score))
 
         elif kind == AIKind.PLACED:
             yield None
@@ -497,7 +561,10 @@ def plan_turn(
                 projectiles = get_behavior(weapon.behavior).preview(context)
                 score = 0.0
                 for x, y in sim(world, projectiles):
-                    score += 0.5 * rate(x, y, radius, damage)
+                    value = 0.5 * rate(x, y, radius, damage)
+                    if value > 0:
+                        value *= hit_chance(world, level, kind, max(0.0, y), radius)
+                    score += value
                 yield None
                 consider(
                     ShotPlan(weapon.key, shooter.facing, shooter.aim, target_x=enemy.x, score=score)
