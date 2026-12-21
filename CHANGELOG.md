@@ -2,7 +2,8 @@
 
 ## SemVer v1.4.0
 
-- 2026-12-21 (434d2a0): feat(menu): add LAN-Spiel to the main menu
+- 2026-12-21 (1725460): test(lan): play a LAN match through the real lobbies and scenes
+- 2026-12-21 (7d1cf86): feat(menu): add LAN-Spiel to the main menu
 - 2026-12-21 (e71f5ed): feat(lan): add LAN menu, lobbies for host and client and the lockstep match scene
 - 2026-12-21 (b4d71b4): feat(net): send the map checksum so clients notice a different map
 - 2026-12-21 (2ae6652): feat(net): find LAN games by UDP broadcast announcements
