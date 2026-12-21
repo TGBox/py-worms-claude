@@ -61,11 +61,12 @@ def _configs(teams: int, level: str = "schwer") -> list:
     ]
 
 
-def _scheme(worms: int, scenario: str):
+def _scheme(worms: int, scenario: str, collapse: str = "aus"):
     from src.core.scheme import load_scheme_by_name
 
     scheme = load_scheme_by_name("Standard").copy()
     scheme.worms.count = worms
+    scheme.terrain.collapse = collapse
     scheme.turn.handover_time = 0
     if scenario == "luftschlag":
         scheme.crates.chance = 0.0
@@ -79,7 +80,15 @@ def _timed(update, dt: float) -> float:
     return time.perf_counter() - start
 
 
-def run_frames(scenario: str, teams: int, worms: int, seconds: float, render: bool, seed: int):
+def run_frames(
+    scenario: str,
+    teams: int,
+    worms: int,
+    seconds: float,
+    render: bool,
+    seed: int,
+    collapse: str = "aus",
+):
     """Frame/simulation/render times of a MatchScene driven at a fixed 60 Hz."""
     os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
     os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -95,7 +104,7 @@ def run_frames(scenario: str, teams: int, worms: int, seconds: float, render: bo
     pygame.init()
     pygame.display.set_mode((1, 1))
     canvas = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
-    scene = MatchScene(_configs(teams), RANDOM_MAP, _scheme(worms, scenario), seed)
+    scene = MatchScene(_configs(teams), RANDOM_MAP, _scheme(worms, scenario, collapse), seed)
     scene.sound.enabled = False
     match = scene.match
     rng = random.Random(seed)
@@ -118,7 +127,8 @@ def run_frames(scenario: str, teams: int, worms: int, seconds: float, render: bo
         samples.render.append((end - middle) * 1000)
         samples.frame.append((end - start) * 1000)
         if match.phase == Phase.GAME_OVER:
-            scene = MatchScene(_configs(teams), RANDOM_MAP, _scheme(worms, scenario), seed + frame)
+            scheme = _scheme(worms, scenario, collapse)
+            scene = MatchScene(_configs(teams), RANDOM_MAP, scheme, seed + frame)
             scene.sound.enabled = False
             match = scene.match
     return samples  # no pygame.quit(): cached fonts stay valid for later runs
@@ -168,7 +178,9 @@ def machine_info() -> dict:
     }
 
 
-def report(scenario: str, teams: int, worms: int, render: bool, samples: Samples) -> dict:
+def report(
+    scenario: str, teams: int, worms: int, render: bool, samples: Samples, collapse: str = "aus"
+) -> dict:
     from src.core import native
 
     result: dict = {
@@ -177,6 +189,7 @@ def report(scenario: str, teams: int, worms: int, render: bool, samples: Samples
         "teams": teams,
         "worms": worms,
         "render": render,
+        "collapse": collapse,
         "frames": len(samples.frame),
     }
     if samples.frame:
@@ -198,7 +211,9 @@ def report(scenario: str, teams: int, worms: int, render: bool, samples: Samples
 def table(result: dict) -> str:
     lines = [
         f"Szenario {result['scenario']} · {result['teams']} × {result['worms']} Würmer · "
-        f"Physik {result['backend']}" + (" · mit Grafik" if result.get("render") else "")
+        f"Physik {result['backend']}"
+        + (" · mit Grafik" if result.get("render") else "")
+        + (f" · Erdrutsch {result['collapse']}" if result.get("collapse", "aus") != "aus" else "")
     ]
     for key, label in (("frame_ms", "Bild"), ("sim_ms", "Simulation"), ("render_ms", "Grafik")):
         if key in result:
@@ -222,6 +237,7 @@ def run(
     seconds: float,
     render: bool,
     seed: int = 1,
+    collapse: str = "aus",
 ) -> dict:
     if scenario not in SCENARIOS:
         raise ValueError(f"Unbekanntes Szenario: {scenario}")
@@ -231,8 +247,8 @@ def run(
         samples = run_ai(teams, worms, seconds, seed)
         render = False
     else:
-        samples = run_frames(scenario, teams, worms, seconds, render, seed)
-    return report(scenario, teams, worms, render, samples)
+        samples = run_frames(scenario, teams, worms, seconds, render, seed, collapse)
+    return report(scenario, teams, worms, render, samples, collapse)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -243,9 +259,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--seconds", type=float, default=60.0, help="simulierte Sekunden")
     parser.add_argument("--render", action="store_true", help="Grafik mitmessen")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--collapse", choices=("aus", "klein", "voll"), default="aus")
     parser.add_argument("--out", default="", help="JSON-Datei (leer = keine)")
     args = parser.parse_args(argv)
-    result = run(args.scenario, args.teams, args.worms, args.seconds, args.render, args.seed)
+    result = run(
+        args.scenario, args.teams, args.worms, args.seconds, args.render, args.seed, args.collapse
+    )
     print(table(result))
     if args.out:
         Path(args.out).write_text(json.dumps(result, indent=2), encoding="utf-8")
