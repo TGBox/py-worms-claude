@@ -171,7 +171,36 @@ uv run lint
 
 # Standalone-Executable bauen (PyInstaller)
 uv run build
+
+# Start-Check eines Builds: Menü, dann 20 s KI-Partie, Exit-Code 0 = in Ordnung
+uv run main --smoke 20
 ```
+
+## Leistung
+
+`uv run bench` misst ohne Fenster, wie lange ein Bild dauert (Simulation und Grafik getrennt),
+und wie lange die KI pro Zug nachdenkt. Szenarien: `standard`, `gedraenge` (8 × 8 Würmer),
+`luftschlag` (viele Explosionen) und `ki`. Mit `--out bench.json` entsteht eine JSON-Datei.
+
+```bash
+uv run bench --scenario standard --teams 4 --worms 4 --seconds 60 --render
+```
+
+Referenzmaschine: Arbeitsrechner mit AMD Ryzen 7 7700X, gemessen am 2026-12-21 in einer Linux-VM
+auf diesem Rechner (4 Kerne, Python 3.11, Grafik in eine Fläche ohne Bildschirmausgabe).
+Ziel: 95 % der Bilder unter 16,7 ms (60 FPS).
+
+| Szenario | Physik | Bild p50 / p95 (ms) | Simulation p95 (ms) | Grafik p95 (ms) | KI-Zug p50 / max (s) |
+| --- | --- | --- | --- | --- | --- |
+| standard, 4 × 4 | Rust | 0,76 / 1,81 | 0,99 | 0,94 | – |
+| standard, 4 × 4 | Python | 0,77 / 9,23 | 8,14 | 0,97 | – |
+| gedraenge, 8 × 8 | Rust | 1,15 / 2,92 | 1,75 | 1,42 | – |
+| luftschlag, 4 × 4 | Rust | 1,57 / 2,16 | 0,47 | 1,77 | – |
+| ki, 4 × 4 | Rust | – | – | – | 0,079 / 0,156 |
+| ki, 4 × 4 | Python | – | – | – | 0,562 / 0,999 |
+
+Das Ziel ist in allen Szenarien erreicht, auch ohne Rust-Kernel. Ohne Kernel denkt die KI etwa
+siebenmal länger, das bleibt aber unter einer Sekunde pro Zug.
 
 ## Projektstruktur
 
