@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
-    from src.core.entities import Worm
+    from src.core.entities import Chunk, Worm
 
 QUEUE_LIMIT = 4096
 
@@ -61,6 +61,22 @@ class WormDied(Event):
 class Splash(Event):
     x: float
     y: float
+
+
+@dataclass(frozen=True, eq=False)
+class ChunkLoosened(Event):
+    """A loose piece of terrain was cut out of the grid and starts to fall (phase 13)."""
+
+    chunk: "Chunk"
+
+
+@dataclass(frozen=True, eq=False)
+class ChunkLanded(Event):
+    """A falling chunk was stamped back into the grid at its top-left corner (x, y)."""
+
+    chunk: "Chunk"
+    x: int
+    y: int
 
 
 @dataclass(frozen=True, eq=False)

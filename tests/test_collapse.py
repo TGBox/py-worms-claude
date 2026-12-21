@@ -1,7 +1,9 @@
 """Plan 2, phase 13: loose terrain chunks fall down (ASCII maps, physics, replays)."""
 
 from src.core import native
+from src.core.scheme import GameScheme
 from src.core.terrain import HARD, Terrain
+from src.core.world import World
 
 
 def loose(rows: list[str], seeds: list[tuple[int, int]], limit: int = 1000) -> list[int]:
@@ -60,3 +62,82 @@ def test_carving_records_craters_for_the_world() -> None:
     terrain = Terrain.from_rows(["#####", "#####"])
     terrain.carve_circle(2, 1, 1)
     assert terrain.craters == [(2, 1, 1)]
+
+
+# ------------------------------------------------------------------ world (13.4)
+def collapse_world(mode: str = "voll") -> World:
+    scheme = GameScheme()
+    scheme.terrain.water_level = 380
+    scheme.terrain.collapse = mode
+    scheme.crates.chance = 0.0
+    terrain = Terrain(400, 400)
+    for x in range(400):
+        terrain.fill_column(x, 300)
+    for y in range(150, 170):  # a ledge held by a thin neck to the left
+        for x in range(100, 220):
+            terrain.data[y * 400 + x] = 1
+    for y in range(150, 300):  # the pillar under the left end
+        for x in range(90, 104):
+            terrain.data[y * 400 + x] = 1
+    return World(terrain, scheme)
+
+
+def settle(world, seconds: float = 4.0) -> None:  # type: ignore[no-untyped-def]
+    for _ in range(int(seconds * 60)):
+        world.update(1 / 60)
+
+
+def test_cut_ledge_falls_and_lands_on_the_ground() -> None:
+    from src.core.events import ChunkLanded, ChunkLoosened
+
+    world = collapse_world()
+    events: list[object] = []
+    world.bus.subscribe(ChunkLoosened, events.append)
+    world.bus.subscribe(ChunkLanded, events.append)
+    world.terrain.carve_circle(110, 160, 14)  # cut the neck above the pillar
+    solid = world.terrain.solid_count()
+    world.update(1 / 60)
+    assert len(world.chunks) == 1 and not world.is_settled()
+    settle(world)
+    assert not world.chunks and world.is_settled()
+    assert [type(e).__name__ for e in events] == ["ChunkLoosened", "ChunkLanded"]
+    landed = events[1]
+    assert landed.y > 200  # type: ignore[attr-defined]
+    assert world.terrain.solid_count() == solid  # every cell is back in the grid
+
+
+def test_collapse_off_keeps_overhangs() -> None:
+    world = collapse_world("aus")
+    world.terrain.carve_circle(110, 160, 14)
+    world.update(1 / 60)
+    assert not world.chunks
+
+
+def test_small_collapse_keeps_big_chunks_hanging() -> None:
+    world = collapse_world("klein")  # the ledge has about 2000 px: still falls
+    world.terrain.carve_circle(110, 160, 14)
+    world.update(1 / 60)
+    assert len(world.chunks) == 1
+    assert world.chunks[0].pixels <= 2500
+
+
+def test_falling_chunk_hurts_and_pushes_a_worm() -> None:
+    from src.core.constants import WORM_RADIUS
+    from src.core.entities import Worm
+
+    world = collapse_world()
+    worm = world.add_worm(Worm("W", 0, x=180, y=300 - WORM_RADIUS - 1, grounded=True))
+    world.terrain.carve_circle(110, 160, 14)
+    settle(world)
+    assert worm.hp < 100
+    assert not world.terrain.circle_collides(worm.x, worm.y, WORM_RADIUS)  # not buried
+
+
+def test_chunk_in_the_water_disappears() -> None:
+    world = collapse_world()
+    for x in range(120, 260):  # open a hole down to the water under the ledge
+        for y in range(300, 400):
+            world.terrain.data[y * 400 + x] = 0
+    world.terrain.carve_circle(110, 160, 14)
+    settle(world, 6.0)
+    assert not world.chunks
