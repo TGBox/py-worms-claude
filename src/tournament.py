@@ -328,10 +328,11 @@ def main(argv: list[str] | None = None) -> None:
     start = time.perf_counter()
     results = run_tournament(args.games, args.seed, settings, workers, progress=True)
     seconds = time.perf_counter() - start
-    out = Path(args.out)
-    write_csv(out.with_suffix(".csv"), results)
-    write_markdown(out.with_suffix(".md"), results, settings, seconds)
-    print(f"Fertig in {seconds:.0f} s: {out.with_suffix('.csv')}, {out.with_suffix('.md')}")
+    base = args.out.removesuffix(".md")  # "turnier-1.2" keeps its version number
+    csv_path, md_path = Path(f"{base}.csv"), Path(f"{base}.md")
+    write_csv(csv_path, results)
+    write_markdown(md_path, results, settings, seconds)
+    print(f"Fertig in {seconds:.0f} s: {csv_path}, {md_path}")
 
 
 if __name__ == "__main__":
