@@ -217,8 +217,9 @@ def judge_lab(rows: list[LabRow]) -> dict[str, object]:
     for row in shots:
         weapon = get_weapon(row.weapon)
         special = weapon.ai is not None and weapon.ai.kind == AIKind.SPECIAL
-        if row.stats.damage_per_use == 0 or special or (weapon.ai and weapon.ai.reserve):
-            continue  # specials (sacrifice, swap, frog) and reserve weapons are not judged
+        exempt = special or weapon.param("fun") or (weapon.ai and weapon.ai.reserve)
+        if row.stats.damage_per_use == 0 or exempt:
+            continue  # specials, joke weapons (params "fun") and reserve weapons are not judged
         low, high = LIMITED_BAND if 0 < weapon.default_ammo <= 2 else DAMAGE_BAND
         factor = row.stats.damage_per_use / median if median else 0.0
         if not low <= factor <= high:
@@ -254,6 +255,7 @@ def write_lab_markdown(path: Path, rows: list[LabRow], games: int, seconds: floa
         "Selten nutzbare Waffen bekommen bis zu doppelt so viele Zusatzpartien.",
         "Abdeckung wird nur für normale Waffen bewertet (nicht für Werkzeuge, Nahkampf,",
         "gelegte und Spezialwaffen), Werkzeuge über den Gewinn des Schusses danach.",
+        "Spaßwaffen (Gummiente, Konfetti), Spezial- und Reservewaffen fehlen im Schadenskorridor.",
         "",
         "## Korridore (Plan 2, B.3)",
         "",
