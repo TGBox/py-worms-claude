@@ -15,7 +15,7 @@ from pathlib import Path
 from src.core.constants import PROJECTILE_MAX_AGE, WORM_RADIUS
 from src.core.geometry import CIRCLE_POINTS
 
-KERNEL_VERSION = 5
+KERNEL_VERSION = 6
 LIBRARY_ENV = "PY_WORMS_NATIVE_LIB"
 DISABLE_ENV = "PY_WORMS_NATIVE"
 
@@ -97,6 +97,7 @@ def _bind(lib: ctypes.CDLL) -> None:
             [_ptr, _int, _int, _ptr, _int, _double, _int, _int, _int, _ptr, _int, _int, _int, _ptr],
         ),
         "wk_ground_mask": (None, [_ptr, _int, _int, _ptr, _int, _ptr]),
+        "wk_find_loose": (_int, [_ptr, _int, _int, _ptr, _int, _int, _ptr, _int]),
         "wk_step_projectiles": (
             _int,
             [

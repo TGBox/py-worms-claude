@@ -29,6 +29,11 @@ class Terrain:
         self.carved: list[tuple[int, int, int]] = []
         # Bounding boxes (x0, y0, x1, y1) of material added since the last sync (girders).
         self.added: list[tuple[int, int, int, int]] = []
+        # Bounding boxes of loose chunks cut out or stamped back (plan 2, phase 13): the renderer
+        # rebuilds these areas from the grid.
+        self.cut: list[tuple[int, int, int, int]] = []
+        # Circles carved since the world last looked for loose chunks (consumed by the world).
+        self.craters: list[tuple[int, int, int]] = []
         self._address = 0
 
     def __deepcopy__(self, memo: dict) -> "Terrain":
@@ -36,6 +41,8 @@ class Terrain:
         clone = Terrain(self.width, self.height, bytearray(self.data))
         clone.carved = list(self.carved)
         clone.added = list(self.added)
+        clone.cut = list(self.cut)
+        clone.craters = list(self.craters)
         memo[id(self)] = clone
         return clone
 
@@ -117,6 +124,119 @@ class Terrain:
     def carve_circle(self, cx: float, cy: float, radius: float) -> None:
         self._set_circle(cx, cy, radius, 0)
         self.carved.append((int(cx), int(cy), int(radius)))
+        self.craters.append((int(cx), int(cy), int(radius)))
+
+    # ---------------------------------------------------------- loose chunks (phase 13)
+    def find_loose(self, seeds: list[tuple[int, int]], max_pixels: int) -> list[list[int]]:
+        """Solid components reachable from the seeds that hang in the air (plan 2, B.4.2).
+
+        Flood fill over solid cells (4-neighbourhood: left, right, up, down). A component is
+        anchored when it touches the left, right or bottom edge, hard material, an earlier
+        anchored component or grows beyond `max_pixels`. Returns the loose components as sorted
+        flat indices, in seed order. The Rust kernel (`wk_find_loose`) is bit-identical.
+        """
+        if not seeds:
+            return []
+        kernel = native.kernel
+        if kernel is not None:
+            return self._find_loose_native(kernel, seeds, max_pixels)
+        width, height, data = self.width, self.height, self.data
+        size = width * height
+        marks = bytearray(size)  # 0 unvisited, 1 current fill, 2 done
+        loose: list[list[int]] = []
+        for sx, sy in seeds:
+            if not (0 <= sx < width and 0 <= sy < height):
+                continue
+            start = sy * width + sx
+            if data[start] == AIR or marks[start]:
+                continue
+            marks[start] = 1
+            queue = [start]
+            component: list[int] = []
+            head = 0
+            anchored = False
+            while head < len(queue):
+                cell = queue[head]
+                head += 1
+                component.append(cell)
+                x, y = cell % width, cell // width
+                if x == 0 or x == width - 1 or y == height - 1 or data[cell] == HARD:
+                    anchored = True
+                    break
+                if len(component) > max_pixels:
+                    anchored = True
+                    break
+                touches_done = False
+                for neighbour in (cell - 1, cell + 1, cell - width, cell + width):
+                    if neighbour < 0 or neighbour >= size or data[neighbour] == AIR:
+                        continue
+                    mark = marks[neighbour]
+                    if mark == 0:
+                        marks[neighbour] = 1
+                        queue.append(neighbour)
+                    elif mark == 2:
+                        touches_done = True
+                if touches_done:
+                    anchored = True
+                    break
+            for cell in queue:
+                marks[cell] = 2
+            if not anchored:
+                loose.append(sorted(component))
+        return loose
+
+    def _find_loose_native(
+        self, kernel: object, seeds: list[tuple[int, int]], max_pixels: int
+    ) -> list[list[int]]:
+        flat = [value for seed in seeds for value in seed]
+        seed_array = (ctypes.c_int32 * len(flat))(*flat)
+        capacity = min(self.width * self.height, len(seeds) * (max_pixels + 1)) + len(seeds)
+        out = (ctypes.c_int32 * capacity)()
+        count = kernel.wk_find_loose(  # type: ignore[attr-defined]
+            self.address, self.width, self.height, seed_array, len(seeds), max_pixels, out, capacity
+        )
+        loose: list[list[int]] = []
+        position = 0
+        for _ in range(count):
+            size = out[position]
+            loose.append(list(out[position + 1 : position + 1 + size]))
+            position += 1 + size
+        return loose
+
+    def remove_cells(self, cells: list[int]) -> tuple[int, int, int, int]:
+        """Clear the given cells (a loose chunk); returns and records their bounding box."""
+        width = self.width
+        data = self.data
+        for cell in cells:
+            data[cell] = AIR
+        xs = [cell % width for cell in cells]
+        box = (min(xs), cells[0] // width, max(xs) + 1, cells[-1] // width + 1)
+        self.cut.append(box)
+        return box
+
+    def stamp(self, mask: bytes, width: int, height: int, x0: int, y0: int) -> int:
+        """Put a chunk back into the grid at (x0, y0); never overwrites solid cells.
+
+        Returns the number of cells set; records the bounding box for the renderer.
+        """
+        placed = 0
+        data, map_width, map_height = self.data, self.width, self.height
+        for row in range(height):
+            y = y0 + row
+            if not 0 <= y < map_height:
+                continue
+            base = row * width
+            for column in range(width):
+                if not mask[base + column]:
+                    continue
+                x = x0 + column
+                if 0 <= x < map_width and data[y * map_width + x] == AIR:
+                    data[y * map_width + x] = SOIL
+                    placed += 1
+        self.cut.append(
+            (max(0, x0), max(0, y0), min(map_width, x0 + width), min(map_height, y0 + height))
+        )
+        return placed
 
     def fill_circle(self, cx: float, cy: float, radius: float) -> None:
         self._set_circle(cx, cy, radius, 1)
