@@ -1,5 +1,17 @@
 # Changelog
 
+## SemVer v1.1.1
+
+- 2026-12-21 (212fb1c): docs(plan): record phase 11 decisions and profile
+- 2026-12-21 (1fb4b19): docs(readme): add benchmark usage and reference machine measurements
+- 2026-12-21 (39b1671): fix(main): report smoke test results without console streams in windowed builds
+- 2026-12-21 (c6dcb51): ci: build the Windows exe and smoke-test it without Python
+- 2026-12-21 (57ccaa1): feat(main): add --smoke option that runs the menu and an AI match and exits
+- 2026-12-21 (83d10f1): perf(render): skip drawing worms and labels outside the camera view
+- 2026-12-21 (f4032cb): feat(bench): add headless benchmark with four scenarios and JSON output
+- 2026-12-21 (70e5c4a): fix(core): find spawn points for 8 teams x 8 worms on crowded maps
+- 2026-12-21 (f10264e): docs: add implementation plan 1.1 -> 2.0 (phases 11-15)
+
 ## SemVer v1.1.0
 
 - 2026-12-10 (72048db): fix: fix menu screen design and layout
