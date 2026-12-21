@@ -216,3 +216,35 @@ def test_expert_ai_knows_where_the_ground_falls_away() -> None:
     assert bytes(world.terrain.data) == before and not world.terrain.carved
     world.scheme.terrain.collapse = "aus"
     assert collapse_spots(world, [enemy]) == []
+
+
+def test_replay_with_collapse_is_identical_on_both_backends() -> None:
+    """13.8: an AI match with "Erdrutsch: Voll" replays exactly from its command log."""
+    from src.core.ai import AIController
+    from src.core.mapgen import generate_terrain
+    from src.core.match import Match, TeamConfig, replay
+    from src.core.record import state_crc
+
+    def make() -> Match:
+        scheme = GameScheme()
+        scheme.worms.count = 2
+        scheme.terrain.collapse = "voll"
+        configs = [TeamConfig("A", (1, 1, 1), True), TeamConfig("B", (2, 2, 2), True)]
+        terrain = generate_terrain(2000, 1000, 930, 31, caves=10, platforms=6)
+        return Match.create(configs, terrain, 31, scheme)
+
+    ticks = 60 * 45
+    match = make()
+    ai = AIController(match)
+    ai.think_steps = 1_000_000
+    loosened = 0
+    for _ in range(ticks):
+        ai.update(1 / 60)
+        match.update(1 / 60)
+        loosened += len(match.world.chunks)
+    assert loosened > 0  # the match really had falling chunks
+    fresh = replay(make(), match.log, ticks, 1 / 60)
+    assert state_crc(fresh) == state_crc(match)
+    with native.disabled():
+        python = replay(make(), match.log, ticks, 1 / 60)
+    assert state_crc(python) == state_crc(match)
