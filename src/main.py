@@ -107,7 +107,51 @@ class Game:
         sys.exit(0)
 
 
+def run_smoke(seconds: float) -> int:
+    """Start-up check for builds (plan 2, phase 11.3): menu, then an AI match, no input.
+
+    Returns the process exit code: 0 = fine, 1 = exception, 3 = Rust kernel required but missing
+    (environment variable PY_WORMS_REQUIRE_NATIVE=1, used by the exe check in CI).
+    """
+    import os
+    import traceback
+
+    from src.core import native
+
+    try:
+        if os.environ.get("PY_WORMS_REQUIRE_NATIVE") == "1" and not native.available():
+            print("Smoke-Test: Rust-Kernel fehlt", file=sys.stderr)
+            return 3
+        game = Game()
+        dt = 1 / FPS
+        for _ in range(FPS):  # one second of main menu (spectator match, fonts, icons)
+            game.step(dt)
+        from src.core.match import TeamConfig
+        from src.core.scheme import load_scheme_by_name
+        from src.maps import RANDOM_MAP
+        from src.scenes.match_scene import MatchScene
+        from src.settings import TEAM_COLORS, TEAM_NAMES
+
+        scheme = load_scheme_by_name("Standard").copy()
+        scheme.worms.count = 2
+        configs = [TeamConfig(TEAM_NAMES[i], TEAM_COLORS[i], is_ai=True) for i in range(2)]
+        game.scene = MatchScene(configs, RANDOM_MAP, scheme, seed=7)
+        for _ in range(int(seconds * FPS)):
+            game.step(dt)
+        print(f"Smoke-Test bestanden ({seconds:g} s, Physik {native.backend_name()})")
+        return 0
+    except Exception:  # noqa: BLE001 - every failure must end in a non-zero exit code
+        traceback.print_exc()
+        return 1
+    finally:
+        pygame.quit()
+
+
 def main() -> None:
+    args = sys.argv[1:]
+    if args[:1] == ["--smoke"]:
+        seconds = float(args[1]) if len(args) > 1 else 10.0
+        sys.exit(run_smoke(seconds))
     Game().run()
 
 
