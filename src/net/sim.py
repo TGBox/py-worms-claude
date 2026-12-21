@@ -78,6 +78,7 @@ class LanSim:
     seed: int
     latency: float = 0.15
     worms: int = 2
+    tcp: bool = False  # real sockets on localhost instead of in-memory pairs (no latency)
     clock_value: list[float] = field(default_factory=lambda: [0.0])
     log: list[str] = field(default_factory=list)
 
@@ -95,10 +96,20 @@ class LanSim:
         setup = RemoteGame.new(
             self.seed, "Zufällig", scheme, configs, [HOST_ID] * len(configs), __version__
         )
+        server = None
+        if self.tcp:
+            server = transport.listen(0, "127.0.0.1")
+            self.port = int(server.getsockname()[1])
         self.host = Peer(
             "Gastgeber",
             HostEndpoint(
-                "Gastgeber", __version__, mods.fingerprint(), setup, "Standard", self.clock
+                "Gastgeber",
+                __version__,
+                mods.fingerprint(),
+                setup,
+                "Standard",
+                self.clock,
+                server,
             ),
         )
         self.clients = [self.join("Anna"), self.join("Ben")]
@@ -108,9 +119,13 @@ class LanSim:
         return generate_terrain(*MAP_SIZE, self.seed)
 
     def join(self, name: str) -> Peer:
-        near, far = transport.memory_pair(self.clock, self.latency)
         assert isinstance(self.host.endpoint, HostEndpoint)
-        self.host.endpoint.add_connection(far)
+        near: transport.Connection
+        if self.tcp:
+            near = transport.connect("127.0.0.1", self.port)
+        else:
+            near, far = transport.memory_pair(self.clock, self.latency)
+            self.host.endpoint.add_connection(far)
         endpoint = ClientEndpoint(near, name, __version__, mods.fingerprint(), clock=self.clock)
         return Peer(name, endpoint)
 
@@ -136,6 +151,8 @@ class LanSim:
         assert isinstance(host, HostEndpoint)
         for _ in range(int(5 / SIM_DT)):
             self.tick()
+            if self.tcp:
+                time.sleep(0.002)
             if all(
                 isinstance(c.endpoint, ClientEndpoint) and c.endpoint.lobby for c in self.clients
             ):
@@ -147,6 +164,8 @@ class LanSim:
             self.tick()
             if host.can_start():
                 break
+            if self.tcp:
+                time.sleep(0.002)
         if not host.can_start():
             raise SimError(f"Lobby kommt nicht zustande: {host.start_problem()}")
         match = host.setup.create_match(self.terrain())
@@ -155,6 +174,8 @@ class LanSim:
             if all(c.session is not None for c in self.clients):
                 return
             self.tick()
+            if self.tcp:
+                time.sleep(0.002)
         raise SimError("Clients öffnen die Partie nicht.")
 
     # ------------------------------------------------------------ run
@@ -178,7 +199,13 @@ class LanSim:
             raise SimError("Partie endet nicht im Zeitlimit.")
         for _ in range(int(2 * self.latency / SIM_DT) + 5):  # let the last checksums arrive
             self.tick()
+            if self.tcp:
+                time.sleep(0.002)
         return self.final_checksum()
+
+    def close(self) -> None:
+        for peer in self.peers:
+            peer.endpoint.close()
 
     def final_checksum(self) -> str:
         checksums = {p.name: state_crc(p.session.match) for p in self.peers if p.session}
@@ -202,12 +229,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--latency", type=float, default=0.15, help="Sekunden je Richtung")
     parser.add_argument("--worms", type=int, default=2)
     parser.add_argument("--rejoin", action="store_true", help="ein Client geht und kommt zurück")
+    parser.add_argument("--tcp", action="store_true", help="echte Verbindungen über localhost")
     args = parser.parse_args(argv)
     failures = 0
     start = time.perf_counter()
     for game in range(args.games):
         seed = args.seed + game
-        sim = LanSim(seed, args.latency, args.worms)
+        sim = LanSim(seed, 0.0 if args.tcp else args.latency, args.worms, args.tcp)
         try:
             checksum = sim.run(rejoin_at=20.0 if args.rejoin else None)
             match = sim.host.session.match  # type: ignore[union-attr]
@@ -218,6 +246,8 @@ def main(argv: list[str] | None = None) -> None:
         except SimError as error:
             failures += 1
             print(f"Partie {game + 1:2d} (Seed {seed}): FEHLER – {error}")
+        finally:
+            sim.close()
     seconds = time.perf_counter() - start
     print(f"{args.games - failures} von {args.games} Partien ohne Abweichung ({seconds:.0f} s)")
     sys.exit(1 if failures else 0)
