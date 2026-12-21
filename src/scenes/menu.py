@@ -122,6 +122,7 @@ class MainMenuScene(ListMenuScene):
                     (item("Schema-Editor", self._schemes), "", "small"),
                     (item("Karten-Editor", self._editor), "", "small"),
                     (item("Fernpartien", self._remote), "", "small"),
+                    (item("Mods", self._mods), "", "small"),
                     (item("Optionen", self._options), "", "small"),
                     (item("Beenden", self.back), "", "small"),
                 ],
@@ -245,6 +246,11 @@ class MainMenuScene(ListMenuScene):
         from src.scenes.editor_scene import EditorMenuScene
 
         self.next_scene = EditorMenuScene()
+
+    def _mods(self) -> None:
+        from src.scenes.mods_scene import ModsScene
+
+        self.next_scene = ModsScene()
 
     def _options(self) -> None:
         from src.scenes.options_scene import OptionsScene

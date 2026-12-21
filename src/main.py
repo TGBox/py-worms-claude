@@ -158,6 +158,9 @@ def main() -> None:
     if args[:1] == ["--smoke"]:
         seconds = float(args[1]) if len(args) > 1 else 10.0
         sys.exit(run_smoke(seconds))
+    from src.core import mods
+
+    mods.activate_saved()  # weapons of the mods chosen in the workshop (plan 2, phase 14)
     Game().run()
 
 
