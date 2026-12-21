@@ -202,10 +202,14 @@ def plan_tools(
         if best_score <= 0:
             candidates += _dig_plans(match, nearest, keys)
 
-    if jitter:
-        for plan in candidates:
-            if plan.score > 0:
-                plan.score *= jitter.get(plan.weapon_key, 1.0)
+    traits = brain.traits  # type: ignore[attr-defined]
+    for plan in candidates:
+        if plan.score <= 0:
+            continue
+        if jitter:
+            plan.score *= jitter.get(plan.weapon_key, 1.0)
+        if plan.action not in ("modifier", "select"):
+            plan.score *= traits.tool_bonus  # the coward likes to get away
     accepted = [plan for plan in candidates if plan.score >= _threshold(plan, force)]
     if not accepted:
         return NO_TOOL
@@ -214,7 +218,7 @@ def plan_tools(
 
 def _threshold(plan: ToolPlan, force: str | None) -> float:
     if force is not None:
-        return -math.inf  # the balance lab measures a forced tool whenever it can be used
+        return 1e-9  # the balance lab uses a forced tool whenever it gains anything
     if plan.action in ("modifier", "select"):
         return MODIFIER_MIN_GAIN
     if plan.action in ("girder", "dig", "jetpack"):

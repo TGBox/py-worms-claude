@@ -53,6 +53,7 @@ TYPICAL_SPEED = 320.0  # px/s: average projectile speed for flight-time estimate
 MIN_HIT_CHANCE = 0.35
 MELEE_AIMS = (0.25, 0.55, 0.85)  # launch angles tried for bats (fixed-angle melee uses its own)
 FLING_TIME = 3.0  # s simulated after a melee hit (water, fall damage)
+CHEAP_SCORERS = ("wand", "mole", "balloon", "kamikaze")  # geometric: fine for move planning
 
 
 @dataclass
@@ -364,6 +365,10 @@ def plan_turn(
             score *= traits.revenge_bonus
         if weapon.ai is not None and weapon.ai.kind in (AIKind.MELEE, AIKind.PLACED):
             score *= traits.close_bonus
+        if weapon.key in ai_profiles.FIRE_WEAPONS:
+            score *= traits.special_bonus
+        if damage >= ai_profiles.HEAVY_DAMAGE:
+            score *= traits.heavy_bonus
         return score
 
     fallback = next((w for w in all_weapons() if match.is_available(w)), all_weapons()[0])
@@ -382,7 +387,7 @@ def plan_turn(
         usable = [w for w in usable if level.knows(w)]
     if only is not None:
         usable = [w for w in usable if w.key == only]
-    if charged_only:
+    if charged_only and only is None:
         # Plain ballistic weapons stand in for all artillery (same flight paths, cheap).
         cheap = (AIKind.MELEE, AIKind.PLACED)
         usable = [
@@ -601,6 +606,8 @@ def plan_turn(
             )
             plans = yield from ai_scorers.get_scorer(weapon.ai.scorer)(env, weapon)
             for plan in plans:
+                if plan.score > 0:
+                    plan.score *= traits.special_bonus  # the pyromaniac loves odd weapons
                 consider(plan)
     return best
 
@@ -704,8 +711,12 @@ def plan_move(
     allow_jumps: bool = True,
     jitter: dict[str, float] | None = None,
     brain: Brain | None = None,
+    only: str | None = None,
 ) -> Generator[None, None, Route]:
-    """Pick the reachable position with the best (coarse) shot, if it is worth the walk."""
+    """Pick the reachable position with the best (coarse) shot, if it is worth the walk.
+
+    `only`: rate the positions with this weapon alone (forced weapon of the balance lab).
+    """
     worm = match.active_worm
     routes = explore_routes(match, allow_jumps)
     traits = brain.traits if brain else ai_profiles.personality("ausgewogen")
@@ -720,6 +731,7 @@ def plan_move(
             COARSE_POWERS,
             charged_only=True,
             shooter=stand_in,
+            only=only,
             jitter=jitter,
             brain=brain,
         )
@@ -777,6 +789,8 @@ class AIController:
         self._tool_used = False
         self._pending: ShotPlan | None = None  # the shot waiting while a tool is planned
         self._runner: ai_tools.ToolRunner | None = None
+        self._before_tool: tuple[str, float] | None = None  # (tool, shot score before it)
+        self.tool_log: list[tuple[str, float]] = []  # (tool, gain) for the balance lab (B.3)
         self.brain = self.brain_for(match.active_team)
 
     def brain_for(self, team: object) -> Brain:
@@ -829,6 +843,10 @@ class AIController:
             plan = self._think()
             if plan is not None:
                 assert isinstance(plan, ShotPlan)
+                if self._before_tool is not None:  # shot planned again after a tool
+                    key, before = self._before_tool
+                    self.tool_log.append((key, max(0.0, plan.score) - max(0.0, before)))
+                    self._before_tool = None
                 if match.shots_left == 0 and not self._tool_used:
                     # Plan B.2.1: a tool or modifier may come before (or instead of) the shot.
                     self._tool_used = True
@@ -852,6 +870,11 @@ class AIController:
                 else:
                     self._runner = ai_tools.ToolRunner(match, tool)
                     self._stage = "tool"
+                    assert self._pending is not None
+                    if tool.then in ("shot", "move"):
+                        self._before_tool = (tool.weapon_key, self._pending.score)
+                    else:  # the turn ends or the shot stays: log the expected gain
+                        self.tool_log.append((tool.weapon_key, tool.score))
         elif self._stage == "tool":
             assert self._runner is not None
             self._after_tool(self._runner.step(dt))
@@ -872,6 +895,7 @@ class AIController:
         self._tool_used = False
         self._pending = None
         self._runner = None
+        self._before_tool = None
         if match.active_team.difficulty == "passiv":  # tutorial dummies just wait
             self._stage = "done"
             self.thinking = False
@@ -892,7 +916,7 @@ class AIController:
         self.thinking = True
         if walk and match.turn_timer >= MOVE_MIN_TURN_TIME:
             self._stage = "think_move"
-            self._planner = plan_move(match, jumps, self._jitter, self.brain)
+            self._planner = plan_move(match, jumps, self._jitter, self.brain, self._forced_shot())
         else:
             self._stage = "think_shot"
             self._planner = self._planned_shot()
@@ -909,6 +933,16 @@ class AIController:
             if plan.score > 0:
                 return plan
         return (yield from plan_turn(match, jitter=self._jitter, brain=self.brain))
+
+    def _forced_shot(self) -> str | None:
+        """The forced weapon if it is a shot the movement planner can rate cheaply."""
+        forced = get_weapon(self.force) if self.force else None
+        cheap = (AIKind.MELEE, AIKind.PLACED, AIKind.DIRECT, AIKind.SIMULATE)
+        if forced is None or forced.ai is None:
+            return None
+        if forced.ai.kind not in cheap and forced.ai.scorer not in CHEAP_SCORERS:
+            return None
+        return forced.key if self.match.is_available(forced) else None
 
     def _forced_tool(self) -> str | None:
         forced = get_weapon(self.force) if self.force else None
