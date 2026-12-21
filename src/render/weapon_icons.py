@@ -1,6 +1,7 @@
 """Procedurally drawn weapon icons, held by worms and shown in the HUD."""
 
 import math
+from pathlib import Path
 
 import pygame
 
@@ -160,7 +161,8 @@ def icon_surface(key: str, size: int) -> pygame.Surface | None:
     once per size and cached; None if the file is missing."""
     cache_key = (key, size)
     if cache_key not in _ICON_CACHE:
-        path = assets_dir() / "icons" / f"{key}.png"
+        # Mod weapons name their PNG with a full path (checked to lie inside the mod folder).
+        path = Path(key) if key.lower().endswith(".png") else assets_dir() / "icons" / f"{key}.png"
         surface = None
         if path.is_file():
             try:
