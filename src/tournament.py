@@ -1,6 +1,7 @@
 """Balance lab: headless AI-versus-AI tournaments with per-weapon statistics (plan 3b.2, B.7).
 
     uv run tournament --games 200 --seed 1 --scheme Standard --teams 2 --worms 3 --out turnier
+    uv run tournament --lab --games-per-weapon 20 --out labor   (balance lab, plan 2 B.3)
 
 Writes <out>.csv (one row per weapon) and <out>.md (summary with the balance corridors of 3b.3).
 """
@@ -300,10 +301,24 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", default="turnier")
     parser.add_argument("--difficulty", nargs="*", default=[], help="KI-Stufe pro Team")
     parser.add_argument("--personality", nargs="*", default=[], help="Persönlichkeit pro Team")
+    parser.add_argument("--lab", action="store_true", help="Waffenlabor: jede Waffe gezielt")
+    parser.add_argument("--games-per-weapon", type=int, default=20)
+    parser.add_argument("--weapons", default="", help="Labor: Komma-Liste (leer = alle)")
     args = parser.parse_args(argv)
     import os
 
     workers = args.workers or max(1, os.cpu_count() or 1)
+    if args.lab:
+        from src import lab
+
+        keys = [k for k in args.weapons.split(",") if k] or lab.lab_weapons()
+        start = time.perf_counter()
+        rows = lab.run_lab(keys, args.games_per_weapon, args.seed, args.worms, workers, True)
+        seconds = time.perf_counter() - start
+        out = Path(args.out).with_suffix(".md")
+        lab.write_lab_markdown(out, rows, args.games_per_weapon, seconds)
+        print(f"Fertig in {seconds:.0f} s: {out}")
+        return
     settings = Settings(
         args.scheme, args.teams, args.worms, tuple(args.difficulty), tuple(args.personality)
     )

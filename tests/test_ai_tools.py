@@ -225,3 +225,27 @@ def test_personalities_prefer_their_weapons() -> None:
     assert score("raecher", "uzi") == score("ausgewogen", "uzi")
     coward = ai_profiles.personality("feigling")
     assert coward.tool_bonus > 1.0
+
+
+# --------------------------------------------------------------- balance lab (12.7)
+def test_lab_scheme_hands_out_the_pool_only() -> None:
+    from src import lab
+
+    scheme = lab.lab_scheme("uzi")
+    assert scheme.weapon("uzi").ammo == -1 and scheme.weapon("bazooka").ammo == -1
+    assert scheme.weapon("shotgun").ammo == 0 and scheme.weapon("uzi").delay == 0
+    assert scheme.crates.chance == 0
+    assert "skipgo" not in lab.lab_weapons() and "rope" in lab.lab_weapons()
+
+
+def test_lab_game_forces_the_tested_weapon_and_judges(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from src import lab
+
+    game = lab.play_lab_game("mortar", seed=3, worms=2, turns=4)
+    assert game.uses >= 1 and game.turns >= 1
+    rows = lab.summarize(["mortar"], [game])
+    assert rows[0].uses == game.uses and 0 < rows[0].coverage <= 1
+    verdict = lab.judge_lab(rows)
+    assert "mortar" in verdict["few_uses"]  # one short game is not enough
+    lab.write_lab_markdown(tmp_path / "labor.md", rows, 1, 1.0)
+    assert "Waffenlabor" in (tmp_path / "labor.md").read_text(encoding="utf-8")
