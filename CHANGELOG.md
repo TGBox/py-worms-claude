@@ -1,5 +1,22 @@
 # Changelog
 
+## SemVer v1.3.0
+
+- 2026-12-21 (27c74f1): docs(plan): record phase 13 decisions
+- 2026-12-21 (1e80a3c): docs(adr): add ADR-0013 terrain collapse
+- 2026-12-21 (317b8f4): test(core): replays with terrain collapse match on both backends
+- 2026-12-21 (e05a91e): feat(bench): measure with terrain collapse (--collapse)
+- 2026-12-21 (51f63f9): perf(core): find loose chunks depth first with reused buffers and cached seed rings
+- 2026-12-21 (6b8c6a0): feat(ai): expert AI aims at spots that cut the ground under enemies loose
+- 2026-12-21 (20eb449): fix(schemes): list the new collapse option and party rule in Standard
+- 2026-12-21 (cd1ebf3): feat(rules): add party rule Bröselboden (loose chunks fall for one round)
+- 2026-12-21 (d19d985): feat(schemes): add scheme Erdrutsch with full terrain collapse
+- 2026-12-21 (20237aa): feat(audio): rumble when a chunk lands
+- 2026-12-21 (00b60e5): feat(render): draw falling chunks and keep their texture where they land
+- 2026-12-21 (5fcd4ad): feat(core): cut loose chunks out after craters and let them fall, land, hurt and sink
+- 2026-12-21 (1c4c123): feat(scheme): add terrain collapse option (aus, klein, voll)
+- 2026-12-21 (193da5f): feat(core): find loose terrain chunks in Python and Rust (kernel version 6)
+
 ## SemVer v1.2.0
 
 - 2026-12-21 (3547fc5): docs(plan): record phase 12 decisions and add ADR-0012
