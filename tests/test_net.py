@@ -276,3 +276,37 @@ def test_package_version_matches_pyproject() -> None:
 
     data = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
     assert __version__ == data["project"]["version"]
+
+
+# ------------------------------------------------------------------ discovery (15.3)
+def test_announcements_are_found_and_forgotten() -> None:
+    from src.net.discovery import FORGET_AFTER, Announcer, Listener, parse_announce
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = int(probe.getsockname()[1])
+    now = [0.0]
+    listener = Listener(port, clock=lambda: now[0])
+    announcer = Announcer(port, clock=lambda: now[0], target="127.0.0.1")
+    info = {
+        "name": "Danis Spiel",
+        "port": 47820,
+        "players": 2,
+        "slots": 4,
+        "game_version": __version__,
+        "started": False,
+    }
+    try:
+        announcer.update(info)
+        announcer.update(info)  # at most once per second
+        found: list = []
+        wait_for(lambda: found.extend(listener.poll()) or bool(found))
+        assert len(found) == 1 and found[0].name == "Danis Spiel"
+        assert found[0].address == "127.0.0.1" and found[0].slots == 4
+        now[0] += FORGET_AFTER + 0.1
+        assert listener.poll() == []
+    finally:
+        announcer.close()
+        listener.close()
+    assert parse_announce(b"kaputt", "1.2.3.4", 0.0) is None
+    assert parse_announce(protocol.encode(protocol.make("ping")), "1.2.3.4", 0.0) is None
