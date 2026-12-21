@@ -20,6 +20,7 @@ from src.render.worm_animator import WormAnimator
 from src.settings import COLOR_TEXT
 
 PARALLAX = 0.35
+WORM_CULL_MARGIN = 60  # px around the view in which worms are still drawn (hats, labels)
 
 
 def _vertical_gradient(
@@ -91,6 +92,8 @@ class WorldRenderer:
                 if worm.parachute and not worm.grounded and worm.vy > 0:
                     self._draw_parachute(canvas, camera.to_screen(worm.x, worm.y - 4), 1.0)
                 self._draw_tools(canvas, camera, effects, worm)
+                if not camera.visible(worm.x, worm.y, WORM_CULL_MARGIN):
+                    continue  # off screen: skip the body (64 worms cost ~3 ms per frame)
                 self.animator.draw(canvas, camera, worm)
                 if worm.frog:  # Verwandlungsstab: frog eyes on top
                     fx, fy = camera.to_screen(worm.x, worm.y - 9)
@@ -108,7 +111,7 @@ class WorldRenderer:
         self._draw_aim(canvas, camera)
         self._draw_water(canvas, camera, effects)
         for worm in world.worms:
-            if worm.alive:
+            if worm.alive and camera.visible(worm.x, worm.y, WORM_CULL_MARGIN):
                 self._draw_label(canvas, camera, worm)
 
     def _draw_projectile(
