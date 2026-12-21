@@ -934,3 +934,15 @@ def test_remote_match_by_turn_file() -> None:
     menu = RemoteMenuScene()
     Game(menu).draw()
     assert list_games()
+
+
+def test_smoke_option_runs_menu_and_match(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`--smoke N` (phase 11.3) ends with exit code 0; a required but missing kernel gives 3."""
+    from src import main as entry
+    from src.core import native
+
+    monkeypatch.setattr(pygame, "quit", lambda: None)  # keep cached fonts for later tests
+    assert entry.run_smoke(0.5) == 0
+    monkeypatch.setenv("PY_WORMS_REQUIRE_NATIVE", "1")
+    monkeypatch.setattr(native, "available", lambda: False)
+    assert entry.run_smoke(0.1) == 3
