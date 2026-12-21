@@ -10,6 +10,7 @@ import pygame
 
 from src.audio.player import SoundPlayer
 from src.controls import CATEGORY_ACTIONS, FUSE_ACTIONS, Action, get_controls
+from src.core import mods
 from src.core.ai import AIController
 from src.core.constants import AIM_SPEED, SIM_DT
 from src.core.events import (
@@ -98,6 +99,10 @@ class MatchScene(Scene):
         self.menu = WeaponMenu(match, self.view_size)
         self.effects = Effects(seed, self.options.effect_factor)
         self.summary: tuple[list[str], float] | None = None  # lines, remaining seconds
+        missing = mods.missing_weapons(match.scheme.weapons)
+        if missing:  # the scheme names weapons of mods that are not active (plan 2, 14)
+            names = ", ".join(key.split(".", 2)[-1] for key in missing[:4])
+            self.summary = ([f"Mod-Waffen fehlen und werden übersprungen: {names}"], 6.0)
         self.speech = SpeechBubbles(match, seed)
         self.effects.gravestone_style = self._gravestone
         self.record_results = True  # False for replays, missions with their own scoring
