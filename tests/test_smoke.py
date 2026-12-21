@@ -208,8 +208,11 @@ def test_worm_animator_draws_every_pose() -> None:
         WormState.FALL,
     ]
     others = [w for w in worms if w is not match.active_worm]
-    for worm, state in zip(others, states):
+    for index, (worm, state) in enumerate(zip(others, states)):
         worm.state = state
+        # Off-screen worms are not drawn (phase 11.2): line them up next to the camera target.
+        worm.x, worm.y = match.active_worm.x + 30 * (index + 1), match.active_worm.y
+    scene.camera.center_on(match.active_worm.x + 90, match.active_worm.y)
     animator.on_event(Damage(others[-1], 10, 0, 0))
     game.draw()
     for step in range(30):  # animate a while (crawl wave, blinking, backflip rotation)

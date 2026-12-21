@@ -39,5 +39,12 @@ class Camera:
     def to_screen(self, x: float, y: float) -> tuple[int, int]:
         return (round(x - self.x), round(y - self.y))
 
+    def visible(self, x: float, y: float, margin: float = 0.0) -> bool:
+        """Is the world point inside the view (grown by `margin` px)? Used to skip drawing."""
+        return (
+            self.x - margin <= x <= self.x + self.view_width + margin
+            and self.y - margin <= y <= self.y + self.view_height + margin
+        )
+
     def to_world(self, sx: float, sy: float) -> tuple[float, float]:
         return (sx + self.x, sy + self.y)
