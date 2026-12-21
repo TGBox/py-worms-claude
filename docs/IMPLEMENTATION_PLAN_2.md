@@ -2,7 +2,7 @@
 
 Stand: 2026-12-21 · Ausgangsbasis: v1.1.0 (Commit `a09bfb2`, „Merge pull request #11“) ·
 Vorgänger: [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) (0.2 → 1.0, abgeschlossen) ·
-**Umgesetzt: Phase 11** · Nächster Schritt: **Phase 12** (KI kennt alle Waffen) · Offene Fragen: entschieden (C.3)
+**Umgesetzt: Phase 11, 12** · Nächster Schritt: **Phase 13** (Nachrutschendes Terrain) · Offene Fragen: entschieden (C.3)
 
 Der erste Plan hat alle Wünsche W1–W10 umgesetzt. Dieser Plan nimmt die offenen Prüfungen aus
 1.0 und die Themen aus Teil D des Vorgängers auf und ordnet sie zu fünf Phasen. Aufbau wie zuvor:
@@ -508,6 +508,83 @@ du durch. Entscheidungslog:
 **Tests:** Je Waffe ein Szenario-Test im Stil von `tests/test_ai_weapons.py`: Flache Karte, die
 Waffe ist die einzige sinnvolle Wahl, die KI wählt sie und erzielt den erwarteten Effekt. Dazu ein
 Test „KI kommt aus einer Mulde heraus“ (REPOSITION) und ein Determinismus-Test für Zugpläne.
+
+**Status: umgesetzt (2026-12-21).** Entscheidungslog (ADR-0012):
+
+- **12.1 Fehlersuche Uzi und Nahkampf:**
+  - Die Bewertung tat so, als lande jeder Schuss genau. Ballistische Schüsse wurden dadurch
+    überschätzt. Beispiel: Die Bazooka wurde im Turnier mit 50 Punkten bewertet, traf real aber
+    15 Schaden pro Einsatz.
+  - Die Schrotflinte zählte zweimal den vollen Schaden. Die Uzi (38) verlor deshalb immer gegen
+    die Schrotflinte (50).
+  - Nahkampf kannte den Rückstoß nicht und war nur `Schaden × 1,25` wert.
+  - Neu: `hit_chance` (Zielunschärfe und falsch eingeschätzter Wind je Stufe, Flugzeit-Schätzung)
+    und `fling_outcome`. Der Rückstoß wird in `look_ahead` simuliert, Wasser zählt als Kill.
+    Schläger probieren drei Winkel.
+  - Die Schrotflinte bekommt `ai_damage` 20 pro Schuss, weil beide Schüsse selten voll treffen.
+- **12.2 Zugplan:** Umgesetzt als Folge von Zuständen im Controller statt als Liste von Schritten:
+  `think_move → move → think_shot → think_tool → tool → think_shot/shoot`. Der Sonderweg
+  `_tool_turn`/`_jet` ist entfallen, das Jetpack ist jetzt ein normaler Werkzeugschritt.
+- **12.3 REPOSITION:**
+  - Teleport bewertet Standplätze bei den zwei nächsten Gegnern und auf Kisten (+25). Weil er den
+    Zug beendet, zählt der Standplatz nur zu 60 %.
+  - Fallschirm und Bungee: Kante suchen, dann Abstieg simulieren.
+  - Seil: 4 Winkel × 2 Kletterzeiten × 2 Schwungzeiten werden simuliert. Die Kletterzeit kam
+    dazu, weil das Seil in Mulden sonst an der Wand hängt und nichts bringt.
+  - Brückenteil (Brücke über die Kante) und Grabwerkzeuge (Tunnel zum Gegner ohne Sichtlinie,
+    Presslufthammer bei Gegner direkt darunter) sind letzte Mittel.
+- **12.4 MODIFIER:**
+  - Doppelschaden: Gewinn = bester Schuss.
+  - Lasersicht: nur bei Sofortschüssen, Gewinn aus der Trefferwahrscheinlichkeit. Mit Laser zielt
+    die KI ohne Unschärfe.
+  - Wenig Schwerkraft: Schusssuche unter halber Schwerkraft.
+  - Wurm wählen: grobe Schusssuche von jedem eigenen Wurm aus.
+  - Schnell laufen: Ziel in doppelter Laufweite. `explore_routes` nutzt dafür `walk_factor`.
+- **12.5 SPECIAL** (`ai_scorers.py`):
+  - Kamikaze: Gerade bis zum Aufprall. Kosten sind die Lebenspunkte plus ein halber Kill.
+    Nie mit dem letzten Wurm.
+  - Tausch: halber Positionsvorteil für den nächsten Zug.
+  - Magnet: Fässer und Minen in Reichweite des Landepunkts.
+  - Gravitationsumkehr: Schweben und Fallen jedes Wurms simuliert.
+  - Ballon: Drift mit dem Wind. Die KI löst ihn über einem Gegner aus.
+  - Maulwurf: diagonale Grabbahn.
+  - Verwandlungsstab: 18 + 10 % der Lebenspunkte des Ziels.
+  - Haftmine ist `SIMULATE` mit `ai_damage` 30, der Maulwurf `SPECIAL` statt `WALKER`, weil er
+    gräbt statt läuft.
+  - Fund am Raketen-Schaf: Der Rückzugscode lenkte das Schaf statt den Wurm, das ergab 84 %
+    Eigenschaden. Jetzt lenkt die KI das Schaf zum nächsten Gegner und zündet nah am Ziel. Die
+    Sichtlinie prüft bei Fliegern den Körperradius. Ergebnis: 18 % Eigenschaden im Labor.
+- **12.6 Stufen:** `AIProfile.tools` (mittel = Teleport, Fallschirm und Brückenteil, schwer und
+  experte = alle 14). Werkzeuge kommen nur dazu, wenn der beste Schuss unter 40 liegt, und
+  höchstens einmal pro Zug. Die Mindestgewinne sind 15 (Werkzeug) und 25 (Verstärker). Aufgeben
+  und Zug aussetzen kennt keine Stufe.
+- **12.7 Labor:**
+  - `src/lab.py`, Aufruf `tournament --lab`. Spielt auf Stufe experte 16 Züge je Partie. Selten
+    nutzbare Waffen bekommen bis zu doppelt so viele Zusatzpartien. Die Lasersicht bekommt die
+    Schrotflinte als Partner.
+  - Abweichung vom Plan: Die Abdeckung von 40 % gilt nur für normale Waffen. Nahkampf, gelegte
+    Waffen, Läufer und Spezialwaffen sind situativ, Werkzeuge für Notlagen gedacht. Werkzeuge
+    werden über den Gewinn des Schusses danach bewertet, nicht über die Zahl der Einsätze.
+  - Der Schadenskorridor lässt Spezial-, Reserve- und Spaßwaffen weg (`params["fun"]`:
+    Gummiente und Konfetti, deren Wert im Abprallen bzw. im Rückstoß liegt).
+  - Die Haftmine erscheint mit 0 Schaden, weil ihr Schaden unter „Mine“ gezählt wird.
+- **12.8 Balance:**
+  - Labor (Experte) und Standardturnier (schwer) zogen teils in verschiedene Richtungen
+    (Mörser). Entschieden hat das Standardturnier.
+  - Änderungen: Schrotflinte 25 → 27, Uzi 5 → 6 pro Kugel (`ai_damage` 36), Mörser 20 → 24 mit
+    Splittern 16 → 15, Molotow 6 → 3 Feuer, Präzisionsgewehr 48 → 44, Sprengschaf 55 → 48.
+  - Das Turnier misst jetzt keine Werkzeuge im Schadenskorridor mehr.
+- **12.9 Persönlichkeiten:** Pyromane ×1,3 für Spezial- und Feuerwaffen, Feigling ×1,5 auf den
+  Gewinn von Ortswechseln, Rächer ×1,25 für Treffer ab 50 Schaden.
+- **Ergebnisse:** siehe `docs/balance/turnier-1.2.md` und `docs/balance/labor-1.2.md`.
+  - Standardturnier (200 Partien, schwer): alle Korridore grün, 15,9 Züge, Siegquote 52 %. In
+    der Abstimmungsrunde mit 120 Partien setzte die KI 17 verschiedene Waffen und 9 Werkzeuge ein
+    (vorher 7 nennenswerte Waffen).
+  - Labor (52 Waffen × 12 Partien und Zusatzpartien): Einsätze, Abdeckung und Werkzeuggewinne
+    sind grün. Einziger Ausreißer: Schrotflinte 0,59 × Median, knapp unter 0,6. Im
+    Standardturnier liegt sie bei 0,7, deshalb bleibt sie so.
+  - Denkzeit (`bench --scenario ki`, schwer, Cloud-Rechner): p50 0,12 s, max 0,53 s pro Zug
+    (Ziel ≤ 2,5 s).
 
 ---
 
