@@ -124,10 +124,13 @@ def test_teleport_ends_the_turn_on_a_crate() -> None:
 
 
 def test_forced_tool_is_used_by_the_balance_lab() -> None:
-    match = flat_match([(300.0, 0), (500.0, 1)])
-    only_weapons(match, {"bazooka", "lowgravity"})
-    fired = ai_turn(match, use_movement=False, force="lowgravity")
-    assert fired[0] == "lowgravity"
+    def fired(force: str | None) -> list[str]:
+        match = flat_match([(300.0, 0), (700.0, 1)])
+        only_weapons(match, {"uzi", "lasersight"})
+        return ai_turn(match, level="schwer", use_movement=False, force=force)
+
+    assert fired(None) == ["uzi"]  # a laser adds too little to buy it on its own
+    assert fired("lasersight") == ["lasersight", "uzi"]
 
 
 def test_forced_weapon_wins_when_it_has_a_plan() -> None:
@@ -205,3 +208,20 @@ def test_turn_plans_are_deterministic() -> None:
         return ai_turn(match, use_movement=True)
 
     assert run() == run()
+
+
+# ----------------------------------------------------------- personalities (12.9)
+def test_personalities_prefer_their_weapons() -> None:
+    def score(personality: str, key: str) -> float:
+        match = flat_match([(300.0, 0), (450.0, 1)])
+        only_weapons(match, {key})
+        traits = ai_profiles.personality(personality)
+        return finish(
+            plan_turn(match, only=key, brain=Brain(ai_profiles.profile("experte"), traits))
+        ).score
+
+    assert score("pyromane", "wand") > score("ausgewogen", "wand")
+    assert score("raecher", "bazooka") > score("ausgewogen", "bazooka")  # 50 damage
+    assert score("raecher", "uzi") == score("ausgewogen", "uzi")
+    coward = ai_profiles.personality("feigling")
+    assert coward.tool_bonus > 1.0

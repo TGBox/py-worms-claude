@@ -141,7 +141,8 @@ def kamikaze(env: ScoreEnv, weapon: WeaponDef) -> Generator[None, None, "list[Sh
     spec = weapon.param("actor", {})
     speed, life = spec.get("speed", 380), spec.get("life", 4.0)
     blast, damage = spec.get("blast", 55), spec.get("damage", 60) * env.strength
-    sacrifice = -_worm_value(env, env.real, env.real.hp, True)  # losing the own worm
+    # Losing the own worm on purpose: its health plus half a kill (a deliberate trade).
+    sacrifice = env.real.hp + 0.5 * env.kill_value
     plans = []
     for facing in env.facings:
         for aim in SPECIAL_AIMS:
