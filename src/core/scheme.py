@@ -111,6 +111,7 @@ PARTY_RULES = {
     "unbegrenzt": "Alle Waffen unbegrenzt",
     "glatteis": "Glatteis",
     "minenfeld": "Minenfeld",
+    "broeselboden": "Bröselboden",  # plan 2, 13.6: loose chunks fall for one round
 }
 
 

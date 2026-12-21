@@ -130,6 +130,8 @@ def apply_party_rule(match: "Match", key: str) -> None:
             match.drop_crate(force=True)
     elif key == "minenfeld":
         world.place_objects(ObjectKind.MINE, PARTY_MINES, SPAWN_CLEARANCE)
+    elif key == "broeselboden":
+        world.collapse_override = "voll"
     world.bus.emit(PartyRuleStarted(key, PARTY_RULES[key]))
 
 
@@ -139,6 +141,7 @@ def clear_party_rule(match: "Match") -> None:
     world.gravity = world.base_gravity
     world.wind_acceleration = match.base_wind_acceleration
     world.ice = match.scheme.terrain.theme == "eis"
+    world.collapse_override = None
 
 
 def weapon_allowed(match: "Match", weapon: WeaponDef) -> bool:

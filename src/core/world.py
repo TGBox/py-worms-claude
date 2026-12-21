@@ -226,6 +226,7 @@ class World(PhysicsWorld):
         self.fires: list[Fire] = []
         self.actors: list[Actor] = []  # Phase 7: walkers, fliers, area effects
         self.chunks: list[Chunk] = []  # plan 2, phase 13: loose terrain falling down
+        self.collapse_override: str | None = None  # party rule "Bröselboden"
         terrain.craters.clear()  # caves and platforms of the map generator are intended
         self.crate_handler: CrateHandler | None = None  # set by the match (ammo, traps)
         self._blasts: list[tuple[float, float, float, int, float, str, Worm | None]] = []
@@ -930,7 +931,7 @@ class World(PhysicsWorld):
         if not craters:
             return
         terrain.craters = []
-        mode = self.scheme.terrain.collapse
+        mode = self.collapse_override or self.scheme.terrain.collapse
         if mode == "aus" or self.dry_run:
             return
         limit = COLLAPSE_SMALL if mode == "klein" else COLLAPSE_MAX_PIXELS
