@@ -6,6 +6,7 @@ import pygame
 
 from src.audio import synth
 from src.core.events import (
+    ChunkLanded,
     CrateCollected,
     CrateSpawned,
     Damage,
@@ -63,3 +64,5 @@ class SoundPlayer:
             self.play("pickup", 0.6)
         elif isinstance(event, CrateSpawned):
             self.play("thud", 0.5)
+        elif isinstance(event, ChunkLanded):
+            self.play("explosion_small", min(1.0, 0.3 + event.chunk.pixels / 4000))  # rumble
