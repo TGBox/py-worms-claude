@@ -1,5 +1,17 @@
 # Changelog
 
+## SemVer v1.4.0
+
+- 2026-12-21 (5fdb2ec): docs(plan): record phase 14 decisions and add ADR-0014
+- 2026-12-21 (4ad84fa): feat(mods): name skipped weapons of inactive mods at match start
+- 2026-12-21 (e82f92a): docs(mods): generate the mod guide from the parameter rules (uv run mod-docs)
+- 2026-12-21 (a3341cb): feat(lab): measure mod weapons, also in spawned workers
+- 2026-12-21 (b88d65a): feat(mods): add workshop screen to switch mods on and off
+- 2026-12-21 (4ba8e1f): feat(mods): store the mod fingerprint in records and turn files (version 2)
+- 2026-12-21 (3ce4635): feat(mods): add example mod Feuerwerk-Paket and load mod icons from their folder
+- 2026-12-21 (b7e7dcd): feat(mods): load, check and activate weapon mods with namespaced keys and a fingerprint
+- 2026-12-21 (2649914): feat(weapons): derive allowed parameters per behavior from the catalog
+
 ## SemVer v1.3.0
 
 - 2026-12-21 (27c74f1): docs(plan): record phase 13 decisions
