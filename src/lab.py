@@ -26,6 +26,7 @@ from src.core.weapons import AIKind, all_weapons, get_weapon
 LAB_LEVEL = "experte"  # knows every weapon and tool
 LAB_TURNS = 16  # turns per lab game (enough to use the weapon, no need to finish)
 COMPARISON = ("bazooka", "grenade")
+PARTNERS = {"lasersight": ("shotgun",)}  # tools that only help a certain kind of weapon
 MIN_LAB_USES = 30  # plan B.3
 MIN_COVERAGE = 0.40
 DAMAGE_BAND = (0.6, 1.5)
@@ -78,7 +79,7 @@ def lab_scheme(key: str, worms: int = 3) -> GameScheme:
     scheme.worms.count = worms
     scheme.crates.chance = 0.0
     scheme.rules.super_weapons = "normal"
-    pool = {key, *COMPARISON}
+    pool = {key, *COMPARISON, *PARTNERS.get(key, ())}
     for weapon in all_weapons():
         options = scheme.weapon(weapon.key)
         options.delay = 0
@@ -191,9 +192,9 @@ def summarize(weapons: list[str], games: list[LabGame]) -> list[LabRow]:
 
 
 def situational(key: str) -> bool:
-    """Weapons that only fit special situations (close range, special effects)."""
+    """Weapons that only fit special situations (close range, walkable path, odd effects)."""
     weapon = get_weapon(key)
-    kinds = (AIKind.MELEE, AIKind.PLACED, AIKind.SPECIAL)
+    kinds = (AIKind.MELEE, AIKind.PLACED, AIKind.SPECIAL, AIKind.WALKER)
     return weapon.ai is not None and weapon.ai.kind in kinds
 
 
@@ -215,8 +216,9 @@ def judge_lab(rows: list[LabRow]) -> dict[str, object]:
     outliers = {}
     for row in shots:
         weapon = get_weapon(row.weapon)
-        if row.stats.damage_per_use == 0 or (weapon.ai and weapon.ai.reserve):
-            continue  # damage-free specials (swap, wand) and reserve weapons are not judged
+        special = weapon.ai is not None and weapon.ai.kind == AIKind.SPECIAL
+        if row.stats.damage_per_use == 0 or special or (weapon.ai and weapon.ai.reserve):
+            continue  # specials (sacrifice, swap, frog) and reserve weapons are not judged
         low, high = LIMITED_BAND if 0 < weapon.default_ammo <= 2 else DAMAGE_BAND
         factor = row.stats.damage_per_use / median if median else 0.0
         if not low <= factor <= high:
