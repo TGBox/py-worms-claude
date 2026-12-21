@@ -2,7 +2,7 @@
 
 Stand: 2026-12-21 · Ausgangsbasis: v1.1.0 (Commit `a09bfb2`, „Merge pull request #11“) ·
 Vorgänger: [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) (0.2 → 1.0, abgeschlossen) ·
-Nächster Schritt: **Phase 11** (Messen und Abnahme-Schulden) · Offene Fragen: entschieden (C.3)
+**Umgesetzt: Phase 11** · Nächster Schritt: **Phase 12** (KI kennt alle Waffen) · Offene Fragen: entschieden (C.3)
 
 Der erste Plan hat alle Wünsche W1–W10 umgesetzt. Dieser Plan nimmt die offenen Prüfungen aus
 1.0 und die Themen aus Teil D des Vorgängers auf und ordnet sie zu fünf Phasen. Aufbau wie zuvor:
@@ -442,6 +442,43 @@ Mod-Fingerabdruck aus 14.
 - Das Spieltest-Protokoll liegt vor.
 
 **Tests:** `bench` läuft 5 s im Test (nur Format der Ausgabe), `--smoke 2` im Smoke-Test.
+
+**Status: umgesetzt (2026-12-21), bis auf 11.6.** Den Spieltest mit einer fremden Person führst
+du durch. Entscheidungslog:
+
+- **11.1 bench:** Die Szenarien laufen über die echte `MatchScene` im festen 60-Hz-Takt.
+  Gemessen werden `update` (Simulation inklusive KI-Denkschritte) und `draw` in eine Fläche in
+  voller Auflösung. Das Szenario `ki` spielt ohne Grafik und ohne Taktung und summiert die Dauer
+  von `AIController.update` pro Zug.
+- **Fund beim Gedränge:** 8 × 8 Würmer fanden auf der Zufallsinsel keinen Platz
+  („Kein Platz für alle Würmer gefunden“), obwohl Plan 1 (C.3.5) 8 × 8 versprach.
+  `spawn_positions` hat jetzt eine dritte Stufe mit dichtem Abstand (Wurmdurchmesser + 2 px).
+  Die ersten beiden Stufen sind unverändert, bestehende Seeds behalten ihre Startpunkte.
+- **11.2 Profil `gedraenge` (8 × 8, 20 s mit Grafik, vor der Optimierung, Top 5 nach Eigenzeit):**
+  1. `Surface.blit` 3,16 s
+  2. `WormAnimator.draw` 0,63 s
+  3. `pygame.draw.circle` 0,52 s
+  4. `WormAnimator._to_screen` 0,48 s
+  5. `Camera.to_screen` 0,43 s
+
+  Die KI-Bewertung (`score_explosion`) folgt erst auf Platz 7 mit 0,34 s. Ursache: Alle 64 Würmer
+  wurden mit Gesicht und Namensschild gezeichnet, auch außerhalb des Bildes.
+  `Camera.visible` überspringt sie jetzt (60 px Rand für Hüte und Schilder). Ergebnis in der
+  Cloud-Messung: Grafik p95 von 5,90 auf 4,19 ms, Bild p95 von 8,93 auf 6,29 ms. Seil, Jetpack und
+  Rauchspuren werden weiter immer gezeichnet, weil sie ins Bild reichen können.
+- **11.3 `--smoke N`:** Zuerst läuft eine Sekunde Hauptmenü mit Zuschauerpartie, danach N
+  Sekunden KI-Partie (2 × 2 Würmer). Exit-Code 0, bei Ausnahme 1. Mit
+  `PY_WORMS_REQUIRE_NATIVE=1` und fehlendem Kernel kommt 3, so prüft die CI, dass der Kernel in der
+  exe steckt. Meldungen gehen nur nach stderr, wenn es den Strom gibt (die exe ist `--windowed`).
+- **11.4 CI:** Der neue Job `windows-exe` baut Kernel und exe, entfernt Python und uv aus dem
+  `PATH`, startet `py-worms-claude.exe --smoke 20` und lädt die exe als Artefakt hoch (7 Tage).
+- **11.5 Referenzmaschine:** Ryzen 7 7700X, gemessen in der Linux-VM auf dem Arbeitsrechner. Alle
+  Szenarien erreichen das Ziel, auch mit Python-Physik (Bild p95 9,2 ms). Die Tabelle steht in der
+  README. Eine Messung unter Windows mit echter Bildschirmausgabe ergänzt die Werte, sobald die
+  CI-exe vorliegt (`py-worms-claude.exe` hat keinen bench-Einstieg, Messung über `uv run bench`).
+- **Bekannt, unverändert:** `tests/test_performance.py` vergleicht mit Messbasen aus CPython 3.13.
+  Unter 3.11 liegt das Verhältnis der Python-Physik bei 1,70 statt der erlaubten 1,68. Das betraf
+  schon v1.1.0 und ist kein Rückschritt.
 
 ---
 
