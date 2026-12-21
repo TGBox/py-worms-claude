@@ -310,6 +310,11 @@ def main(argv: list[str] | None = None) -> None:
     import os
 
     workers = args.workers or max(1, os.cpu_count() or 1)
+    from src.core import mods
+
+    active = mods.activate_saved()  # mod weapons (workshop) can be measured too (14.7)
+    if active:
+        print("Aktive Mods: " + ", ".join(m.label for m in active))
     if args.lab:
         from src import lab
 
