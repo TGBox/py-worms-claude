@@ -160,3 +160,37 @@ class Fire:
     tick: float = 0.0  # time until the next damage tick
     source: str = "fire"  # weapon that lit it (Molotow, Napalm), for the statistics
     attacker: Any = None
+
+
+@dataclass(eq=False)
+class Chunk:
+    """A loose piece of terrain falling straight down (plan 2, phase 13 and B.4.3).
+
+    `mask` holds width*height cells (1 = solid), row-major, relative to the top-left corner
+    (x, y) in world pixels. `origin_x/origin_y` is where it was cut out (texture lookup).
+    """
+
+    mask: bytes
+    width: int
+    height: int
+    x: float
+    y: float
+    origin_x: int
+    origin_y: int
+    pixels: int
+    vy: float = 0.0
+    alive: bool = True
+    hit: set[int] = field(default_factory=set)  # ids of worms it already struck
+    bottoms: tuple[int, ...] = ()  # lowest solid row per column (-1: empty column)
+
+    def __post_init__(self) -> None:
+        if not self.bottoms:
+            bottoms = []
+            for column in range(self.width):
+                lowest = -1
+                for row in range(self.height - 1, -1, -1):
+                    if self.mask[row * self.width + column]:
+                        lowest = row
+                        break
+                bottoms.append(lowest)
+            self.bottoms = tuple(bottoms)

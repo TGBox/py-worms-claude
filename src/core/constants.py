@@ -83,3 +83,12 @@ DEFAULT_WORM_NAMES = (
     "Rudi",
     "Frieda",
 )
+
+# Terrain collapse (plan 2, phase 13)
+COLLAPSE_SMALL = 2500  # px: largest falling chunk with "Erdrutsch: Klein"
+COLLAPSE_MAX_PIXELS = 20000  # px: largest falling chunk with "Erdrutsch: Voll"
+COLLAPSE_SEED_SPACING = 6.0  # px between flood-fill seeds on the ring around a crater
+CHUNK_MAX_SPEED = 900.0  # px/s
+CHUNK_MAX_DAMAGE = 40
+CHUNK_DAMAGE_PER_SPEED = 0.05  # hp per px/s of the falling chunk
+CHUNK_PUSH = 160.0  # px/s sideways for a worm hit by a chunk
