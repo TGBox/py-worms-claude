@@ -2,7 +2,8 @@
 
 ## SemVer v1.4.0
 
-- 2026-12-21 (580ab59): fix: keep the package version in sync with pyproject (1.4.0)
+- 2026-12-21 (ae57cea): feat(net): add LAN protocol messages, checks and compatibility test
+- 2026-12-21 (8985260): fix: keep the package version in sync with pyproject (1.4.0)
 - 2026-12-21 (934a0f9): chore(release): v1.4.0
 
 ## SemVer v1.3.0
