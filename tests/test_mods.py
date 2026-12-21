@@ -184,3 +184,38 @@ def test_old_records_and_turn_files_migrate_to_no_mods() -> None:
 
     with pytest.raises(RemoteError, match="braucht die Mods"):
         game.create_match(generate_terrain(2000, 1000, 930, 1))
+
+
+# ------------------------------------------------------------- workshop and lab (14.5/14.7)
+def test_mods_scene_toggles_and_saves(monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    import pygame
+
+    from src.scenes import mods_scene
+
+    pygame.init()
+    scene = mods_scene.ModsScene()
+    example = next(m for m in scene.available if m.id == "beispiel-feuerwerk")
+    scene.toggle(example)
+    assert mods.load_active_ids() == ["beispiel-feuerwerk"]
+    assert get_weapon("mod.beispiel-feuerwerk.wunderkerze")
+    assert any("An" in item.label() for item in scene.items())
+    canvas = pygame.Surface((1280, 720))
+    scene.draw(canvas)
+    monkeypatch.setattr(mods_scene, "open_folder", lambda path: False)
+    scene._open()
+    assert "Ordner" in scene.message
+    scene.toggle(example)
+    assert mods.load_active_ids() == [] and mods.fingerprint() == ""
+
+
+def test_lab_measures_a_mod_weapon() -> None:
+    from src import lab
+
+    mods.activate(["beispiel-feuerwerk"])
+    key = "mod.beispiel-feuerwerk.boeller"
+    assert key in lab.lab_weapons()
+    game = lab.play_lab_game(key, seed=2, worms=2, turns=4)
+    assert game.uses >= 1
