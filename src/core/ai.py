@@ -53,6 +53,7 @@ TYPICAL_SPEED = 320.0  # px/s: average projectile speed for flight-time estimate
 MIN_HIT_CHANCE = 0.35
 MELEE_AIMS = (0.25, 0.55, 0.85)  # launch angles tried for bats (fixed-angle melee uses its own)
 FLING_TIME = 3.0  # s simulated after a melee hit (water, fall damage)
+STEER_TOLERANCE = 0.05  # rad: a steered flier keeps its course within this angle
 CHEAP_SCORERS = ("wand", "mole", "balloon", "kamikaze")  # geometric: fine for move planning
 
 
@@ -212,13 +213,20 @@ def score_explosion(
     return score - min(nearest_enemy, 2000) * 0.01
 
 
-def has_line_of_sight(world: World, x0: float, y0: float, x1: float, y1: float) -> bool:
+def has_line_of_sight(
+    world: World, x0: float, y0: float, x1: float, y1: float, clearance: float = 0.0
+) -> bool:
+    """Free straight line; `clearance` > 0 also checks both sides (flying bodies have a size)."""
     distance = math.hypot(x1 - x0, y1 - y0)
     steps = max(1, int(distance / 3))
+    nx, ny = (-(y1 - y0) / distance, (x1 - x0) / distance) if distance else (0.0, 0.0)
+    offsets = (0.0, clearance, -clearance) if clearance else (0.0,)
     for i in range(1, steps):
         t = i / steps
-        if world.terrain.is_solid(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t):
-            return False
+        x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+        for offset in offsets:
+            if world.terrain.is_solid(x + nx * offset, y + ny * offset):
+                return False
     return True
 
 
@@ -488,7 +496,14 @@ def plan_turn(
                 if not AIM_MIN <= aim <= AIM_MAX:
                     continue
                 yield None
-                if not has_line_of_sight(world, shooter.x, shooter.y, enemy.x, enemy.y):
+                # Fliers (rocket sheep, bees) have a body: they must not graze the ground.
+                body = (
+                    weapon.param("actor", {}).get("radius", 0) if weapon.behavior == "actor" else 0
+                )
+                clearance = body + 2 if body else 0.0
+                if not has_line_of_sight(
+                    world, shooter.x, shooter.y, enemy.x, enemy.y - clearance, clearance
+                ):
                     continue
                 shots = weapon.shots_per_turn
                 score = shots * rate(enemy.x, enemy.y, radius, damage, moved)
@@ -1067,6 +1082,22 @@ class AIController:
             match.release_charge()  # the charge frame closest to the planned power
             self._stage = "done"
 
+    def _steer(self, actor: Actor) -> None:
+        """Turn a steerable flier towards the nearest enemy (it explodes on contact)."""
+        match = self.match
+        worm = match.active_worm
+        enemies = [w for w in match.world.worms if w.alive and w.team_index != worm.team_index]
+        if not enemies:
+            return
+        target = min(enemies, key=lambda e: math.hypot(e.x - actor.x, e.y - actor.y))
+        if math.hypot(target.x - actor.x, target.y - actor.y) < actor.blast * 0.6:
+            match.trigger()  # close enough: go off before circling past the target
+            return
+        wanted = math.atan2(target.y - actor.y, target.x - actor.x)
+        difference = (wanted - actor.angle + math.pi) % (2 * math.pi) - math.pi
+        if abs(difference) > STEER_TOLERANCE:
+            match.move(1 if difference > 0 else -1, SIM_DT)
+
     def _retreat(self, dt: float) -> None:
         """After the shot: walk (and once jump) away from fused explosives nearby."""
         match = self.match
@@ -1075,6 +1106,9 @@ class AIController:
         if not worm.alive:
             return
         actor = match.controlled_actor
+        if actor is not None and actor.steerable:
+            self._steer(actor)  # rocket sheep: fly towards the nearest enemy
+            return
         if actor is not None and not actor.steerable:
             reach = actor.radius + WORM_RADIUS + 6
             near = [w for w in world.worms if w.alive and w.team_index != worm.team_index]
