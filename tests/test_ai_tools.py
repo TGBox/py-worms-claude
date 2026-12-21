@@ -249,3 +249,30 @@ def test_lab_game_forces_the_tested_weapon_and_judges(tmp_path) -> None:  # type
     assert "mortar" in verdict["few_uses"]  # one short game is not enough
     lab.write_lab_markdown(tmp_path / "labor.md", rows, 1, 1.0)
     assert "Waffenlabor" in (tmp_path / "labor.md").read_text(encoding="utf-8")
+
+
+def test_parachute_descent_lands_softly_below_the_ledge() -> None:
+    from src.core.ai_tools import find_ledge, simulate_descent
+
+    scheme = GameScheme()
+    scheme.terrain.water_level = 480
+    scheme.crates.chance = 0.0
+    scheme.environment.wind_max = 0.0
+    terrain = Terrain(1200, 500)
+    for x in range(1200):
+        terrain.fill_column(x, 120 if x < 500 else GROUND)  # plateau, then a deep drop
+    world = World(terrain, scheme)
+    world.add_worm(Worm("A", 0, x=440, y=120 - WORM_RADIUS - 1, grounded=True))
+    world.add_worm(Worm("B", 1, x=900, y=STAND_Y, grounded=True))
+    teams = [
+        Team(f"T{t}", (0, 0, 0), True, [w for w in world.worms if w.team_index == t])
+        for t in range(2)
+    ]
+    match = Match(world, teams, RngStreams(5))
+    assert find_ledge(match, 1) is not None
+    assert find_ledge(match, -1) is None  # nothing but plateau to the left
+    landing = simulate_descent(match, 1, "parachute")
+    assert landing is not None
+    x, y, damage = landing
+    assert x > 500 and y > 250 and damage == 0
+    assert match.teams[0].worms[0].x == 440  # dry run: nothing moved
