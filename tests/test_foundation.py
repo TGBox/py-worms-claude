@@ -380,3 +380,18 @@ def test_simulation_is_deterministic_and_replayable() -> None:
     fresh = Match.create(configs, terrain, 7, scheme)  # no AI: only the recorded commands
     replay(fresh, first.log, ticks, DT)
     assert state_hash(fresh) == state_hash(first)
+
+
+def test_eight_teams_of_eight_worms_find_spawn_points() -> None:
+    """Crowded maps fall back to tight spacing instead of failing (plan 2, phase 11.2)."""
+    from src.core.constants import WORLD_HEIGHT, WORLD_WIDTH
+    from src.core.mapgen import generate_terrain
+    from src.core.match import Match, TeamConfig
+    from src.core.scheme import GameScheme
+
+    scheme = GameScheme()
+    scheme.worms.count = 8
+    terrain = generate_terrain(WORLD_WIDTH, WORLD_HEIGHT, scheme.terrain.water_level, 1)
+    configs = [TeamConfig(f"T{i}", (200, 0, 0), True) for i in range(8)]
+    match = Match.create(configs, terrain, 1, scheme)
+    assert len(match.world.worms) == 64
