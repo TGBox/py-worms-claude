@@ -2,7 +2,7 @@
 
 Stand: 2026-12-21 · Ausgangsbasis: v1.1.0 (Commit `a09bfb2`, „Merge pull request #11“) ·
 Vorgänger: [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) (0.2 → 1.0, abgeschlossen) ·
-**Umgesetzt: Phase 11, 12** · Nächster Schritt: **Phase 13** (Nachrutschendes Terrain) · Offene Fragen: entschieden (C.3)
+**Umgesetzt: Phase 11, 12, 13** · Nächster Schritt: **Phase 14** (Mod-Ordner) · Offene Fragen: entschieden (C.3)
 
 Der erste Plan hat alle Wünsche W1–W10 umgesetzt. Dieser Plan nimmt die offenen Prüfungen aus
 1.0 und die Themen aus Teil D des Vorgängers auf und ordnet sie zu fünf Phasen. Aufbau wie zuvor:
@@ -610,6 +610,43 @@ Test „KI kommt aus einer Mulde heraus“ (REPOSITION) und ein Determinismus-Te
 
 **Tests:** ASCII-Karten (Brücke, Überhang, Insel mit Stahlanker, Stück im Wasser), Paritätstest,
 Replay-Determinismus-Test mit `collapse: voll`.
+
+**Status: umgesetzt (2026-12-21).** Entscheidungslog (ADR-0013):
+
+- **13.1 Schema:** `terrain.collapse` mit dem Default „aus“. Ein neues Feld mit Default ist
+  keine inkompatible Formatänderung, darum gibt es keinen `SCHEME_VERSION`-Sprung. Der
+  Schema-Editor zeigt die Option „Erdrutsch“ automatisch aus den Feld-Metadaten an.
+- **13.2/13.3 Suche:**
+  - Statt Breitensuche wird eine Tiefensuche verwendet (Nachbarn links, rechts, oben, unten, das
+    Abwärts-Feld zuerst). Das Ergebnis ist gleich, aber der Boden ist schneller gefunden.
+  - Die Rückgabe enthält die lose Zellen sortiert und in Saatreihenfolge.
+  - Im Kernel liegen die Marken threadlokal und werden wiederverwendet, die Ausgabe startet mit
+    65 536 Werten und wächst nur bei Bedarf.
+  - Paritätstest: 6 Inseln mit 25 Kratern, 400 Saaten, 3 Grenzen.
+- **13.4 Fallen:**
+  - Die Stücke fallen senkrecht, höchstens 900 px/s, in Teilschritten von 2 px.
+  - Treffer an Würmern: 0,05 hp pro px/s, höchstens 40, und 160 px/s Stoß zur Seite.
+  - Beim Aufsetzen schiebt die Welt Würmer aus dem Stück nach oben, damit niemand eingemauert
+    wird.
+  - Fässer, Minen und Kisten in der Nähe werden geweckt.
+- **13.5 Darstellung:** Das Bild des Stücks wird aus der Textur geschnitten. Beim Aufsetzen
+  wandern die Texel mit (`Terrain.moved`). Dazu kommen Krümel beim Abbrechen, eine Staubwolke und
+  Wackeln beim Aufsetzen sowie ein Rumpeln (kleiner Explosionsklang).
+- **13.6:** Das Schema „Erdrutsch“ (voll, 8 Höhlen, 4 Plattformen) und die Party-Regel
+  „Bröselboden“ (`world.collapse_override`, eine Runde voll). Das Standard-Schema führt die neue
+  Regel in seiner Liste.
+- **13.7 KI:** `collapse_spots` probiert fünf Kraterpunkte neben und unter jedem Gegner. Dafür
+  wird kurz gegraben und danach wiederhergestellt, ohne Eintrag in `carved` oder `craters`. Die
+  Stufe experte bekommt +25 für Explosionen nahe einem solchen Punkt. In der groben Suche der
+  Bewegungsplanung wird das nicht gerechnet.
+- **13.8 Messung:**
+  - Turnier mit „Erdrutsch“ (100 Partien, schwer): alle Korridore grün, 15,3 Züge, Siegquote
+    47 %.
+  - `bench --scenario luftschlag --collapse voll`: Simulation p95 0,54 statt 0,39 ms (+38 %).
+    Das liegt über dem Ziel von 30 %. Laut Profil kostet der Erdrutsch-Code selbst nur 0,04 ms
+    pro Bild im Mittel (Suche 0,1 ms pro Aufruf). Der Rest sind mehr bewegte Körper, weil Würmer
+    und Objekte nachfallen. Das Spiel bleibt weit unter dem 60-FPS-Budget.
+  - Der Replay-Test mit „voll“ ist in beiden Backends gleich.
 
 ---
 
