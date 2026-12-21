@@ -32,6 +32,9 @@ class Terrain:
         # Bounding boxes of loose chunks cut out or stamped back (plan 2, phase 13): the renderer
         # rebuilds these areas from the grid.
         self.cut: list[tuple[int, int, int, int]] = []
+        # Chunks stamped back at another place: (mask, width, height, origin x/y, new x/y); the
+        # renderer copies the chunk's texture from the origin before rebuilding the area.
+        self.moved: list[tuple[bytes, int, int, int, int, int, int]] = []
         # Circles carved since the world last looked for loose chunks (consumed by the world).
         self.craters: list[tuple[int, int, int]] = []
         self._address = 0
@@ -42,6 +45,7 @@ class Terrain:
         clone.carved = list(self.carved)
         clone.added = list(self.added)
         clone.cut = list(self.cut)
+        clone.moved = list(self.moved)
         clone.craters = list(self.craters)
         memo[id(self)] = clone
         return clone
@@ -214,11 +218,22 @@ class Terrain:
         self.cut.append(box)
         return box
 
-    def stamp(self, mask: bytes, width: int, height: int, x0: int, y0: int) -> int:
+    def stamp(
+        self,
+        mask: bytes,
+        width: int,
+        height: int,
+        x0: int,
+        y0: int,
+        origin: tuple[int, int] | None = None,
+    ) -> int:
         """Put a chunk back into the grid at (x0, y0); never overwrites solid cells.
 
-        Returns the number of cells set; records the bounding box for the renderer.
+        Returns the number of cells set; records the bounding box (and, with `origin`, where the
+        chunk came from) for the renderer.
         """
+        if origin is not None:
+            self.moved.append((mask, width, height, origin[0], origin[1], x0, y0))
         placed = 0
         data, map_width, map_height = self.data, self.width, self.height
         for row in range(height):

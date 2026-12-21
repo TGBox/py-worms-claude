@@ -49,6 +49,7 @@ class WorldRenderer:
         self.water.fill((*self.palette.water, 210 if match.scheme.terrain.theme == "lava" else 190))
         self.time = 0.0
         self.animator = WormAnimator(match)
+        self._chunk_pictures: dict[int, pygame.Surface] = {}  # falling chunks (phase 13)
 
     def _build_mountains(self) -> pygame.Surface:
         world_width = self.match.world.terrain.width
@@ -82,6 +83,7 @@ class WorldRenderer:
 
         self.terrain_view.sync()
         canvas.blit(self.terrain_view.surface, (-round(camera.x), -round(camera.y)))
+        self._draw_chunks(canvas, camera)
 
         for obj in world.objects:
             self._draw_object(canvas, camera, obj)
@@ -225,6 +227,22 @@ class WorldRenderer:
         pygame.draw.circle(canvas, (90, 170, 255), (sx, sy), pulse, 2)
         pygame.draw.line(canvas, (90, 170, 255), (sx - 16, sy), (sx + 16, sy), 1)
         pygame.draw.line(canvas, (90, 170, 255), (sx, sy - 16), (sx, sy + 16), 1)
+
+    def _draw_chunks(self, canvas: pygame.Surface, camera: Camera) -> None:
+        chunks = self.match.world.chunks
+        if not chunks and not self._chunk_pictures:
+            return
+        alive = {id(chunk) for chunk in chunks}
+        for key in [k for k in self._chunk_pictures if k not in alive]:
+            del self._chunk_pictures[key]
+        for chunk in chunks:
+            picture = self._chunk_pictures.get(id(chunk))
+            if picture is None:
+                picture = self.terrain_view.chunk_surface(
+                    chunk.mask, chunk.width, chunk.height, chunk.origin_x, chunk.origin_y
+                )
+                self._chunk_pictures[id(chunk)] = picture
+            canvas.blit(picture, camera.to_screen(chunk.x, chunk.y))
 
     def _draw_label(self, canvas: pygame.Surface, camera: Camera, worm: Worm) -> None:
         sx, sy = camera.to_screen(worm.x, worm.y)

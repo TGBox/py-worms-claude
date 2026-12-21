@@ -141,3 +141,50 @@ def test_chunk_in_the_water_disappears() -> None:
     world.terrain.carve_circle(110, 160, 14)
     settle(world, 6.0)
     assert not world.chunks
+
+
+def test_renderer_draws_the_falling_chunk_and_keeps_its_texture() -> None:
+    """13.5: a falling chunk is drawn as a picture; after landing its texels moved along."""
+    import os
+
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    import pygame
+
+    from src.core.entities import Worm
+    from src.core.events import ChunkLanded
+    from src.core.match import Match, Team
+    from src.core.rng import RngStreams
+    from src.render.camera import Camera
+    from src.render.effects import Effects
+    from src.render.terrain_view import TerrainView
+    from src.render.themes import theme
+    from src.render.world_renderer import WorldRenderer
+
+    pygame.init()
+    world = collapse_world()
+    world.add_worm(Worm("A", 0, x=330, y=292, grounded=True))
+    world.add_worm(Worm("B", 1, x=360, y=292, grounded=True))
+    teams = [Team(f"T{t}", (200, 0, 0), False, [world.worms[t]]) for t in range(2)]
+    match = Match(world, teams, RngStreams(1))
+    view = TerrainView(world.terrain, None, 1, theme("erde"))
+    renderer = WorldRenderer(match, view, (400, 400))
+    camera = Camera(400, 400, 400, 400)
+    effects = Effects(1, 1.0)
+    canvas = pygame.Surface((400, 400))
+    cut_texel = bytes(view._texture[(160 * 400 + 200) * 4 : (160 * 400 + 200) * 4 + 4])
+    world.terrain.carve_circle(110, 160, 14)
+    landed: list[ChunkLanded] = []
+    world.bus.subscribe(ChunkLanded, landed.append)
+    drawn = False
+    for _ in range(240):
+        world.update(1 / 60)
+        for event in world.bus.drain():
+            effects.spawn(event)
+        renderer.draw(canvas, camera, effects, 1 / 60)
+        drawn = drawn or bool(renderer._chunk_pictures)
+    assert drawn and landed and not renderer._chunk_pictures
+    event = landed[0]
+    x, y = event.x + (200 - event.chunk.origin_x), event.y + (160 - event.chunk.origin_y)
+    moved = bytes(view._texture[(y * 400 + x) * 4 : (y * 400 + x) * 4 + 4])
+    assert moved == cut_texel  # the piece looks the same where it landed
+    assert view.surface.get_at((x, y)).a == 255

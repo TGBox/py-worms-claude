@@ -1015,7 +1015,8 @@ class World(PhysicsWorld):
 
     def _land_chunk(self, chunk: Chunk) -> None:
         x0, y0 = int(chunk.x), int(chunk.y)
-        self.terrain.stamp(chunk.mask, chunk.width, chunk.height, x0, y0)
+        origin = (chunk.origin_x, chunk.origin_y)
+        self.terrain.stamp(chunk.mask, chunk.width, chunk.height, x0, y0, origin)
         chunk.alive = False
         self.bus.emit(ChunkLanded(chunk, x0, y0))
         for worm in self.worms:  # never leave a worm buried in the landed piece
