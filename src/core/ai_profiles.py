@@ -137,9 +137,7 @@ class Personality:
 
 PERSONALITY_PROFILES = {
     "ausgewogen": Personality("ausgewogen"),
-    "pyromane": Personality(
-        "pyromane", barrel_bonus=1.4, cluster_bonus=1.2, special_bonus=1.3
-    ),
+    "pyromane": Personality("pyromane", barrel_bonus=1.4, cluster_bonus=1.2, special_bonus=1.3),
     "feigling": Personality(
         "feigling", self_penalty=3.0, keep_distance=300.0, retreat=1.8, tool_bonus=1.5
     ),
