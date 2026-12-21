@@ -23,7 +23,7 @@ from src.core.mapgen import generate_terrain
 from src.core.match import Match, Phase, TeamConfig
 from src.core.scheme import GameScheme, load_scheme_by_name
 from src.core.stats import WeaponStats
-from src.core.weapons import all_weapons, get_weapon
+from src.core.weapons import AIKind, all_weapons, get_weapon
 
 TEAM_COLORS = [(244, 63, 94), (56, 189, 248), (250, 204, 21), (74, 222, 128)]
 MAX_TURNS = 60
@@ -137,11 +137,13 @@ def merge(results: Iterable[GameResult]) -> dict[str, WeaponStats]:
 
 
 def _is_weapon(key: str) -> bool:
+    """A real weapon (not a map object, tool or turn modifier: they deal no damage)."""
     try:
-        get_weapon(key)
+        weapon = get_weapon(key)
     except KeyError:
         return False
-    return True
+    tools = (AIKind.REPOSITION, AIKind.MODIFIER)
+    return weapon.ai is None or weapon.ai.kind not in tools
 
 
 def judge(results: list[GameResult]) -> dict[str, object]:
@@ -315,7 +317,8 @@ def main(argv: list[str] | None = None) -> None:
         start = time.perf_counter()
         rows = lab.run_lab(keys, args.games_per_weapon, args.seed, args.worms, workers, True)
         seconds = time.perf_counter() - start
-        out = Path(args.out).with_suffix(".md")
+        # Append the suffix: names like "labor-1.2" must not lose their version number.
+        out = Path(args.out if args.out.endswith(".md") else f"{args.out}.md")
         lab.write_lab_markdown(out, rows, args.games_per_weapon, seconds)
         print(f"Fertig in {seconds:.0f} s: {out}")
         return
