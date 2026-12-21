@@ -188,3 +188,15 @@ def test_renderer_draws_the_falling_chunk_and_keeps_its_texture() -> None:
     moved = bytes(view._texture[(y * 400 + x) * 4 : (y * 400 + x) * 4 + 4])
     assert moved == cut_texel  # the piece looks the same where it landed
     assert view.surface.get_at((x, y)).a == 255
+
+
+def test_erdrutsch_scheme_and_party_rule() -> None:
+    from src.core.scheme import load_scheme_by_name
+
+    scheme = load_scheme_by_name("Erdrutsch")
+    assert scheme.terrain.collapse == "voll" and "broeselboden" in scheme.rules.party_rules
+    world = collapse_world("aus")
+    world.collapse_override = "voll"  # what the party rule "Bröselboden" does for a round
+    world.terrain.carve_circle(110, 160, 14)
+    world.update(1 / 60)
+    assert len(world.chunks) == 1

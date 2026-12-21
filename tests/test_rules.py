@@ -372,7 +372,10 @@ def test_each_party_rule_has_an_effect(key: str) -> None:
         assert world.ice and not before[2]
     elif key == "minenfeld":
         assert sum(o.kind == ObjectKind.MINE for o in world.objects) == 5
+    elif key == "broeselboden":
+        assert world.collapse_override == "voll" and match.scheme.terrain.collapse == "aus"
     rules.clear_party_rule(match)
+    assert world.collapse_override is None
     assert (world.gravity, world.wind_acceleration, world.ice) == before[:3]
     assert all(
         match.is_available(get_weapon(k)) for k in ("bazooka", "shotgun")
