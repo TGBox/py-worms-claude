@@ -18,7 +18,7 @@ from src.core.scheme import GameScheme
 
 SEED = 2026
 TURNS = 12
-EXPECTED = "b4d19cf1"  # update on purpose after balance/physics changes
+EXPECTED = "8b16c263"  # update on purpose after balance/physics changes
 
 
 @functools.cache

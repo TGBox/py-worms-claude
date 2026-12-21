@@ -454,7 +454,7 @@ def test_every_phase_seven_weapon_is_tested_and_hinted() -> None:
         source = handle.read()
     for weapon in CRAZY_CATALOG:
         assert f'"{weapon.key}"' in source, weapon.key
-        assert (weapon.ai is None) == bool(weapon.param("ai_skip")), weapon.key
+        assert weapon.ai is not None, weapon.key  # plan 2, phase 12: the AI knows every one
 
 
 def test_ai_uses_the_sheep() -> None:
