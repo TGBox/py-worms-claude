@@ -145,3 +145,52 @@ def test_lost_host_offers_to_continue_by_turn_file() -> None:
     client_scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
     assert isinstance(client_scene.next_scene, LanMenuScene)
     client_scene.next_scene.listener.close()
+
+
+def test_mouse_aimed_turns_stay_in_sync_over_lan() -> None:
+    """Plan 3, 17.1: mouse aiming only produces the normal commands, so LAN stays in sync."""
+    near, far = transport.memory_pair()
+    host = HostEndpoint("Dani", __version__, mods.fingerprint(), lan_setup(), "Standard")
+    host.add_connection(far)
+    client = ClientEndpoint(near, "Anna", __version__, mods.fingerprint())
+    host_lobby, client_lobby = HostLobbyScene(host), ClientLobbyScene(client)
+    pump(host_lobby, client_lobby, frames=3)
+    client.choose(1, True)
+    pump(host_lobby, client_lobby, frames=3)
+    host_lobby._start()
+    pump(client_lobby, frames=2)
+    host_scene, client_scene = host_lobby.next_scene, client_lobby.next_scene
+    assert isinstance(host_scene, NetMatchScene) and isinstance(client_scene, NetMatchScene)
+    fired = False
+    for _ in range(int(60 / DT)):
+        pump(host_scene, client_scene)
+        session = client_scene.session
+        if not fired and session.human_steers and session.match.phase.value == "aiming":
+            worm = session.match.active_worm
+            client_scene.match.select_weapon_key("bazooka")
+            cx, cy = client_scene.camera.to_canvas(worm.x, worm.y)
+            target = (cx - 140 * worm.facing, cy - 90)  # behind: it turns, then aims up
+            client_scene.handle_event(
+                pygame.event.Event(pygame.MOUSEMOTION, pos=target, rel=(3, 3), buttons=(0, 0, 0))
+            )
+            client_scene.mouse_pos = target
+            pump(host_scene, client_scene, frames=4)
+            client_scene.handle_event(
+                pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=target, button=1)
+            )
+            pump(host_scene, client_scene, frames=10)
+            client_scene.handle_event(
+                pygame.event.Event(pygame.MOUSEBUTTONUP, pos=target, button=1)
+            )
+            fired = True
+        if fired and host_scene.session.match.turn_number >= 5:
+            break
+    pump(host_scene, client_scene, frames=10)
+    assert fired
+    host_turns = [(t.number, t.checksum_after) for t in host_scene.session.game.turns]
+    client_turns = [(t.number, t.checksum_after) for t in client_scene.session.game.turns]
+    shared = min(len(host_turns), len(client_turns))
+    assert shared >= 3 and host_turns[:shared] == client_turns[:shared]
+    names = {c.name for t in host_scene.session.game.turns for c in t.commands}
+    assert {"face", "aim", "start_charge", "release_charge"} <= names
+    assert host.desync_turn is None and client.desync_turn is None

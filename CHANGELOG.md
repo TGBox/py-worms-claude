@@ -2,7 +2,8 @@
 
 ## SemVer v2.1.0
 
-- 2026-12-22 (a1ee3c9): test(match): quick bar order, wheel, X, click, pinning and saved favourites
+- 2026-12-22 (6ba7687): test(lan): mouse-aimed turns stay in sync between host and client
+- 2026-12-22 (1f890da): test(match): quick bar order, wheel, X, click, pinning and saved favourites
 - 2026-12-22 (f0042f9): feat(match): wheel walks the quick bar, X takes the previous weapon, F pins, H hides the help
 - 2026-12-22 (7c9c4e8): feat(render): quick bar with pinned and recent weapons above the weapon panel
 - 2026-12-22 (eb91ea6): feat(teams): keep pinned weapons in the team profile
