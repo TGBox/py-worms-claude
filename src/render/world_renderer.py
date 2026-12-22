@@ -21,6 +21,22 @@ from src.render.worm_animator import WormAnimator
 from src.settings import COLOR_TEXT
 
 PARALLAX = 0.35
+CROSS_DISTANCE = 64  # canvas px from the worm to the crosshair (plan 3, B.3.2)
+CROSS_RADIUS = 11
+CHARGE_RADIUS = 26
+AIM_UP_LABELS = 0.6  # rad: aiming steeper than this moves the worm's labels below it
+ANGLE_LABEL_TIME = 1.0  # seconds the angle stays visible after a change
+AIM_OUTLINE = (16, 18, 26)
+
+
+def charge_color(t: float) -> tuple[int, int, int]:
+    """Green (0) over yellow (0.5) to red (1)."""
+    t = max(0.0, min(1.0, t))
+    if t < 0.5:
+        return (round(90 + 330 * t), 220, 80)
+    return (255, round(220 - 300 * (t - 0.5)), round(80 - 60 * (t - 0.5)))
+
+
 WORM_CULL_MARGIN = 60  # px around the view in which worms are still drawn (hats, labels)
 
 
@@ -51,6 +67,8 @@ class WorldRenderer:
         self.time = 0.0
         self.animator = WormAnimator(match)
         self._chunk_pictures: dict[int, pygame.Surface] = {}  # falling chunks (phase 13)
+        self._last_aim: float | None = None
+        self._aim_changed = -10.0
 
     def _build_mountains(self) -> pygame.Surface:
         world_width = self.match.world.terrain.width
@@ -136,10 +154,12 @@ class WorldRenderer:
             self.draw_overlays(canvas, camera)
 
     def draw_overlays(self, canvas: pygame.Surface, camera: Camera) -> None:
-        """Names, health and the turn marker in canvas pixels (stay sharp at any zoom)."""
+        """Names, health, the turn marker and the crosshair in canvas pixels (sharp at any
+        zoom)."""
         for worm in self.match.world.worms:
             if worm.alive and camera.visible(worm.x, worm.y, WORM_CULL_MARGIN):
                 self._draw_label(canvas, camera, worm)
+        self._draw_aim_overlay(canvas, camera)
 
     def _draw_projectile(
         self, canvas: pygame.Surface, camera: Camera, effects: Effects, p: Projectile
@@ -272,10 +292,16 @@ class WorldRenderer:
     def _draw_label(self, canvas: pygame.Surface, camera: Camera, worm: Worm) -> None:
         # Anchored at the top of the worm (canvas pixels), so the labels follow the zoom
         # without growing themselves.
-        sx, sy = camera.to_canvas(worm.x, worm.y - WORM_RADIUS)
         color = self.match.teams[worm.team_index].color
         hp = fonts.outlined(str(max(0, worm.hp)), 18, color)
         name = fonts.outlined(worm.name, 16, color)
+        if self._aims_up(worm):  # the crosshair is above: labels go below the worm
+            bx, by = camera.to_canvas(worm.x, worm.y)
+            by += CHARGE_RADIUS + 4  # below the charge ring
+            canvas.blit(name, name.get_rect(midtop=(bx, by)))
+            canvas.blit(hp, hp.get_rect(midtop=(bx, by + 14)))
+            return
+        sx, sy = camera.to_canvas(worm.x, worm.y - WORM_RADIUS)
         canvas.blit(hp, hp.get_rect(midbottom=(sx, sy - 5)))
         canvas.blit(name, name.get_rect(midbottom=(sx, sy - 19)))
         if self.team_patterns:
@@ -320,28 +346,89 @@ class WorldRenderer:
         end = camera.to_screen(worm.x + dx * length, worm.y + dy * length)
         pygame.draw.line(canvas, (255, 40, 40), start, end, 1)
 
-    def _draw_aim(self, canvas: pygame.Surface, camera: Camera) -> None:
+    def _aims_up(self, worm: Worm) -> bool:
+        return (
+            worm is self._aiming_worm()
+            and self.match.weapon.aim not in (AimMode.TARGET_POINT, AimMode.NONE)
+            and worm.aim > AIM_UP_LABELS
+        )
+
+    def _aiming_worm(self) -> Worm | None:
         match = self.match
         worm = match.active_worm
         if match.phase != Phase.AIMING or not worm.alive:
-            return
-        if "lasersight" in getattr(match, "turn_mods", ()):
+            return None
+        return worm
+
+    def _draw_aim(self, canvas: pygame.Surface, camera: Camera) -> None:
+        """World layer part of aiming: the laser sight (it belongs to the world)."""
+        worm = self._aiming_worm()
+        if worm is not None and "lasersight" in getattr(self.match, "turn_mods", ()):
             self._draw_laser(canvas, camera, worm)
+
+    def _draw_aim_overlay(self, canvas: pygame.Surface, camera: Camera) -> None:
+        """Crosshair, angle, charge arc and fuse badge in canvas pixels (plan 3, B.3.2)."""
+        match = self.match
+        worm = self._aiming_worm()
+        if worm is None or match.weapon.aim in (AimMode.TARGET_POINT, AimMode.NONE):
+            self._last_aim = None
+            return
+        if self._last_aim != worm.aim:
+            self._last_aim = worm.aim
+            self._aim_changed = self.time
+        color = self.match.teams[worm.team_index].color
+        cx, cy = camera.to_canvas(worm.x, worm.y)
         dx, dy = worm.aim_vector()
-        sx, sy = camera.to_screen(worm.x, worm.y)
-        if self.aim_line and match.weapon.aim not in (AimMode.TARGET_POINT, AimMode.NONE):
-            for i in range(60, 320, 14):  # optional aiming aid: a dotted line
-                pygame.draw.circle(canvas, (255, 200, 200), (sx + dx * i, sy + dy * i), 1)
-        if match.weapon.aim not in (AimMode.TARGET_POINT, AimMode.NONE):
-            cross = (sx + dx * 46, sy + dy * 46)
-            pygame.draw.circle(canvas, (255, 70, 70), cross, 6, 2)
-            pygame.draw.circle(canvas, (255, 70, 70), cross, 1)
+        if self.aim_line:  # optional aiming aid: short, it does not give the flight away
+            for i in range(CROSS_DISTANCE + 18, CROSS_DISTANCE + 100, 12):
+                pygame.draw.circle(canvas, (255, 220, 220), (cx + dx * i, cy + dy * i), 2)
         if match.charging:
-            for i in range(int(match.power * 14)):
-                t = i / 14
-                color = (255, int(230 - 200 * t), 40)
-                center = (sx + dx * (14 + i * 3.2), sy + dy * (14 + i * 3.2))
-                pygame.draw.circle(canvas, color, center, 2 + int(t * 4))
+            self._draw_charge(canvas, (cx, cy), (dx, dy), match.power)
+        cross = (round(cx + dx * CROSS_DISTANCE), round(cy + dy * CROSS_DISTANCE))
+        for ring_color, width in ((AIM_OUTLINE, 5), (color, 3)):
+            pygame.draw.circle(canvas, ring_color, cross, CROSS_RADIUS, width)
+            for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                inner = (cross[0] + ox * (CROSS_RADIUS - 4), cross[1] + oy * (CROSS_RADIUS - 4))
+                outer = (cross[0] + ox * (CROSS_RADIUS + 5), cross[1] + oy * (CROSS_RADIUS + 5))
+                pygame.draw.line(canvas, ring_color, inner, outer, width - 2)
+        pygame.draw.circle(canvas, color, cross, 2)
+        side = 1 if dx >= 0 else -1
+        if self.time - self._aim_changed < ANGLE_LABEL_TIME:
+            label = fonts.outlined(f"{round(math.degrees(worm.aim))}°", 18, COLOR_TEXT)
+            spot = (cross[0] + side * (CROSS_RADIUS + 8), cross[1] - CROSS_RADIUS - 4)
+            rect = label.get_rect(midleft=spot) if side > 0 else label.get_rect(midright=spot)
+            canvas.blit(label, rect)
+        if match.weapon.param("adjustable"):
+            bounce = "niedrig" if match.bounce_low else "hoch"
+            badge = fonts.outlined(f"{match.fuse} s · {bounce}", 16, (255, 230, 140))
+            canvas.blit(badge, badge.get_rect(midtop=(cross[0], cross[1] + CROSS_RADIUS + 6)))
+
+    def _draw_charge(
+        self,
+        canvas: pygame.Surface,
+        center: tuple[int, int],
+        direction: tuple[float, float],
+        power: float,
+    ) -> None:
+        """A ring around the worm that fills with the charge, green over yellow to red."""
+        cx, cy = center
+        rect = pygame.Rect(0, 0, CHARGE_RADIUS * 2, CHARGE_RADIUS * 2)
+        rect.center = (cx, cy)
+        pygame.draw.circle(canvas, AIM_OUTLINE, (cx, cy), CHARGE_RADIUS, 2)
+        start = math.pi / 2  # from the top, clockwise
+        steps = max(1, int(power * 40))
+        for i in range(steps):
+            t = i / 40
+            color = charge_color(t)
+            a0 = start - t * math.tau
+            a1 = start - (i + 1) / 40 * math.tau
+            pygame.draw.arc(canvas, color, rect, a1, a0 + 0.02, 5)
+        dx, dy = direction
+        tip = CHARGE_RADIUS + 4 + power * (CROSS_DISTANCE - CHARGE_RADIUS - 16)
+        start_point = (cx + dx * (CHARGE_RADIUS + 4), cy + dy * (CHARGE_RADIUS + 4))
+        end_point = (cx + dx * tip, cy + dy * tip)
+        pygame.draw.line(canvas, AIM_OUTLINE, start_point, end_point, 7)
+        pygame.draw.line(canvas, charge_color(power), start_point, end_point, 4)
 
     def _draw_water(self, canvas: pygame.Surface, camera: Camera, effects: Effects) -> None:
         water_y = self.match.world.water_level - camera.y
