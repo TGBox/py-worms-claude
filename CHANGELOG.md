@@ -2,7 +2,8 @@
 
 ## SemVer v2.0.0
 
-- 2026-12-22 (22533ce): feat(render): give the camera a zoom with world layer and canvas coordinates
+- 2026-12-22 (f3523c4): feat(render): draw names, health and bubbles sharp on top of the scaled world
+- 2026-12-22 (cde99d4): feat(render): give the camera a zoom with world layer and canvas coordinates
 - 2026-12-22 (7a34dcb): feat(screens): render a gallery of fixed scenes without a window (uv run screens)
 - 2026-12-22 (83bcffb): docs: add implementation plan 2.0 -> 2.6 (phases 16-21, look and controls)
 - 2026-12-21 (46db106): Merge branch 'implementation-auto-run' (#12)

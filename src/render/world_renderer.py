@@ -5,6 +5,7 @@ import random
 
 import pygame
 
+from src.core.constants import WORM_RADIUS
 from src.core.entities import MapObject, ObjectKind, Projectile, Worm
 from src.core.match import Match, Phase
 from src.core.weapons import AimMode
@@ -53,7 +54,7 @@ class WorldRenderer:
 
     def _build_mountains(self) -> pygame.Surface:
         world_width = self.match.world.terrain.width
-        width = int(world_width * PARALLAX + self.view_width) + 4
+        width = int(world_width * PARALLAX + max(self.view_width, world_width)) + 4
         height = 420
         surface = pygame.Surface((width, height), pygame.SRCALPHA)
         rng = random.Random(4)
@@ -71,11 +72,30 @@ class WorldRenderer:
         return surface
 
     # ----------------------------------------------------------------- draw
-    def draw(self, canvas: pygame.Surface, camera: Camera, effects: Effects, dt: float) -> None:
+    def _sky_for(self, size: tuple[int, int]) -> pygame.Surface:
+        """The sky gradient in the layer size (it changes with the zoom)."""
+        if self.sky.get_size() != size:
+            self.sky = _vertical_gradient(size, self.palette.sky_top, self.palette.sky_bottom)
+        return self.sky
+
+    def draw(
+        self,
+        canvas: pygame.Surface,
+        camera: Camera,
+        effects: Effects,
+        dt: float,
+        overlays: bool = True,
+    ) -> None:
+        """Draw the world into `canvas` (the world layer, see `Camera`).
+
+        `overlays=False` leaves out names and health, which the match scene draws sharp on the
+        final picture after scaling the layer (`draw_overlays`).
+        """
         self.time += dt
         self.animator.update(dt)
         world = self.match.world
-        canvas.blit(self.sky, (0, 0))
+        self.view_width, self.view_height = canvas.get_size()
+        canvas.blit(self._sky_for(canvas.get_size()), (0, 0))
         mountain_y = world.water_level - self.mountains.get_height() + 40
         canvas.blit(
             self.mountains, (round(-camera.x * PARALLAX), round((mountain_y - camera.y) * 0.9))
@@ -112,7 +132,12 @@ class WorldRenderer:
         effects.draw(canvas, camera)
         self._draw_aim(canvas, camera)
         self._draw_water(canvas, camera, effects)
-        for worm in world.worms:
+        if overlays:
+            self.draw_overlays(canvas, camera)
+
+    def draw_overlays(self, canvas: pygame.Surface, camera: Camera) -> None:
+        """Names, health and the turn marker in canvas pixels (stay sharp at any zoom)."""
+        for worm in self.match.world.worms:
             if worm.alive and camera.visible(worm.x, worm.y, WORM_CULL_MARGIN):
                 self._draw_label(canvas, camera, worm)
 
@@ -245,18 +270,20 @@ class WorldRenderer:
             canvas.blit(picture, camera.to_screen(chunk.x, chunk.y))
 
     def _draw_label(self, canvas: pygame.Surface, camera: Camera, worm: Worm) -> None:
-        sx, sy = camera.to_screen(worm.x, worm.y)
+        # Anchored at the top of the worm (canvas pixels), so the labels follow the zoom
+        # without growing themselves.
+        sx, sy = camera.to_canvas(worm.x, worm.y - WORM_RADIUS)
         color = self.match.teams[worm.team_index].color
         hp = fonts.outlined(str(max(0, worm.hp)), 18, color)
         name = fonts.outlined(worm.name, 16, color)
-        canvas.blit(hp, hp.get_rect(midbottom=(sx, sy - 12)))
-        canvas.blit(name, name.get_rect(midbottom=(sx, sy - 26)))
+        canvas.blit(hp, hp.get_rect(midbottom=(sx, sy - 5)))
+        canvas.blit(name, name.get_rect(midbottom=(sx, sy - 19)))
         if self.team_patterns:
-            draw_pattern(canvas, pygame.Rect(sx - 12, sy - 11, 24, 5), worm.team_index, color)
+            draw_pattern(canvas, pygame.Rect(sx - 12, sy - 4, 24, 5), worm.team_index, color)
         match = self.match
         if worm is match.active_worm and match.phase == Phase.AIMING:
             bob = math.sin(self.time * 6) * 3
-            top = sy - 52 + bob
+            top = sy - 45 + bob
             pygame.draw.polygon(canvas, COLOR_TEXT, [(sx - 6, top), (sx + 6, top), (sx, top + 8)])
 
     def _draw_tools(
