@@ -257,7 +257,9 @@ def test_weapon_menu_by_keyboard_and_mouse() -> None:
     post(pygame.MOUSEBUTTONUP, pos=(600, 400), button=3)
     game.step(DT)
     assert menu.open
-    cell = menu.cell_rect(7, 1)  # tools: girder
+    for _ in range(6):  # the menu glides in (0.15 s)
+        game.step(DT)
+    cell = menu.rect_of("girder")  # tools: girder
     post(pygame.MOUSEMOTION, pos=cell.center, rel=(0, 0), buttons=(0, 0, 0))
     game.step(DT)
     game.draw()
@@ -361,7 +363,7 @@ def test_objects_fire_and_new_weapons_render() -> None:
 
 def test_tools_render_rope_jetpack_laser_and_wrapped_menu() -> None:
     from src.core import tools
-    from src.render.weapon_menu import MAX_COLUMNS, menu_lines
+    from src.render.weapon_menu import MAX_COLUMNS
 
     scene = MatchScene(configs(False, False), RANDOM_MAP, scheme(2), seed=9)
     game = Game(scene)
@@ -373,7 +375,7 @@ def test_tools_render_rope_jetpack_laser_and_wrapped_menu() -> None:
     match.teams[0].worms[1].digging = tools.Dig("bohrer", 1.0, 1.0, 0.0, 30.0, 6.0, 0)
     for _ in range(3):
         game.draw()
-    assert all(len(weapons) <= MAX_COLUMNS for _, weapons in menu_lines())
+    assert all(len(weapons) <= MAX_COLUMNS for _, weapons in scene.menu.lines())
     scene.menu.toggle()
     scene.menu.move(0, -1)  # last line: tools (wrapped)
     game.draw()

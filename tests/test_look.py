@@ -460,3 +460,38 @@ def test_every_weapon_has_a_german_description() -> None:
     missing = [w.key for w in all_weapons() if not w.key.startswith("mod.") and not w.text]
     assert missing == []
     assert all(w.text.endswith(".") for w in all_weapons() if not w.key.startswith("mod."))
+
+
+def test_weapon_menu_hides_empty_weapons_shows_all_on_request_and_explains() -> None:
+    from src.core.weapons import get_weapon
+    from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
+
+    pygame.init()
+    scene = human_match()
+    menu, match = scene.menu, scene.match
+    shown = [w.key for _, weapons in menu.lines() for w in weapons]
+    assert all(match.ammo(get_weapon(k)) != 0 for k in shown)
+    assert "homing" in shown  # delayed, but usable later in this match
+    assert "piano" not in shown  # no ammo in the standard scheme
+    assert len(menu.lines()) <= menu.visible_lines()  # standard: no scrolling needed
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB, mod=0))
+    assert menu.open and menu.cursor_weapon().key == "bazooka"
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_0, mod=0))
+    assert menu.show_all and "piano" in [w.key for _, ws in menu.lines() for w in ws]
+    assert menu.cursor_weapon().key == "bazooka"  # the cursor stays on its weapon
+    assert "keine Munition" in menu.facts(get_weapon("piano"))
+    assert "ab Runde 2" in menu.facts(get_weapon("homing"))
+    assert "Schaden 50" in menu.facts(get_weapon("bazooka"))
+    canvas = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+    for _ in range(8):
+        scene.update(1 / 30, (0, 0))
+    assert menu.slide == 1.0
+    scene.draw(canvas)
+    girder = menu.rect_of("girder")
+    assert girder is not None and menu.weapon_at(girder.center).key == "girder"
+    menu.wheel(-5)  # scrolls when everything is shown
+    assert menu.scroll >= 0
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, mod=0))
+    assert not menu.open
+    scene.update(1 / 30, (0, 0))
+    assert 0 < menu.slide < 1  # glides out
