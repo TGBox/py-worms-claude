@@ -96,6 +96,10 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
   Netzwerk gefunden; wer die Verbindung verliert, kommt wieder rein
 - **Spielgefühl:** Bildschirmwackeln, Trefferstopp, Erdbrocken, Wellen; Zug-Bilanz nach jedem Zug;
   Optionen für Effekte, HUD und Tastenbelegung
+- **Kamera-Zoom** (Standard 1,5×): Strg+Mausrad oder Bild↑/Bild↓, Z zeigt die ganze Karte. Namen
+  und Lebenspunkte bleiben scharf
+- **Menüs im Stil des Hauptmenüs** mit gleitendem Fadenkreuz, weichen Übergängen und der KI-Partie
+  im Hintergrund; Optionen mit Reitern, Schaltern und Reglern
 - **Balance-Labor:** `uv run tournament` spielt KI-Partien ohne Grafik (Stufe „schwer“, alle Kerne)
   und wertet jede Waffe aus. Der Stand zu 1.0 steht in `docs/balance/turnier-1.0.md`
 - Deterministische Simulation mit festen Zeitschritten, plattformunabhängiger Mathematik und
@@ -122,6 +126,8 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 | Leertaste | Artillerie: halten zum Laden, loslassen zum Werfen · sonst: schießen/benutzen |
 | Linksklick | Ziel wählen (Luftschlag, Teleporter, Brückenteil, Ziel der Lenkrakete) |
 | Rechte Maustaste ziehen | Kamera verschieben |
+| Strg+Mausrad / Bild↑ Bild↓ | Kamera heran- und herauszoomen |
+| Z | Ganze Karte zeigen und zurück |
 | ESC / P | Pause und wieder weiter. Im Pausenmenü: Wiederholung, GIF, Spiel verlassen |
 | ESC (in Menüs) | Zurück (im Hauptmenü: Beenden) |
 | F11 | Vollbild umschalten |
@@ -199,6 +205,9 @@ uv run build
 
 # Start-Check eines Builds: Menü, dann 20 s KI-Partie, Exit-Code 0 = in Ordnung
 uv run main --smoke 20
+
+# Bildergalerie fester Szenen (Menüs, Zielen, Explosion, Waffenmenü …) nach build/screens/
+uv run screens --label nachher --sheet
 ```
 
 ## Leistung
@@ -273,6 +282,7 @@ py-worms-claude/
 │   ├── net/            # LAN: Protokoll, Verbindungen, Lockstep, Gastgeber, Client, Suche, net-sim
 │   ├── render/         # pygame-Darstellung (Terrain, Welt, Wurm-Animation, Waffen-Icons, Waffenmenü, HUD, Effekte, Kamera)
 │   ├── scenes/         # Menüs, Spielszene, Editor, Kampagne, Wiederholung, Zuschauermodus, LAN
+│   ├── ui/             # UI-Baukasten: Theme, Widgets, Hintergrund, Übergänge (ADR-0017)
 │   ├── audio/          # Klang-Synthesizer und Sound-Player
 │   ├── gamepad.py      # Gamepad → Tastenbelegung
 │   ├── maps.py         # Karten laden (Zufall oder PNG)
@@ -290,6 +300,7 @@ py-worms-claude/
     ├── test_native.py      # Parität Rust-Kernel ↔ Python (bitgenau)
     ├── test_net.py         # LAN: Protokoll, Sockets, Lobby, Lockstep, Abweichung, Wiederbeitritt
     ├── test_lan_scenes.py  # LAN-Menü, Lobbys und Spielszene ohne Fenster
+    ├── test_look.py        # Galerie, Kamera-Zoom, UI-Baukasten, Optionen, Übergänge
     ├── test_weapons.py     # Waffen-Welle 1: ein Logiktest pro Waffe, Zünder, Werkzeuge
     ├── test_ai_weapons.py  # KI mit den neuen Waffen, Rückzug, Waffenvielfalt
     ├── test_objects.py     # Minen, Fässer, Feuer, Kisten, Kettenreaktionen, Platzierung
