@@ -2,7 +2,8 @@
 
 ## SemVer v2.0.0
 
-- 2026-12-22 (cc0af91): test(ui): focus navigation, widgets, options screen, list menus and transitions
+- 2026-12-22 (b905177): fix(ui): blur only the main menu battle for the backdrop, softer in two steps
+- 2026-12-22 (21df216): test(ui): focus navigation, widgets, options screen, list menus and transitions
 - 2026-12-22 (1cdc4dc): feat(options): rebuild the options screen with tabs, switches and sliders from the toolkit
 - 2026-12-22 (34df02e): feat(ui): fade between screens, go dark before a match, use the main menu battle as backdrop
 - 2026-12-22 (a4f1273): feat(ui): draw all list menus in the main menu style

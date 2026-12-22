@@ -95,8 +95,11 @@ class Game:
         from src.ui import backdrop, transition
 
         old = self.scene
-        if getattr(old, "provides_backdrop", False):
-            backdrop.capture(self.canvas)  # the main menu's battle behind the sub menus
+        picture = getattr(old, "backdrop_picture", None)
+        if picture is not None:  # the main menu's battle behind the sub menus
+            shot = picture(self.canvas.get_size())
+            if shot is not None:
+                backdrop.capture(shot)
         self.scene = scene
         enabled = get_options().effect_factor > 0
         self.transition = transition.begin(self.canvas, old, scene, enabled)

@@ -18,8 +18,11 @@ _gradient: pygame.Surface | None = None
 def capture(surface: pygame.Surface) -> None:
     global _snapshot
     width, height = surface.get_size()
-    small = pygame.transform.smoothscale(surface, (max(1, width // BLUR), max(1, height // BLUR)))
-    soft = pygame.transform.smoothscale(small, (width, height))
+    middle = (max(1, width // 4), max(1, height // 4))
+    small = pygame.transform.smoothscale(surface, middle)
+    small = pygame.transform.smoothscale(small, (max(1, width // BLUR), max(1, height // BLUR)))
+    soft = pygame.transform.smoothscale(small, middle)  # two steps up: soft, not blocky
+    soft = pygame.transform.smoothscale(soft, (width, height))
     shade = pygame.Surface((width, height), pygame.SRCALPHA)
     shade.fill((6, 8, 14, DARKEN))
     soft.blit(shade, (0, 0))
