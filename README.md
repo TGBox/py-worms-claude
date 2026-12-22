@@ -98,6 +98,8 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
   Optionen für Effekte, HUD und Tastenbelegung
 - **Kamera-Zoom** (Standard 1,5×): Strg+Mausrad oder Bild↑/Bild↓, Z zeigt die ganze Karte. Namen
   und Lebenspunkte bleiben scharf
+- **Zielen mit der Maus**, gut sichtbares Fadenkreuz mit Ladering, **Schnellleiste** mit
+  angehefteten und zuletzt benutzten Waffen, Waffenmenü mit Beschreibung jeder Waffe
 - **Menüs im Stil des Hauptmenüs** mit gleitendem Fadenkreuz, weichen Übergängen und der KI-Partie
   im Hintergrund; Optionen mit Reitern, Schaltern und Reglern
 - **Balance-Labor:** `uv run tournament` spielt KI-Partien ohne Grafik (Stufe „schwer“, alle Kerne)
@@ -114,10 +116,13 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 | Enter | Vorwärtssprung |
 | Rücktaste | Hochsprung |
 | Enter oder Rücktaste 2× schnell | Rückwärtssalto |
-| Tab oder Rechtsklick | Waffenmenü öffnen/schließen (Pfeile + Enter oder Mausklick) |
+| Tab oder Rechtsklick | Waffenmenü öffnen/schließen (Pfeile + Enter oder Mausklick). Im Menü: 0 zeigt alle Waffen, F oder Mittelklick heftet an |
 | F1–F8 | Waffe der Kategorie wählen, erneut drücken für die nächste |
 | 1–5 | Zünder in Sekunden (Granaten) |
 | + / − | Abprallen hoch / niedrig |
+| Maus bewegen | Zielen (Option „Mit der Maus zielen“, Pfeiltasten gehen weiterhin) |
+| Linke Maustaste halten | Laden, loslassen zum Werfen · sonst: schießen/benutzen |
+| Mausrad / X | Waffe aus der Schnellleiste wechseln / vorige Waffe |
 | Q / E oder Mausrad | Brückenteil drehen |
 | Am Seil / mit Jetpack | Links/Rechts schaukeln bzw. steuern, Hoch/Runter Seil ein-/ausholen bzw. Schub, Springen lässt das Seil los |
 | C | Wurm wählen (wenn das Schema freie Wahl erlaubt) |
@@ -128,6 +133,7 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 | Rechte Maustaste ziehen | Kamera verschieben |
 | Strg+Mausrad / Bild↑ Bild↓ | Kamera heran- und herauszoomen |
 | Z | Ganze Karte zeigen und zurück |
+| H | Tastenhilfe oben links ein/aus |
 | ESC / P | Pause und wieder weiter. Im Pausenmenü: Wiederholung, GIF, Spiel verlassen |
 | ESC (in Menüs) | Zurück (im Hauptmenü: Beenden) |
 | F11 | Vollbild umschalten |

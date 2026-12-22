@@ -2,7 +2,8 @@
 
 ## SemVer v2.1.0
 
-- 2026-12-22 (6b728bf): docs(adr): add ADR-0018 mouse aiming through the existing commands
+- 2026-12-22 (8179c4d): docs(readme): mouse controls, quick bar and weapon menu keys
+- 2026-12-22 (fe3f762): docs(adr): add ADR-0018 mouse aiming through the existing commands
 - 2026-12-22 (dcb587b): fix(match): hide the quick bar while paused
 - 2026-12-22 (723f32d): test(lan): mouse-aimed turns stay in sync between host and client
 - 2026-12-22 (1f890da): test(match): quick bar order, wheel, X, click, pinning and saved favourites
