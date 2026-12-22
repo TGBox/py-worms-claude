@@ -8,6 +8,7 @@ from src.controls import Action, get_controls
 from src.gamepad import GamepadMapper
 from src.scenes.base import Scene
 from src.settings import COLOR_BACKGROUND, FPS, SCREEN_HEIGHT, SCREEN_WIDTH, TITLE
+from src.ui.transition import Transition
 
 MOUSE_EVENTS = (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION)
 
@@ -37,6 +38,7 @@ class Game:
 
             scene = MainMenuScene()
         self.scene = scene
+        self.transition: Transition | None = None
 
     def toggle_fullscreen(self) -> None:
         self.is_fullscreen = not self.is_fullscreen
@@ -77,14 +79,32 @@ class Game:
             self.scene.handle_event(event)
 
     def update(self, dt: float) -> None:
+        if self.transition is not None:
+            self.transition.update(dt)
+            if self.transition.done:
+                self.transition = None
         self.scene.update(dt, self.to_canvas(pygame.mouse.get_pos()))
         if self.scene.quit_requested:
             self.running = False
         elif self.scene.next_scene is not None:
-            self.scene = self.scene.next_scene
+            self.switch(self.scene.next_scene)
+
+    def switch(self, scene: Scene) -> None:
+        """Change the scene with a transition from the last picture (plan 3, 16.6)."""
+        from src.options import get_options
+        from src.ui import backdrop, transition
+
+        old = self.scene
+        if getattr(old, "provides_backdrop", False):
+            backdrop.capture(self.canvas)  # the main menu's battle behind the sub menus
+        self.scene = scene
+        enabled = get_options().effect_factor > 0
+        self.transition = transition.begin(self.canvas, old, scene, enabled)
 
     def draw(self) -> None:
         self.scene.draw(self.canvas)
+        if self.transition is not None:
+            self.transition.draw(self.canvas)
         self.screen.fill(COLOR_BACKGROUND)
         rect = letterbox(self.screen.get_size(), self.canvas.get_size())
         if rect.size == self.canvas.get_size():
