@@ -2,7 +2,8 @@
 
 ## SemVer v2.0.0
 
-- 2026-12-22 (a090f09): feat(bench): measure at a fixed camera zoom (--zoom)
+- 2026-12-22 (14c61e9): test(render): camera mapping, zoom controls and unchanged simulation at every zoom
+- 2026-12-22 (056384d): feat(bench): measure at a fixed camera zoom (--zoom)
 - 2026-12-22 (4e77b2b): feat(match): zoom with option, Ctrl+wheel, Page Up/Down and Z overview; kill-cam zooms in
 - 2026-12-22 (c31fdea): feat(render): draw names, health and bubbles sharp on top of the scaled world
 - 2026-12-22 (cde99d4): feat(render): give the camera a zoom with world layer and canvas coordinates

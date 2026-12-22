@@ -270,7 +270,7 @@ def test_weapon_menu_by_keyboard_and_mouse() -> None:
     game.step(DT)
     assert match.tool_rotation == 2
     worm = match.active_worm
-    sx, sy = scene.camera.to_screen(worm.x + 40, worm.y - 60)
+    sx, sy = scene.camera.to_canvas(worm.x + 40, worm.y - 60)
     post(pygame.MOUSEMOTION, pos=(sx, sy), rel=(0, 0), buttons=(0, 0, 0))
     game.step(DT)
     game.draw()
