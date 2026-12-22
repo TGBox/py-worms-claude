@@ -495,3 +495,59 @@ def test_weapon_menu_hides_empty_weapons_shows_all_on_request_and_explains() -> 
     assert not menu.open
     scene.update(1 / 30, (0, 0))
     assert 0 < menu.slide < 1  # glides out
+
+
+# ------------------------------------------------------------------ quick bar (17.5, 17.6)
+def test_quick_bar_follows_choices_and_switches_by_wheel_x_and_click() -> None:
+    from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
+
+    pygame.init()
+    scene = human_match()
+    match, bar = scene.match, scene.quickbar
+    canvas = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+    scene.update(1 / 30, (0, 0))
+    assert [w.key for w in bar.slots()][:3] == ["bazooka", "grenade", "shotgun"]
+    match.select_weapon_key("uzi")
+    scene.update(1 / 30, (0, 0))
+    assert bar.slots()[0].key == "uzi"  # most recent first
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_x, mod=0))
+    assert match.weapon.key == "bazooka"  # X: back to the previous weapon
+    scene.update(1 / 30, (0, 0))
+    scene.handle_event(pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=-1))
+    assert match.weapon.key == bar.slots()[1].key
+    scene.draw(canvas)
+    key, rect = bar.rects[2]
+    scene.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=rect.center, button=1))
+    assert match.weapon.key == key
+    assert all(c.name.startswith("select_weapon") for c in match.log if c.name != "aim")
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_h, mod=0))
+    assert not scene.show_help
+
+
+def test_pinned_weapons_come_first_and_are_saved_in_the_players_team(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from src.core.match import TeamConfig
+    from src.core.scheme import GameScheme
+    from src.core.teams import TeamProfile, list_teams, save_team
+    from src.maps import RANDOM_MAP
+    from src.scenes.match_scene import MatchScene
+
+    pygame.init()
+    profile = TeamProfile("Eigene", (10, 200, 10))
+    save_team(profile)
+    scheme = GameScheme()
+    scheme.worms.count = 1
+    scheme.turn.handover_time = 0.0
+    configs = [
+        TeamConfig("Eigene", (10, 200, 10), False, profile=profile),
+        TeamConfig("B", (60, 60, 200), True),
+    ]
+    scene = MatchScene(configs, RANDOM_MAP, scheme, 3)
+    scene.update(1 / 30, (0, 0))
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB, mod=0))
+    scene.menu._cursor_to("teleport")
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_f, mod=0))
+    assert scene.quickbar.slots()[0].key == "teleport"
+    stored = next(t for t in list_teams() if t.id == profile.id)
+    assert stored.favorites == ["teleport"]
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_f, mod=0))
+    assert "teleport" not in next(t for t in list_teams() if t.id == profile.id).favorites
