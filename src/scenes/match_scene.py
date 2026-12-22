@@ -792,6 +792,7 @@ class MatchScene(Scene):
         self.speech.draw(canvas, self.camera)
         if self.mode is not None:
             self._draw_mode(canvas)
+        self.hud.show_quickbar = self.human_turn and not self.paused
         self.hud.draw(canvas, self.ai.thinking)
         if self.effects.banner is not None:
             text, life = self.effects.banner
