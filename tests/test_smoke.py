@@ -767,7 +767,8 @@ def test_scheme_editor_options_and_key_bindings() -> None:
 
     options = OptionsScene()
     game = Game(options)
-    options.selected = 0  # effects
+    game.draw()
+    assert options.form.focus_key("effects")
     post(pygame.KEYDOWN, key=pygame.K_RIGHT)
     game.step(DT)
     assert options.options.effects == "reduziert"
