@@ -166,6 +166,13 @@ def render(names: list[str] | None, out: Path) -> list[Path]:
         listener = getattr(scene, "listener", None)
         if listener is not None:
             listener.close()
+        picture = getattr(scene, "backdrop_picture", None)
+        if picture is not None:  # as in the game: the menus show the main menu's battle
+            from src.ui import backdrop
+
+            shot = picture(canvas.get_size())
+            if shot is not None:
+                backdrop.capture(shot)
         path = out / f"{name}.png"
         pygame.image.save(canvas, str(path))
         written.append(path)

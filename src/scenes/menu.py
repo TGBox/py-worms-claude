@@ -55,8 +55,6 @@ def copy_to_clipboard(text: str) -> bool:
 class MainMenuScene(ListMenuScene):
     """Title screen: logo and a left-aligned menu over a live AI battle (Phase 10.7)."""
 
-    provides_backdrop = True  # its last picture becomes the background of the sub menus
-
     def __init__(self) -> None:
         super().__init__()
         self.spectator = None
@@ -72,6 +70,14 @@ class MainMenuScene(ListMenuScene):
         self.cursor: tuple[float, float] | None = None
         self.calm = get_options().effect_factor <= 0  # no gliding cursor with effects off
         self._sublines = self._read_progress()
+
+    def backdrop_picture(self, size: tuple[int, int]) -> pygame.Surface | None:
+        """The AI battle without the menu on top: background of the sub menus (plan 3, B.2)."""
+        if self.spectator is None:
+            return None
+        picture = pygame.Surface(size)
+        self.spectator.draw(picture, dim=False)
+        return picture
 
     # ---------------------------------------------------------------- content
     def _read_progress(self) -> dict[str, str]:
