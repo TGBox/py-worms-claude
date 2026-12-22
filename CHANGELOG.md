@@ -2,7 +2,8 @@
 
 ## SemVer v2.1.0
 
-- 2026-12-22 (fa99018): feat(teams): keep pinned weapons in the team profile
+- 2026-12-22 (3a8f58c): feat(render): quick bar with pinned and recent weapons above the weapon panel
+- 2026-12-22 (eb91ea6): feat(teams): keep pinned weapons in the team profile
 - 2026-12-22 (51dbb23): test(render): weapon menu filter, info texts, gliding and mouse selection
 - 2026-12-22 (eaef152): feat(match): 0 shows all weapons, the wheel scrolls the menu, the menu glides in and out
 - 2026-12-22 (7653a23): feat(render): rebuild the weapon menu with full category names, info panel, filter and glide
