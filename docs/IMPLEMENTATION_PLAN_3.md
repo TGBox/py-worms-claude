@@ -2,7 +2,7 @@
 
 Stand: 2026-12-22 · Ausgangsbasis: v2.0.0 (Commit `46db106`, „Merge branch
 'implementation-auto-run' (#12)“) · Vorgänger: [`IMPLEMENTATION_PLAN_2.md`](IMPLEMENTATION_PLAN_2.md)
-(1.1 → 2.0, abgeschlossen) · **Umgesetzt: Phase 16** · Nächster Schritt: **Phase 17** (Waffensteuerung) ·
+(1.1 → 2.0, abgeschlossen) · **Umgesetzt: Phase 16, 17** · Nächster Schritt: **Phase 18** (Würmer) ·
 Offene Fragen: entschieden (C.3)
 
 Nach Plan 2 kann das Spiel inhaltlich fast alles. Dieser Plan kümmert sich darum, wie es sich
@@ -449,6 +449,64 @@ aus 17.
 - Menü-Filter (verfügbar/gesperrt/alle).
 - Schnellleiste: Reihenfolge, Anheften, X.
 - Replay- und `net-sim`-Lauf mit einem Maus-Bot.
+
+**Status: umgesetzt (2026-12-23).** Entscheidungslog (ADR-0018):
+
+- **17.1 Mauszielen:**
+  - Die Szene übersetzt die Maus in `face`/`aim`. Der Winkel rastet auf 0,01 rad ein, gesendet
+    wird höchstens alle 2 Ticks. Steht die Maus still, entsteht kein Befehl.
+  - Linke Maustaste halten lädt, Loslassen schießt. `ANGLE`-Waffen schießen beim Klick, Tiere
+    zündet ein Klick.
+  - Abweichung von B.3.1: Die 0,5°-Schwelle wurde zum 0,6°-Raster, damit gleiche Deltas gut
+    gepackt werden.
+  - Die zuletzt benutzte Eingabe gewinnt. Die Vorausschau der Kamera ist beim Mauszielen aus,
+    sonst würde sie den Zielpunkt unter dem Zeiger verschieben.
+  - Rand-Bildlauf erst nach einer echten Mausbewegung, damit ohne Fenster (Tests, Galerie)
+    nichts wandert.
+  - Neue Optionen „Mit der Maus zielen“ und „Kamera am Bildrand verschieben“, beide an.
+- **17.2 Zielanzeige:**
+  - Fadenkreuz in Teamfarbe mit dunklem Rand, 64 px vom Wurm, scharf über der gezoomten Welt.
+  - Der Winkel steht 1 s nach jeder Änderung daneben.
+  - Ladering um den Wurm (grün → gelb → rot) mit Strahl in Zielrichtung und einem Piepton, der
+    mit jedem Achtel höher wird. Plakette „3 s · hoch“ für Waffen mit Zünder.
+  - Zielt der Wurm steil nach oben, stehen Name und Lebenspunkte unter ihm statt unter dem
+    Fadenkreuz.
+  - Abweichung: Die Zielhilfe ist eine kurze gepunktete Linie (bis 100 px hinter dem
+    Fadenkreuz), keine berechnete Flugbahn. Eine Vorschau der Flugbahn bräuchte die Physik im
+    Renderer.
+- **17.3:**
+  - `WeaponDef.description` (leer) plus Tabelle `descriptions.py` mit einem Satz für alle
+    54 Waffen. `WeaponDef.text` liefert den Satz.
+  - Mods dürfen `description` mitbringen (bis 160 Zeichen, Format bleibt 1), das Beispiel-Mod
+    hat drei.
+- **17.4 Waffenmenü:**
+  - Volle Kategorienamen, Felder 46 px mit 36-px-Icons, Infofeld mit Satz, Kennwerten (Schaden,
+    Radius, Munition, Zustand) und Bedienhinweis. Es gleitet in 0,15 s herein und hinaus, das
+    Mausrad scrollt in der Ansicht „alle“.
+  - Abweichung: Die Felder sind 46 statt 56 px, sonst bräuchten die Werkzeuge im Standard schon
+    einen Bildlauf.
+  - Abweichung: „Alle zeigen“ liegt auf **0** statt Tab, weil Tab das Menü öffnet und schließt.
+    Die Taste ist frei belegbar.
+  - Abweichung von der Abnahme: Im Standard-Schema sind 30 Felder sichtbar statt höchstens 20,
+    weil 16 Werkzeuge dort Munition haben. Die 23 leeren Felder („0x“) und leere Kategorien
+    sind weg.
+- **17.5 Schnellleiste:**
+  - Sechs Felder: angeheftete Waffen, dann zuletzt benutzte, aufgefüllt mit Bazooka, Granate,
+    Schrotflinte, Luftschlag, Seil, Teleporter (nur Waffen mit Munition).
+  - Mausrad wechselt (beim Brückenteil dreht es weiter), X nimmt die vorige Waffe, ein Klick auf
+    ein Feld wählt. Im Menü heftet **F** oder ein Mittelklick an.
+  - `favorites` im Teamprofil. Ältere Dateien haben keine Favoriten, deshalb ist keine
+    Migration nötig. Gespeichert werden nur eigene Teams des Spielers, nie die mitgelieferten.
+    Ohne Profil gilt das Anheften nur für die Partie.
+- **17.6:** Neue frei belegbare Tasten: X (vorige Waffe), F (anheften), 0 (alle Waffen),
+  H (Tastenhilfe ein/aus). Z kam schon mit 16.3. Die Tastenhilfe oben links ist auf vier kurze
+  Zeilen gekürzt, damit sie die Zuganzeige nicht berührt.
+- **Abnahme:**
+  - Replay mit Mauszielen identisch (Prüfsumme), LAN-Lauf mit Mausschuss ohne Abweichung.
+  - Zugdatei 559 statt 266 Bytes (2,1×).
+  - `bench` 4 × 4 mit Grafik: Grafik p95 1,33 ms.
+  - Laufen bleibt auf der Tastatur. „Nur mit der Maus“ gilt für Zielen, Laden, Schießen, Waffe
+    wählen und Zielpunkte setzen.
 
 ---
 
