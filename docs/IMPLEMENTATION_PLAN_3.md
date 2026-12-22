@@ -2,8 +2,8 @@
 
 Stand: 2026-12-22 · Ausgangsbasis: v2.0.0 (Commit `46db106`, „Merge branch
 'implementation-auto-run' (#12)“) · Vorgänger: [`IMPLEMENTATION_PLAN_2.md`](IMPLEMENTATION_PLAN_2.md)
-(1.1 → 2.0, abgeschlossen) · Nächster Schritt: **Phase 16** (Grundlagen: Zoom, UI-Baukasten,
-Übergänge) · Offene Fragen: entschieden (C.3)
+(1.1 → 2.0, abgeschlossen) · **Umgesetzt: Phase 16** · Nächster Schritt: **Phase 17** (Waffensteuerung) ·
+Offene Fragen: entschieden (C.3)
 
 Nach Plan 2 kann das Spiel inhaltlich fast alles. Dieser Plan kümmert sich darum, wie es sich
 anfühlt und aussieht: Animationen, Waffensteuerung und Menüs. Aufbau wie zuvor:
@@ -381,6 +381,47 @@ aus 17.
 - Jede Szene der Galerie rendert ohne Ausnahme.
 - Übergang endet nach der festgelegten Zeit.
 - Simulation unverändert mit Zoom (Determinismus-Test).
+
+**Status: umgesetzt (2026-12-22).** Entscheidungslog (ADR-0016, ADR-0017):
+
+- **16.1 Abweichung:** Die Galerie liegt als `src/screens.py` im Paket statt unter `scripts/`.
+  So funktioniert `uv run screens` ohne Pfadtricks.
+  - 15 Szenen in etwa 4 s, Daten in einem temporären Ordner, nie im Nutzerordner.
+  - `--sheet` legt eine Übersichtsseite an, `--label vorher/nachher` trennt die Stände.
+  - Die Vorher-Galerie von v2.0 liegt unter `build/screens/vorher/` (nicht eingecheckt).
+- **16.2 Render-Kette:**
+  - `to_screen()` meint jetzt die Weltebene, `to_canvas()` das fertige Bild. `to_world()` und
+    `pan()` nehmen Bildpixel.
+  - Scharf obendrauf: Namen, Lebenspunkte, Zugmarker, Sprechblasen, Missionsmarker,
+    Modus-Anzeigen und die Brückenteil-Vorschau. Fadenkreuz und Ladeanzeige bleiben bis
+    Phase 17 auf der Weltebene.
+  - Grafik p95 bei 4 × 4 mit Python-Physik: 1,16 ms (1,0×), 1,20 ms (1,5×), 0,91 ms (2,0×),
+    3,52 ms (Übersicht). Gedränge 8 × 8 bei 1,5×: 2,24 ms, Luftschlag: 3,16 ms. Bild p95 bleibt in
+    allen Szenarien unter 16,7 ms.
+  - `bench --zoom` misst bei festem Zoom.
+- **16.3 Steuerung:**
+  - Strg+Mausrad zoomt um den Mauszeiger, Bild↑/Bild↓ in Stufen von 1,25×, Z schaltet die
+    Übersicht (ganze Kartenbreite) um. Alle drei Tasten sind frei belegbar.
+  - Das Mausrad ohne Strg dreht wie bisher das Brückenteil, der Waffenwechsel kommt mit 17.5.
+  - Die Kill-Kamera zoomt für ihre 1,2 s auf mindestens 2,0×.
+  - Beim Zielen schiebt sich die Kamera um 15 % der Ansicht in Zielrichtung.
+  - Option „Kamera-Zoom“ mit 1,0/1,25/1,5/2,0, Standard 1,5.
+- **16.4 Abweichung:** Der Baukasten hat Überschrift, Notiz, Knopf, Schalter, Auswahl, Schieber
+  und Texteingabe. Karten und eigene Listen kommen erst mit Phase 20, wenn „Battle einrichten“ sie
+  braucht. Statt schwebender Tooltips steht der Hinweis zur fokussierten Zeile unten.
+- **16.5:**
+  - Der Hintergrund ist die KI-Partie des Hauptmenüs ohne das Menü darauf, zweistufig
+    weichgezeichnet und abgedunkelt.
+  - `ListMenuScene` zeichnet linksbündig im Hauptmenü-Look, mit Fokusbalken und gleitendem
+    Fadenkreuz. Zu lange Einträge werden kleiner statt abgeschnitten.
+  - Eigene Bildschirme (Kampagne, Pause, Spielende) folgen in 20/21.
+- **16.6 Abweichung:** kein Schieben zwischen Bildschirmen, weil die Szenen keine Richtung
+  (tiefer/zurück) kennen. Überblenden in 0,27 s, vor einer Partie eine Schwarzblende. Mit
+  „Effekte aus“ wird hart umgeschaltet.
+- **16.7:**
+  - Reiter Grafik, Ton, Steuerung, Barrierefreiheit, jeder Wert mit Hinweis.
+  - Der Ton-Regler zeigt Prozent.
+  - Aus der Tastenbelegung geht es zurück auf den Reiter „Steuerung“.
 
 ---
 

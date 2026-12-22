@@ -2,7 +2,8 @@
 
 ## SemVer v2.0.0
 
-- 2026-12-22 (33e935f): docs(readme): describe zoom keys, new menus and the screenshot gallery
+- 2026-12-22 (aaae4eb): docs(plan): record phase 16 decisions
+- 2026-12-22 (b0a2311): docs(readme): describe zoom keys, new menus and the screenshot gallery
 - 2026-12-22 (d84bcc9): docs(adr): add ADR-0017 own UI toolkit in the main menu style
 - 2026-12-22 (ac33b14): docs(adr): add ADR-0016 camera zoom over a scaled world layer
 - 2026-12-22 (a61c354): fix(ui): blur only the main menu battle for the backdrop, softer in two steps
