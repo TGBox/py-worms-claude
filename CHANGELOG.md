@@ -2,7 +2,8 @@
 
 ## SemVer v2.1.0
 
-- 2026-12-22 (5ca5ec8): test(match): mouse aim, input switching, edge scrolling, replay and turn file size
+- 2026-12-22 (217dcac): feat(weapons): one German sentence per weapon for the weapon menu
+- 2026-12-22 (fe87dd6): test(match): mouse aim, input switching, edge scrolling, replay and turn file size
 - 2026-12-22 (f511daa): feat(render): sharp crosshair in team colour with angle, charge ring and fuse badge
 - 2026-12-22 (23f8ced): feat(match): aim with the mouse through face/aim commands, charge with the left button, scroll at the edge
 - 2026-12-22 (5c40b4b): feat(audio): rising beep while charging
