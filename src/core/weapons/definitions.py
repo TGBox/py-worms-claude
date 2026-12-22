@@ -59,6 +59,14 @@ class WeaponDef:
     default_delay: int = 0
     crate_weight: int = 1  # relative chance in weapon/tool crates (0 = never in crates)
     needs_target: bool = False  # a map point must be chosen before firing (homing missile)
+    description: str = ""  # one German sentence; empty: see descriptions.DESCRIPTIONS
+
+    @property
+    def text(self) -> str:
+        """The description shown in the weapon menu (plan 3, 17.3)."""
+        from src.core.weapons.descriptions import describe
+
+        return describe(self.key, self.description)
 
     def param(self, name: str, default: Any = None) -> Any:
         return self.params.get(name, default)
