@@ -23,6 +23,7 @@
         "ai_damage": 38
       },
       "ai": {"kind": "simulate"},
+      "description": "Steigt auf und zerplatzt in einen Regen kleiner Funken.",
       "icon": "rakete.png",
       "ammo": 2,
       "delay": 1,
@@ -36,6 +37,7 @@
       "behavior": "ballistic",
       "params": {"radius": 24, "damage": 30, "fuse": 2.0, "bounce": 0.5},
       "ai": {"kind": "simulate"},
+      "description": "Kleiner, lauter Knaller mit kurzem Zünder.",
       "icon": "boeller.png",
       "ammo": 3,
       "crate_weight": 3
@@ -49,6 +51,7 @@
       "params": {"range": 320, "radius": 9, "damage": 18},
       "shots": 2,
       "ai": {"kind": "direct"},
+      "description": "Zwei funkelnde Strahlen, schnurgerade.",
       "icon": "wunderkerze.png",
       "ammo": 2,
       "crate_weight": 2

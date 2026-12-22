@@ -62,6 +62,7 @@ sind. Sonst erscheint eine Meldung mit den nötigen Mods.
 | `weapons[].ammo` | Munition -1 (unbegrenzt) bis 9 |
 | `weapons[].delay` | verfügbar ab Runde 0 bis 20 |
 | `weapons[].crate_weight` | Häufigkeit in Kisten 0 bis 20 |
+| `weapons[].description` | optional: ein Satz fürs Waffenmenü, höchstens 160 Zeichen |
 | `weapons[].shots` | Schüsse pro Zug 1 bis 5 (Standard 1) |
 | `weapons[].ends_turn` | beendet den Zug (Standard ja) |
 

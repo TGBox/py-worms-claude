@@ -244,3 +244,35 @@ def test_match_names_missing_mod_weapons_of_the_scheme() -> None:
     configs = [TeamConfig("A", (1, 1, 1), True), TeamConfig("B", (2, 2, 2), True)]
     scene = MatchScene(configs, RANDOM_MAP, scheme, seed=1)
     assert scene.summary is not None and "drache" in scene.summary[0][0]
+
+
+def test_mod_weapons_may_bring_a_description(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """Plan 3, 17.3: the weapon menu shows one sentence per weapon, mods included."""
+    from pathlib import Path
+
+    from src.core import mods
+
+    weapon, errors = mods.parse_weapon(
+        "test",
+        {
+            "key": "knall",
+            "name": "Knall",
+            "behavior": "ballistic",
+            "params": {},
+            "description": "Ein kurzer Knall.",
+        },
+        Path(tmp_path),
+    )
+    assert not errors and weapon is not None and weapon.text == "Ein kurzer Knall."
+    _, errors = mods.parse_weapon(
+        "test",
+        {
+            "key": "knall",
+            "name": "Knall",
+            "behavior": "ballistic",
+            "params": {},
+            "description": "x" * 500,
+        },
+        Path(tmp_path),
+    )
+    assert any("description" in error for error in errors)

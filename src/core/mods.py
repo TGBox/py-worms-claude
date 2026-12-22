@@ -33,6 +33,7 @@ SETTINGS_KIND = "mods"
 PREFIX = "mod."
 ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+MAX_DESCRIPTION = 160  # characters of the optional one-line description (plan 3, 17.3)
 MAX_AMMO = 9
 MAX_DELAY = 20
 MAX_CRATE_WEIGHT = 20
@@ -171,6 +172,9 @@ def parse_weapon(mod_id: str, raw: Any, folder: Path) -> tuple[WeaponDef | None,
     shots = raw.get("shots", 1)
     if isinstance(shots, bool) or not isinstance(shots, int) or not 1 <= shots <= 5:
         errors.append("„shots“ muss eine Ganzzahl von 1 bis 5 sein")
+    description = raw.get("description", "")
+    if not isinstance(description, str) or len(description) > MAX_DESCRIPTION:
+        errors.append(f"„description“ muss ein Text mit höchstens {MAX_DESCRIPTION} Zeichen sein")
     if errors:
         return None, errors
     icon = ""
@@ -194,6 +198,7 @@ def parse_weapon(mod_id: str, raw: Any, folder: Path) -> tuple[WeaponDef | None,
             default_ammo=numbers["ammo"],
             default_delay=numbers["delay"],
             crate_weight=numbers["crate_weight"],
+            description=str(description).strip(),
         ),
         [],
     )
