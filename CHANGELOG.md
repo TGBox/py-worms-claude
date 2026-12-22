@@ -2,7 +2,8 @@
 
 ## SemVer v2.1.0
 
-- 2026-12-22 (57bb34f): chore(release): v2.1.0
+- 2026-12-22 (b9c0c73): feat(options): add mouse aim and edge scrolling to the options
+- 2026-12-22 (4bacb76): chore(release): v2.1.0
 
 ## SemVer v2.0.0
 

@@ -15,6 +15,8 @@ HINTS = {
     "team_patterns": "Streifen und Punkte unter Namen und Lebenspunkten",
     "hud_scale": "Größe der Anzeigen im Spiel",
     "aim_line": "Gepunktete Linie in Zielrichtung",
+    "mouse_aim": "Maus bewegen zielt, linke Maustaste halten lädt. Die Tasten gehen weiterhin",
+    "edge_scroll": "Steht die Maus am Bildrand, schiebt sich die Kamera dorthin",
 }
 
 
@@ -53,6 +55,9 @@ class OptionsScene(UiScene):
             widgets += [Heading("Lautstärke"), volume]
         elif tab == "Steuerung":
             widgets += [
+                Heading("Maus"),
+                self._field("mouse_aim"),
+                self._field("edge_scroll"),
                 Heading("Tastatur"),
                 Button(
                     "Tastenbelegung",

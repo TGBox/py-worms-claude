@@ -36,6 +36,8 @@ class Options:
     zoom: float = option(
         1.5, "Kamera-Zoom", choices={1.0: "1,0×", 1.25: "1,25×", 1.5: "1,5×", 2.0: "2,0×"}
     )  # plan 3, 16.3
+    mouse_aim: bool = option(True, "Mit der Maus zielen")  # plan 3, 17.1 (C.3.4)
+    edge_scroll: bool = option(True, "Kamera am Bildrand verschieben")
 
     @property
     def effect_factor(self) -> float:
