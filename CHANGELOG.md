@@ -2,7 +2,8 @@
 
 ## SemVer v2.0.0
 
-- 2026-12-22 (ac38ac8): docs(adr): add ADR-0016 camera zoom over a scaled world layer
+- 2026-12-22 (4ec3f42): docs(adr): add ADR-0017 own UI toolkit in the main menu style
+- 2026-12-22 (ac33b14): docs(adr): add ADR-0016 camera zoom over a scaled world layer
 - 2026-12-22 (a61c354): fix(ui): blur only the main menu battle for the backdrop, softer in two steps
 - 2026-12-22 (21df216): test(ui): focus navigation, widgets, options screen, list menus and transitions
 - 2026-12-22 (1cdc4dc): feat(options): rebuild the options screen with tabs, switches and sliders from the toolkit
