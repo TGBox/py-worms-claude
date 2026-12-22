@@ -281,8 +281,9 @@ class MissionMatchScene(MatchScene):
         layout = self.match.layout
         if layout is not None:
             for marker in layout.markers:
-                sx, sy = self.camera.to_screen(marker.x, marker.y)
-                pygame.draw.circle(canvas, (255, 210, 60), (sx, sy), int(marker.radius), 2)
+                sx, sy = self.camera.to_canvas(marker.x, marker.y)
+                radius = int(marker.radius * self.camera.scale)
+                pygame.draw.circle(canvas, (255, 210, 60), (sx, sy), radius, 2)
 
 
 class MissionResultScene(ListMenuScene):

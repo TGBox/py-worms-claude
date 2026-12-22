@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.core.constants import WORM_RADIUS
 from src.core.entities import Worm
 from src.core.events import (
     CrateCollected,
@@ -98,9 +99,9 @@ class SpeechBubbles:
 
     def draw(self, canvas: pygame.Surface, camera: Camera) -> None:
         for bubble in self.bubbles:
-            sx, sy = camera.to_screen(bubble.worm.x, bubble.worm.y)
+            sx, sy = camera.to_canvas(bubble.worm.x, bubble.worm.y - WORM_RADIUS)
             label = fonts.text(bubble.text, 18, (20, 22, 30))
-            rect = label.get_rect(midbottom=(sx, sy - 62)).inflate(12, 8)
+            rect = label.get_rect(midbottom=(sx, sy - 55)).inflate(12, 8)
             pygame.draw.rect(canvas, (250, 250, 250), rect, 0, 8)
             pygame.draw.rect(canvas, (40, 44, 56), rect, 1, 8)
             tail = [(sx - 4, rect.bottom - 1), (sx + 4, rect.bottom - 1), (sx, rect.bottom + 6)]
