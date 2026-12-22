@@ -451,3 +451,12 @@ def test_crosshair_charge_ring_and_fuse_badge_are_drawn_sharp() -> None:
     steps(scene, 20)
     scene.draw(canvas)  # charge ring and fuse badge
     assert world_renderer.charge_color(0.0)[1] > world_renderer.charge_color(1.0)[1]
+
+
+# ------------------------------------------------------------------ weapon menu (17.3, 17.4)
+def test_every_weapon_has_a_german_description() -> None:
+    from src.core.weapons import all_weapons
+
+    missing = [w.key for w in all_weapons() if not w.key.startswith("mod.") and not w.text]
+    assert missing == []
+    assert all(w.text.endswith(".") for w in all_weapons() if not w.key.startswith("mod."))
