@@ -13,9 +13,13 @@ from typing import Any
 import pygame
 
 from src.controls import Action, get_controls
+from src.options import get_options
 from src.render import fonts
 from src.scenes.base import Scene
-from src.settings import COLOR_BACKGROUND, COLOR_MUTED, COLOR_PRIMARY, COLOR_TEXT
+from src.settings import COLOR_TEXT
+from src.ui.cursor import GlideCursor
+from src.ui.scene import draw_chrome, draw_footer, draw_more, draw_tabs
+from src.ui.theme import CHALK, STONE, THEME
 
 COMING_SOON = (110, 116, 130)
 ITEM_HEIGHT = 40
@@ -50,6 +54,7 @@ class ListMenuScene(Scene):
         self.editing: str | None = None  # text being typed into the selected item
         self.message = ""  # short feedback line (saved, errors)
         self.message_time = 0.0
+        self.glide = GlideCursor(calm=get_options().effect_factor <= 0)
 
     def items(self) -> list[MenuItem]:
         raise NotImplementedError
@@ -62,6 +67,7 @@ class ListMenuScene(Scene):
 
     def update(self, dt: float, mouse_pos: tuple[int, int]) -> None:
         self.message_time = max(0.0, self.message_time - dt)
+        self.glide.update(dt)
 
     def _move_selection(self, items: list[MenuItem], step: int) -> None:
         for _ in range(len(items)):
@@ -141,71 +147,61 @@ class ListMenuScene(Scene):
 
     # ------------------------------------------------------------------ drawing
     def draw_header(self, canvas: pygame.Surface) -> int:
-        """Title and subtitle; returns the y where the list starts."""
-        width = canvas.get_width()
-        title = fonts.outlined(self.title, 72, COLOR_PRIMARY)
-        canvas.blit(title, title.get_rect(midtop=(width // 2, 30)))
-        if self.subtitle:
-            subtitle = fonts.text(self.subtitle, 26, COLOR_MUTED)
-            canvas.blit(subtitle, subtitle.get_rect(midtop=(width // 2, 96)))
-        return TOP - 20 if not self.subtitle else TOP
+        """Background, side panel, title and subtitle; returns the y where the list starts."""
+        return draw_chrome(canvas, self.title, self.subtitle)
 
     def draw_background(self, canvas: pygame.Surface) -> None:
-        canvas.fill(COLOR_BACKGROUND)
+        """Kept for subclasses that paint their own background before the header."""
+
+    def item_color(self, item: MenuItem, selected: bool) -> tuple[int, int, int]:
+        if not item.enabled:
+            return COMING_SOON
+        if item.color != COLOR_TEXT:  # team colours, primary actions, muted "Zurück"
+            return item.color
+        return CHALK if selected else STONE
 
     def draw(self, canvas: pygame.Surface) -> None:
+        theme = THEME
         self.draw_background(canvas)
-        width = canvas.get_width()
         top = self.draw_header(canvas)
-        footer_top = canvas.get_height() - 30 - 24 * len(self.footer)
         items = self.items()
-        visible = max(1, (footer_top - top - 30) // ITEM_HEIGHT)
+        hint = items[self.selected].hint if items and self.selected < len(items) else ""
+        message = self.message if self.message_time > 0 else ""
+        bottom = draw_footer(canvas, self.footer, hint, message)
+        visible = max(1, (bottom - top - 16) // ITEM_HEIGHT)
         if self.selected < self.scroll:
             self.scroll = self.selected
         elif self.selected >= self.scroll + visible:
             self.scroll = self.selected - visible + 1
         self.scroll = max(0, min(self.scroll, max(0, len(items) - visible)))
         self.item_rects = []
+        size = max(20, round(self.font_size * 0.8))
         y = top
+        target = None
         for index in range(self.scroll, min(len(items), self.scroll + visible)):
             item = items[index]
             selected = index == self.selected and item.enabled
-            color = item.color if item.enabled else COMING_SOON
             text = item.label()
             if selected and self.editing is not None:
                 text = f"{text.split(':')[0]}: {self.editing}_"
-            size = self.font_size + 4 if selected else self.font_size
-            label = fonts.text(text, size, color)
-            rect = label.get_rect(midtop=(width // 2, y))
-            hit = rect.inflate(160, 10)
-            hit.width = max(hit.width, 520)
-            hit.centerx = width // 2
+            hit = pygame.Rect(theme.left - 40, y, theme.column + 40, ITEM_HEIGHT - 2)
             if selected:
-                pygame.draw.rect(canvas, (34, 42, 60), hit, border_radius=8)
-                left = fonts.text("<", 34, COLOR_MUTED)
-                right = fonts.text(">", 34, COLOR_MUTED)
-                canvas.blit(left, left.get_rect(midleft=(hit.left + 12, hit.centery)))
-                canvas.blit(right, right.get_rect(midright=(hit.right - 12, hit.centery)))
-            canvas.blit(label, rect)
+                pygame.draw.rect(canvas, theme.field, hit, 0, theme.radius)
+                target = (theme.left - 24, hit.centery)
+            label = fonts.styled(text, theme.item_face, size, self.item_color(item, selected))
+            if label.get_width() > theme.column - 16:  # long values: smaller, never cut off
+                label = fonts.styled(
+                    text, theme.body_face, size - 4, self.item_color(item, selected)
+                )
+            canvas.blit(label, label.get_rect(midleft=(theme.left, hit.centery)))
             self.item_rects.append((index, hit))
             y += ITEM_HEIGHT
         if self.scroll > 0:
-            more = fonts.text("^  mehr  ^", 20, COLOR_MUTED)
-            canvas.blit(more, more.get_rect(midbottom=(width // 2, top - 2)))
+            draw_more(canvas, theme.left, top - 14, up=True)
         if self.scroll + visible < len(items):
-            more = fonts.text("v  mehr  v", 20, COLOR_MUTED)
-            canvas.blit(more, more.get_rect(midtop=(width // 2, y)))
-        hint = items[self.selected].hint if items and self.selected < len(items) else ""
-        if self.message_time > 0:
-            hint = self.message
-        if hint:
-            label = fonts.text(hint, 24, COLOR_PRIMARY)
-            canvas.blit(label, label.get_rect(midbottom=(width // 2, footer_top - 6)))
-        y = footer_top
-        for index, line in enumerate(self.footer):
-            label = fonts.text(line, 22, COLOR_TEXT if index == 0 else COLOR_MUTED)
-            canvas.blit(label, label.get_rect(midtop=(width // 2, y)))
-            y += 24
+            draw_more(canvas, theme.left, y + 6, up=False)
+        self.glide.aim(target)
+        self.glide.draw(canvas)
 
 
 class TabbedMenuScene(ListMenuScene):
@@ -238,21 +234,9 @@ class TabbedMenuScene(ListMenuScene):
         return False
 
     def draw_header(self, canvas: pygame.Surface) -> int:
-        width = canvas.get_width()
-        title = fonts.outlined(self.title, 56, COLOR_PRIMARY)
-        canvas.blit(title, title.get_rect(midtop=(width // 2, 16)))
-        self.tab_rects = []
-        labels = [fonts.text(name, 24, COLOR_TEXT) for name in self.tabs]
-        total = sum(label.get_width() + 24 for label in labels)
-        x = width // 2 - total // 2
-        for index, label in enumerate(labels):
-            rect = pygame.Rect(x, 80, label.get_width() + 18, 32)
-            active = index == self.tab
-            pygame.draw.rect(canvas, (56, 70, 100) if active else (30, 36, 50), rect, 0, 6)
-            canvas.blit(label, label.get_rect(center=rect.center))
-            self.tab_rects.append(rect)
-            x += label.get_width() + 24
-        return 130
+        top = draw_chrome(canvas, self.title, self.subtitle)
+        self.tab_rects = draw_tabs(canvas, self.tabs, self.tab, top - 4)
+        return top + 46
 
 
 # --------------------------------------------------------------------- generated

@@ -2,7 +2,8 @@
 
 ## SemVer v2.0.0
 
-- 2026-12-22 (488ee7b): feat(ui): add UiScene with side panel, title, tabs and footer
+- 2026-12-22 (afdf5c1): feat(ui): draw all list menus in the main menu style
+- 2026-12-22 (7473514): feat(ui): add UiScene with side panel, title, tabs and footer
 - 2026-12-22 (740886f): feat(ui): add widgets and a form with geometric focus navigation
 - 2026-12-22 (3f88ed7): feat(ui): add theme, menu backdrop and gliding reticle cursor
 - 2026-12-22 (62ada01): test(render): camera mapping, zoom controls and unchanged simulation at every zoom
