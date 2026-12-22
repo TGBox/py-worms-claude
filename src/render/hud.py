@@ -9,6 +9,7 @@ from src.core.match import Match, Phase
 from src.core.weapons import AimMode
 from src.render import fonts
 from src.render.cosmetics import draw_flag
+from src.render.quickbar import QuickBar
 from src.render.weapon_icons import draw_icon
 from src.settings import COLOR_ACCENT, COLOR_MUTED, COLOR_PRIMARY, COLOR_TEXT
 
@@ -23,9 +24,12 @@ def _panel(canvas: pygame.Surface, rect: pygame.Rect) -> None:
 
 class Hud:
     def __init__(self, match: Match, view_size: tuple[int, int], scale: float = 1.0) -> None:
-        self.mouse_aim = False  # hints mention the mouse (plan 3, 17.1)
         """`scale` > 1 (options: HUD size) lays the HUD out on a smaller virtual screen and
         enlarges it, so every element grows while staying at its edge."""
+        self.mouse_aim = False  # hints mention the mouse (plan 3, 17.1)
+        self.quickbar: QuickBar | None = None  # plan 3, 17.5
+        self.show_quickbar = False
+        self.mouse_pos = (-1, -1)  # in HUD coordinates (canvas / scale)
         self.match = match
         self.scale = scale
         self.view_size = view_size
@@ -115,9 +119,12 @@ class Hud:
             canvas.blit(fonts.text(details, 18, COLOR_PRIMARY), (rect.left + 52, rect.top + 33))
         menu = fonts.text("Tab / Rechtsklick: Waffen  ·  F1-F8: Kategorie", 17, COLOR_MUTED)
         canvas.blit(menu, (rect.left + 10, rect.top + 54))
+        top = rect.top
+        if self.show_quickbar and self.quickbar is not None:
+            top = self.quickbar.draw(canvas, rect.top - 8, self.mouse_pos, rect.left)
         if match.phase == Phase.AIMING and not team.is_ai:
             label = fonts.outlined(self._hint(), 20, COLOR_TEXT)
-            canvas.blit(label, (rect.left + 4, rect.top - 24))
+            canvas.blit(label, (rect.left + 4, top - 24))
 
     def _weapon_details(self) -> str:
         match = self.match
