@@ -1,8 +1,12 @@
 # Changelog
 
+## SemVer v2.2.0
+
+- 2026-12-22 (6a84f57): chore(release): v2.2.0
+
 ## SemVer v2.1.0
 
-- 2026-12-22 (9292c9f): docs(plan): record phase 17 decisions
+- 2026-12-22 (473919f): docs(plan): record phase 17 decisions
 - 2026-12-22 (c230aff): docs(readme): mouse controls, quick bar and weapon menu keys
 - 2026-12-22 (fe3f762): docs(adr): add ADR-0018 mouse aiming through the existing commands
 - 2026-12-22 (dcb587b): fix(match): hide the quick bar while paused
