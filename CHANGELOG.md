@@ -2,7 +2,8 @@
 
 ## SemVer v2.1.0
 
-- 2026-12-22 (f00f285): feat(match): 0 shows all weapons, the wheel scrolls the menu, the menu glides in and out
+- 2026-12-22 (6250381): test(render): weapon menu filter, info texts, gliding and mouse selection
+- 2026-12-22 (eaef152): feat(match): 0 shows all weapons, the wheel scrolls the menu, the menu glides in and out
 - 2026-12-22 (7653a23): feat(render): rebuild the weapon menu with full category names, info panel, filter and glide
 - 2026-12-22 (6671b96): test(weapons): every built-in weapon has a description
 - 2026-12-22 (382330d): feat(mods): mod weapons may bring a description
