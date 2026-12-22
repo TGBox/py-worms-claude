@@ -815,6 +815,9 @@ Alle Fragen sind entschieden, jeweils wie vorgeschlagen:
 
 ## Teil D – Weiterhin später
 
+> **Fortsetzung:** Aussehen und Bedienung (Phasen 16–21, v2.0 → 2.6) stehen in
+> [`IMPLEMENTATION_PLAN_3.md`](IMPLEMENTATION_PLAN_3.md).
+
 | Thema | Erster Schritt | Warum später |
 | --- | --- | --- |
 | **Online-Relais** | Ein Relais, das die LAN-Nachrichten aus B.6.2 zwischen Gastgeber und Clients weiterreicht (kein Spiellogik-Code auf dem Server) | Braucht Server-Betrieb, Kosten, Missbrauchsschutz |
