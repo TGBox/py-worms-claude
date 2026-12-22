@@ -46,6 +46,9 @@ class Action(Enum):
     SELECT_WORM = "select_worm"
     REPLAY = "replay"
     EXPORT_GIF = "export_gif"
+    ZOOM_IN = "zoom_in"
+    ZOOM_OUT = "zoom_out"
+    OVERVIEW = "overview"
 
 
 # Key names as understood by pygame.key.key_code().
@@ -87,6 +90,9 @@ DEFAULT_BINDINGS: dict[Action, tuple[str, ...]] = {
     Action.SELECT_WORM: ("c",),
     Action.REPLAY: ("r",),
     Action.EXPORT_GIF: ("g",),
+    Action.ZOOM_IN: ("page up",),
+    Action.ZOOM_OUT: ("page down",),
+    Action.OVERVIEW: ("z",),
 }
 
 CATEGORY_ACTIONS = (
