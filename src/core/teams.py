@@ -10,6 +10,7 @@ from src.core.constants import DEFAULT_WORM_NAMES
 from src.core.persistence import assets_dir, load_json, migrate, save_json, user_dir
 
 TEAM_VERSION = 1
+MAX_FAVORITES = 6  # slots of the quick bar
 TEAM_KIND = "team"
 MAX_WORMS = 8
 
@@ -126,6 +127,7 @@ class TeamProfile:
     victory_dance: str = "huepfen"
     stats: TeamRecord = field(default_factory=TeamRecord)
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+    favorites: list[str] = field(default_factory=list)  # pinned weapons (plan 3, 17.5)
 
     @property
     def is_ai(self) -> bool:
@@ -169,6 +171,9 @@ class TeamProfile:
             if data.get(key) in allowed:
                 setattr(profile, key, data[key])
         profile.superweapon = str(data.get("superweapon", ""))
+        favorites = data.get("favorites", [])  # missing in older files: none pinned
+        if isinstance(favorites, list):
+            profile.favorites = [str(key) for key in favorites][:MAX_FAVORITES]
         profile.id = str(data.get("id", profile.id))
         for worm in list(data.get("worms", []))[:MAX_WORMS]:
             if isinstance(worm, dict):
