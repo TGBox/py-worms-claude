@@ -2,7 +2,8 @@
 
 ## SemVer v2.1.0
 
-- 2026-12-22 (aca0cd4): feat(render): rebuild the weapon menu with full category names, info panel, filter and glide
+- 2026-12-22 (f00f285): feat(match): 0 shows all weapons, the wheel scrolls the menu, the menu glides in and out
+- 2026-12-22 (7653a23): feat(render): rebuild the weapon menu with full category names, info panel, filter and glide
 - 2026-12-22 (6671b96): test(weapons): every built-in weapon has a description
 - 2026-12-22 (382330d): feat(mods): mod weapons may bring a description
 - 2026-12-22 (20f0d69): feat(weapons): one German sentence per weapon for the weapon menu

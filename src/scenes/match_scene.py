@@ -251,6 +251,12 @@ class MatchScene(Scene):
             if self.drag_distance >= DRAG_THRESHOLD:
                 self.camera.pan(-event.rel[0], -event.rel[1])
                 self.free_camera = FREE_CAMERA_TIME
+        elif (
+            event.type == pygame.MOUSEWHEEL
+            and self.menu.open
+            and self.menu.rect.collidepoint(self.mouse_pos)
+        ):
+            self.menu.wheel(event.y)
         elif event.type == pygame.MOUSEWHEEL and self._ctrl_held():
             self.zoom_by(ZOOM_STEP**event.y, self.mouse_pos)
         elif event.type == pygame.MOUSEWHEEL and self.human_turn:
@@ -364,6 +370,8 @@ class MatchScene(Scene):
             menu.move(-1, 0)
         elif controls.matches(Action.MENU_RIGHT, key):
             menu.move(1, 0)
+        elif controls.matches(Action.MENU_ALL, key):
+            menu.toggle_all()
         elif controls.matches(Action.CONFIRM, key):
             weapon = menu.cursor_weapon()
             if weapon is not None and self.match.is_available(weapon):
@@ -557,6 +565,7 @@ class MatchScene(Scene):
     # -------------------------------------------------------------- update
     def update(self, dt: float, mouse_pos: tuple[int, int]) -> None:
         self.mouse_pos = mouse_pos
+        self.menu.update(dt, calm=self.options.effect_factor <= 0)
         if not self.paused:
             self._edge_scroll(dt)
             self._charge_sound()

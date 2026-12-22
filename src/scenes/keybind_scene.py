@@ -28,6 +28,7 @@ LABELS = {
     Action.ZOOM_IN: "Heranzoomen",
     Action.ZOOM_OUT: "Herauszoomen",
     Action.OVERVIEW: "Übersicht ein/aus",
+    Action.MENU_ALL: "Waffenmenü: alle Waffen zeigen",
     Action.PAUSE: "Pause",
     Action.SAVE_MATCH: "Partie speichern",
     Action.FULLSCREEN: "Vollbild",
