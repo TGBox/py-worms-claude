@@ -27,7 +27,7 @@ from src.core.modes import ModeRunner
 from src.core.persistence import user_dir
 from src.core.record import MatchRecord
 from src.core.scheme import GameScheme
-from src.core.weapons import AimMode
+from src.core.weapons import AimMode, get_weapon
 from src.core.weapons.behaviors import FireContext, girder_fits, girder_segment
 from src.jump_input import JumpBuffer
 from src.maps import RANDOM_MAP, LoadedMap, load_map
@@ -37,6 +37,7 @@ from src.render.accessibility import team_color
 from src.render.camera import ZOOM_STEP, Camera
 from src.render.effects import Effects
 from src.render.hud import Hud
+from src.render.quickbar import QuickBar
 from src.render.speech import SpeechBubbles
 from src.render.terrain_view import TerrainView
 from src.render.themes import theme
@@ -49,10 +50,10 @@ SUMMARY_TIME = 2.5
 SLOWMO_TIME = 1.2  # real seconds of kill-cam slow motion
 SLOWMO_FACTOR = 0.35
 HELP = (
-    "Pfeile/WASD: Laufen & Zielen  ·  Maus: Zielen, Linksklick halten: Laden",
-    "Tab/Rechtsklick/F1-F8: Waffen",
+    "Pfeile/WASD: Laufen und Zielen  ·  Maus: Zielen",
+    "Leertaste/Linksklick halten: Laden  ·  Tab: Waffen",
     "Enter: Sprung  ·  Rücktaste: Hochsprung  ·  2×: Salto",
-    "Esc/P: Pause (Wiederholung, GIF, Spiel verlassen)",
+    "Mausrad/X: Waffe wechseln  ·  Esc: Pause  ·  H: Hilfe aus",
 )
 DRAG_THRESHOLD = 6  # px of right-button movement that turn a click into a camera drag
 FREE_CAMERA_TIME = 2.5
@@ -115,6 +116,9 @@ class MatchScene(Scene):
         self.hud = Hud(match, self.view_size, self.options.hud_scale / 100)
         self.hud.mouse_aim = self.options.mouse_aim
         self.menu = WeaponMenu(match, self.view_size)
+        self.quickbar = QuickBar(match)  # plan 3, 17.5
+        self.hud.quickbar = self.quickbar
+        self.show_help = True
         self.effects = Effects(seed, self.options.effect_factor)
         self.summary: tuple[list[str], float] | None = None  # lines, remaining seconds
         missing = mods.missing_weapons(match.scheme.weapons)
@@ -204,12 +208,18 @@ class MatchScene(Scene):
                 self._pause_key(key)
             elif self._zoom_key(key):
                 pass
+            elif controls.matches(Action.HELP, key):
+                self.show_help = not self.show_help
             elif not self.human_turn:
                 return
             elif controls.matches(Action.WEAPON_MENU, key):
                 self.menu.toggle()
             elif controls.matches(Action.SELECT_WORM, key):
                 match.select_worm()
+            elif controls.matches(Action.LAST_WEAPON, key):
+                previous = self.quickbar.previous_key()
+                if previous is not None:
+                    match.select_weapon_key(previous)
             elif controls.matches(Action.JUMP, key) or controls.matches(Action.HIGH_JUMP, key):
                 kind = "forward" if controls.matches(Action.JUMP, key) else "high"
                 if self.jump_buffer.press(kind) == "backflip":
@@ -259,8 +269,13 @@ class MatchScene(Scene):
             self.menu.wheel(event.y)
         elif event.type == pygame.MOUSEWHEEL and self._ctrl_held():
             self.zoom_by(ZOOM_STEP**event.y, self.mouse_pos)
-        elif event.type == pygame.MOUSEWHEEL and self.human_turn:
-            self.match.rotate_tool(1 if event.y > 0 else -1)
+        elif event.type == pygame.MOUSEWHEEL and self.human_turn and not self.menu.open:
+            if self.match.weapon.behavior == "girder":
+                self.match.rotate_tool(1 if event.y > 0 else -1)
+            else:  # the wheel walks through the quick bar (plan 3, C.3.1)
+                key = self.quickbar.cycle(-1 if event.y > 0 else 1)
+                if key is not None:
+                    self.match.select_weapon_key(key)
 
     # ------------------------------------------------------------ zoom (plan 3, 16.3)
     @staticmethod
@@ -372,6 +387,10 @@ class MatchScene(Scene):
             menu.move(1, 0)
         elif controls.matches(Action.MENU_ALL, key):
             menu.toggle_all()
+        elif controls.matches(Action.PIN_WEAPON, key):
+            weapon = menu.cursor_weapon()
+            if weapon is not None:
+                self._pin(weapon.key)
         elif controls.matches(Action.CONFIRM, key):
             weapon = menu.cursor_weapon()
             if weapon is not None and self.match.is_available(weapon):
@@ -406,8 +425,28 @@ class MatchScene(Scene):
         elif controls.matches(Action.ROTATE_RIGHT, key):
             match.rotate_tool(1)
 
+    def _hud_pos(self, pos: tuple[int, int]) -> tuple[int, int]:
+        scale = self.hud.scale
+        return (round(pos[0] / scale), round(pos[1] / scale))
+
+    def _pin(self, key: str) -> None:
+        pinned = self.quickbar.toggle_pin(key)
+        name = next((w.name for w in self.quickbar.slots() if w.key == key), key)
+        self.effects.banner = (f"{name} angeheftet" if pinned else f"{name} gelöst", 1.5)
+
     def _mouse_down(self, event: pygame.event.Event) -> None:
         match = self.match
+        if event.button == 2 and self.menu.open and self.human_turn:
+            weapon = self.menu.weapon_at(event.pos)
+            if weapon is not None:
+                self._pin(weapon.key)
+            return
+        if event.button == 1 and self.human_turn and not self.paused and not self.menu.open:
+            slot = self.quickbar.slot_at(self._hud_pos(event.pos))
+            if slot is not None:
+                if match.is_available(get_weapon(slot)):
+                    match.select_weapon_key(slot)
+                return
         if event.button == 3:
             self.dragging = True
             self.drag_distance = 0.0
@@ -565,6 +604,10 @@ class MatchScene(Scene):
     # -------------------------------------------------------------- update
     def update(self, dt: float, mouse_pos: tuple[int, int]) -> None:
         self.mouse_pos = mouse_pos
+        if self.human_turn:
+            self.quickbar.observe()
+        self.hud.show_quickbar = self.human_turn and not self.paused
+        self.hud.mouse_pos = self._hud_pos(mouse_pos)
         self.menu.update(dt, calm=self.options.effect_factor <= 0)
         if not self.paused:
             self._edge_scroll(dt)
@@ -756,7 +799,8 @@ class MatchScene(Scene):
         if self.summary is not None:
             self.hud.draw_summary(canvas, *self.summary)
         self.menu.draw(canvas, self.mouse_pos)
-        for index, line in enumerate(HELP):
+        lines = HELP if self.show_help else ("H: Tastenhilfe",)
+        for index, line in enumerate(lines):
             canvas.blit(fonts.outlined(line, 20, COLOR_MUTED), (10, 8 + index * 18))
         if self.handover > 0:
             self._draw_handover(canvas)

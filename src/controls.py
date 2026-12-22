@@ -50,6 +50,9 @@ class Action(Enum):
     ZOOM_OUT = "zoom_out"
     OVERVIEW = "overview"
     MENU_ALL = "menu_all"
+    LAST_WEAPON = "last_weapon"
+    PIN_WEAPON = "pin_weapon"
+    HELP = "help"
 
 
 # Key names as understood by pygame.key.key_code().
@@ -95,6 +98,9 @@ DEFAULT_BINDINGS: dict[Action, tuple[str, ...]] = {
     Action.ZOOM_OUT: ("page down",),
     Action.OVERVIEW: ("z",),
     Action.MENU_ALL: ("0",),
+    Action.LAST_WEAPON: ("x",),
+    Action.PIN_WEAPON: ("f",),
+    Action.HELP: ("h",),
 }
 
 CATEGORY_ACTIONS = (
