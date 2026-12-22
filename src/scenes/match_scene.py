@@ -9,10 +9,11 @@ from pathlib import Path
 import pygame
 
 from src.audio.player import SoundPlayer
+from src.audio.synth import CHARGE_STEPS
 from src.controls import CATEGORY_ACTIONS, FUSE_ACTIONS, Action, get_controls
 from src.core import mods
 from src.core.ai import AIController
-from src.core.constants import AIM_SPEED, SIM_DT
+from src.core.constants import AIM_MAX, AIM_MIN, AIM_SPEED, SIM_DT
 from src.core.events import (
     ChainReaction,
     Explosion,
@@ -48,7 +49,8 @@ SUMMARY_TIME = 2.5
 SLOWMO_TIME = 1.2  # real seconds of kill-cam slow motion
 SLOWMO_FACTOR = 0.35
 HELP = (
-    "Pfeile/WASD: Laufen & Zielen  ·  Tab/F1-F8: Waffen",
+    "Pfeile/WASD: Laufen & Zielen  ·  Maus: Zielen, Linksklick halten: Laden",
+    "Tab/Rechtsklick/F1-F8: Waffen",
     "Enter: Sprung  ·  Rücktaste: Hochsprung  ·  2×: Salto",
     "Esc/P: Pause (Wiederholung, GIF, Spiel verlassen)",
 )
@@ -56,6 +58,11 @@ DRAG_THRESHOLD = 6  # px of right-button movement that turn a click into a camer
 FREE_CAMERA_TIME = 2.5
 KILL_CAM_ZOOM = 2.0
 LOOK_AHEAD = 0.15  # share of the view the camera leads in aiming direction
+AIM_GRID = 0.01  # rad (~0.6°): mouse angles snap to this grid, so equal deltas pack well
+AIM_EVERY = 2  # ticks between two mouse aim commands (plan 3, A.4.3: small turn files)
+EDGE_MARGIN = 12  # px at the screen edge that scroll the camera (plan 3, B.3.1)
+EDGE_SPEED = 700.0  # canvas px per second
+AIM_MODES = (AimMode.CHARGED, AimMode.ANGLE)
 MAX_STEPS_PER_FRAME = 5
 
 
@@ -106,6 +113,7 @@ class MatchScene(Scene):
         self.camera.center_on(match.active_worm.x, match.active_worm.y)
         self._layer: pygame.Surface | None = None  # world layer when zoomed
         self.hud = Hud(match, self.view_size, self.options.hud_scale / 100)
+        self.hud.mouse_aim = self.options.mouse_aim
         self.menu = WeaponMenu(match, self.view_size)
         self.effects = Effects(seed, self.options.effect_factor)
         self.summary: tuple[list[str], float] | None = None  # lines, remaining seconds
@@ -136,6 +144,10 @@ class MatchScene(Scene):
         self.pause_index = 0
         self.pause_rects: list[pygame.Rect] = []
         self.mouse_pos = (0, 0)
+        self.input_mode = "keys"  # "mouse" after the mouse moved: the last used input wins
+        self.mouse_seen = False  # a real mouse movement happened (headless runs have none)
+        self.mouse_charging = False
+        self.charge_step = -1  # last charge beep (plan 3, 17.2)
         self.dragging = False
         self.drag_distance = 0.0
         self.free_camera = 0.0
@@ -222,10 +234,18 @@ class MatchScene(Scene):
                         self._pause_choose()
         elif event.type == pygame.MOUSEBUTTONDOWN:
             self._mouse_down(event)
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.mouse_charging:
+            self.mouse_charging = False
+            if self.human_turn and not self.paused:
+                match.release_charge()
         elif event.type == pygame.MOUSEBUTTONUP and event.button == 3:
             self.dragging = False
             if self.drag_distance < DRAG_THRESHOLD and self.human_turn and not self.paused:
                 self.menu.toggle()  # a right click (not a drag) opens the weapon menu
+        elif event.type == pygame.MOUSEMOTION and not self.dragging:
+            self.mouse_seen = True
+            if event.rel != (0, 0):
+                self.input_mode = "mouse"
         elif event.type == pygame.MOUSEMOTION and self.dragging:
             self.drag_distance += abs(event.rel[0]) + abs(event.rel[1])
             if self.drag_distance >= DRAG_THRESHOLD:
@@ -398,6 +418,72 @@ class MatchScene(Scene):
             match.set_target(world_x, world_y)
         elif match.weapon.aim == AimMode.TARGET_POINT:
             match.fire_at(world_x, world_y)
+        elif not self.options.mouse_aim:
+            return
+        elif match.controlled_actor is not None:
+            match.trigger()  # set off the sheep / drop the balloon bomb
+        elif match.weapon.aim == AimMode.CHARGED:
+            self.mouse_pos = event.pos
+            self.input_mode = "mouse"
+            self.aim_at_mouse(force=True)
+            match.start_charge()
+            self.mouse_charging = match.charging
+        elif match.weapon.aim in (AimMode.ANGLE, AimMode.NONE):
+            self.mouse_pos = event.pos
+            if match.weapon.aim == AimMode.ANGLE:
+                self.input_mode = "mouse"
+                self.aim_at_mouse(force=True)
+            match.fire_direct()
+
+    # ------------------------------------------------------------ mouse aim (plan 3, 17.1)
+    @property
+    def mouse_aiming(self) -> bool:
+        match = self.match
+        return (
+            self.options.mouse_aim
+            and self.mouse_seen
+            and self.input_mode == "mouse"
+            and self.human_turn
+            and not self.menu.open
+            and not self.paused
+            and match.weapon.aim in AIM_MODES
+            and match.controlled_actor is None
+        )
+
+    def aim_at_mouse(self, force: bool = False) -> None:
+        """Turn the mouse position into the normal `face`/`aim` commands (recorded, so replays,
+        turn files and LAN games stay identical). Small changes send nothing (A.4.3)."""
+        match = self.match
+        worm = match.active_worm
+        if not worm.alive or not match.can_act:
+            return
+        mx, my = self.camera.to_world(*self.mouse_pos)
+        dx, dy = mx - worm.x, my - worm.y
+        if abs(dx) < 3 and abs(dy) < 3:
+            return
+        facing = 1 if dx >= 0 else -1
+        if facing != worm.facing and not match.charging:
+            match.face(facing)
+        ahead = dx * worm.facing
+        if ahead <= 0:  # behind the worm while charging: straight up or down
+            angle = AIM_MAX if dy < 0 else AIM_MIN
+        else:
+            angle = math.atan2(-dy, ahead)
+        angle = max(AIM_MIN, min(AIM_MAX, round(angle / AIM_GRID) * AIM_GRID))
+        delta = round(angle - worm.aim, 3)
+        if abs(delta) >= AIM_GRID - 1e-9 and (force or match.tick % AIM_EVERY == 0):
+            match.aim(delta)
+
+    def _edge_scroll(self, dt: float) -> None:
+        if not (self.options.edge_scroll and self.mouse_seen and pygame.mouse.get_focused()):
+            return
+        x, y = self.mouse_pos
+        width, height = self.view_size
+        dx = -1 if x < EDGE_MARGIN else (1 if x >= width - EDGE_MARGIN else 0)
+        dy = -1 if y < EDGE_MARGIN else (1 if y >= height - EDGE_MARGIN else 0)
+        if dx or dy:
+            self.camera.pan(dx * EDGE_SPEED * dt, dy * EDGE_SPEED * dt)
+            self.free_camera = max(self.free_camera, 1.0)
 
     def _gravestone(self, worm: object) -> tuple[str, tuple[int, int, int]]:
         team = self.match.teams[getattr(worm, "team_index", 0)]
@@ -471,6 +557,9 @@ class MatchScene(Scene):
     # -------------------------------------------------------------- update
     def update(self, dt: float, mouse_pos: tuple[int, int]) -> None:
         self.mouse_pos = mouse_pos
+        if not self.paused:
+            self._edge_scroll(dt)
+            self._charge_sound()
         self.last_dt = 0.0 if self.paused else dt
         if self.paused:
             return
@@ -553,6 +642,17 @@ class MatchScene(Scene):
         self.effects.banner = (f"GIF gespeichert: {path.name}", 4.0)
         return path
 
+    def _charge_sound(self) -> None:
+        """A beep that rises with every eighth of the charge (plan 3, 17.2)."""
+        match = self.match
+        if not match.charging:
+            self.charge_step = -1
+            return
+        step = min(CHARGE_STEPS - 1, int(match.power * CHARGE_STEPS))
+        if step > self.charge_step:
+            self.charge_step = step
+            self.sound.play(f"charge_{step}", 0.5)
+
     def _step(self, dt: float) -> None:
         match = self.match
         if not (self.human_turn and match.can_move):
@@ -568,9 +668,13 @@ class MatchScene(Scene):
             elif held(Action.MOVE_RIGHT, pressed):
                 match.move(1, dt)
             if held(Action.AIM_UP, pressed):
+                self.input_mode = "keys"
                 match.aim(AIM_SPEED * dt)
             elif held(Action.AIM_DOWN, pressed):
+                self.input_mode = "keys"
                 match.aim(-AIM_SPEED * dt)
+            elif self.mouse_aiming:
+                self.aim_at_mouse()
         if self.ai_active:
             self.ai.update(dt)
         match.update(dt)
@@ -603,7 +707,7 @@ class MatchScene(Scene):
                     AimMode.CHARGED,
                     AimMode.ANGLE,
                 )
-            ):  # look a bit where the worm aims
+            ) and not self.mouse_aiming:  # look a bit where the worm aims
                 ahead = worm.facing * math.cos(worm.aim) * self.camera.view_width * LOOK_AHEAD
             self.camera.follow(worm.x + ahead, worm.y, dt)
 
