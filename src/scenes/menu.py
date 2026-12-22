@@ -25,14 +25,10 @@ from src.settings import (
     TEAM_COLORS,
     TEAM_NAMES,
 )
+from src.ui.theme import CHALK, HEADING, MUTED, MUTED_ITEM, STONE, THEME
 
-TEXT_X = 92  # left edge of the menu text; the reticle sits left of it
+TEXT_X = THEME.left  # left edge of the menu text; the reticle sits left of it
 COLUMN = 214  # second column of the small "Werkstatt" entries
-CHALK = (238, 241, 245)
-STONE = (204, 210, 222)
-MUTED = (141, 151, 171)
-MUTED_ITEM = (176, 184, 200)
-HEADING = (150, 196, 108)  # the grass green of the logo, toned down
 CONTROLS_HELP = (
     "Steuerung im Spiel",
     "Pfeile/WASD: Laufen & Zielen  ·  Enter: Sprung  ·  Rücktaste: Hochsprung (2×: Salto)",
@@ -58,6 +54,8 @@ def copy_to_clipboard(text: str) -> bool:
 
 class MainMenuScene(ListMenuScene):
     """Title screen: logo and a left-aligned menu over a live AI battle (Phase 10.7)."""
+
+    provides_backdrop = True  # its last picture becomes the background of the sub menus
 
     def __init__(self) -> None:
         super().__init__()

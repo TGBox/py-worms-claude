@@ -60,6 +60,8 @@ MAX_STEPS_PER_FRAME = 5
 
 
 class MatchScene(Scene):
+    dark_transition = True  # the screen goes dark briefly before a match (plan 3, 16.6)
+
     def __init__(
         self,
         configs: list[TeamConfig],
