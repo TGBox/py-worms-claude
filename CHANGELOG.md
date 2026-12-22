@@ -2,7 +2,8 @@
 
 ## SemVer v2.1.0
 
-- 2026-12-22 (d208dda): feat(match): wheel walks the quick bar, X takes the previous weapon, F pins, H hides the help
+- 2026-12-22 (a1ee3c9): test(match): quick bar order, wheel, X, click, pinning and saved favourites
+- 2026-12-22 (f0042f9): feat(match): wheel walks the quick bar, X takes the previous weapon, F pins, H hides the help
 - 2026-12-22 (7c9c4e8): feat(render): quick bar with pinned and recent weapons above the weapon panel
 - 2026-12-22 (eb91ea6): feat(teams): keep pinned weapons in the team profile
 - 2026-12-22 (51dbb23): test(render): weapon menu filter, info texts, gliding and mouse selection
