@@ -54,7 +54,7 @@ class KeyBindScene(ListMenuScene):
     def back(self) -> None:
         from src.scenes.options_scene import OptionsScene
 
-        self.next_scene = OptionsScene()
+        self.next_scene = OptionsScene("Steuerung")
 
     def items(self) -> list[MenuItem]:
         controls = get_controls()

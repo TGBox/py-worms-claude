@@ -1,27 +1,75 @@
-"""Options screen: effects, sound, HUD size, colours and other comfort settings."""
+"""Options screen (plan 3, 16.7): tabs for graphics, sound, controls and accessibility."""
 
 from src.options import get_options, save_options
-from src.scenes.ui import ListMenuScene, MenuItem, field_items
-from src.settings import COLOR_MUTED
+from src.ui.fields import field_widget
+from src.ui.scene import UiScene
+from src.ui.widgets import Button, Heading, Note, Slider, Widget
+
+TABS = ("Grafik", "Ton", "Steuerung", "Barrierefreiheit")
+HINTS = {
+    "effects": "Bildschirmwackeln, Trefferstopp, Partikel und Übergänge",
+    "zoom": "Wie nah die Kamera im Spiel ist. Im Spiel: Strg+Mausrad, Bild↑/↓, Z = Übersicht",
+    "summary": "Kurze Bilanz nach jedem Zug („Boggy −45 · Kurt ertrunken“)",
+    "spectator_menu": "Hinter dem Hauptmenü läuft eine KI-Partie",
+    "palette": "Teamfarben, die auch bei Farbenblindheit unterscheidbar sind",
+    "team_patterns": "Streifen und Punkte unter Namen und Lebenspunkten",
+    "hud_scale": "Größe der Anzeigen im Spiel",
+    "aim_line": "Gepunktete Linie in Zielrichtung",
+}
 
 
-class OptionsScene(ListMenuScene):
+class OptionsScene(UiScene):
     title = "Optionen"
-    footer = ("Links/Rechts: ändern  ·  Änderungen werden sofort gespeichert  ·  ESC: zurück",)
+    subtitle = "Änderungen werden sofort gespeichert"
+    tabs = TABS
+    footer = ("Tab: Reiter  ·  Pfeile: wählen und ändern  ·  ESC: zurück",)
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, tab: str = "Grafik") -> None:
         self.options = get_options()
+        super().__init__()
+        self.tab = TABS.index(tab) if tab in TABS else 0
 
     def back(self) -> None:
         from src.scenes.menu import MainMenuScene
 
         self.next_scene = MainMenuScene()
 
-    def items(self) -> list[MenuItem]:
-        items = field_items(self.options, lambda: save_options(self.options))
-        keys = MenuItem(lambda: "Tastenbelegung", lambda _d: self._keys())
-        return [*items, keys, MenuItem(lambda: "Zurück", lambda _d: self.back(), COLOR_MUTED)]
+    def _field(self, name: str) -> Widget:
+        return field_widget(self.options, name, self._save, HINTS.get(name, ""))
+
+    def _save(self) -> None:
+        save_options(self.options)
+
+    def build(self) -> list[Widget]:
+        tab = TABS[self.tab]
+        widgets: list[Widget] = []
+        if tab == "Grafik":
+            widgets += [Heading("Darstellung")]
+            widgets += [self._field(n) for n in ("effects", "zoom", "summary", "spectator_menu")]
+        elif tab == "Ton":
+            volume = self._field("volume")
+            if isinstance(volume, Slider):
+                volume.fmt = lambda value: f"{round(value * 100)} %"
+            widgets += [Heading("Lautstärke"), volume]
+        elif tab == "Steuerung":
+            widgets += [
+                Heading("Tastatur"),
+                Button(
+                    "Tastenbelegung",
+                    "Jede Aktion auf eine andere Taste legen",
+                    "keys",
+                    action=self._keys,
+                ),
+                Heading("Im Spiel"),
+                Note("Strg+Mausrad oder Bild↑/Bild↓: zoomen  ·  Z: ganze Karte"),
+                Note("Rechtsklick: Waffenmenü  ·  rechte Maustaste ziehen: Kamera"),
+            ]
+        else:
+            widgets += [Heading("Sehen")]
+            widgets += [self._field(n) for n in ("palette", "team_patterns", "hud_scale")]
+            widgets += [self._field("aim_line")]
+        widgets.append(Button("Zurück", "", "back", action=self.back))
+        return widgets
 
     def _keys(self) -> None:
         from src.scenes.keybind_scene import KeyBindScene
