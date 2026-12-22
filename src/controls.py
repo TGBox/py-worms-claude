@@ -49,6 +49,7 @@ class Action(Enum):
     ZOOM_IN = "zoom_in"
     ZOOM_OUT = "zoom_out"
     OVERVIEW = "overview"
+    MENU_ALL = "menu_all"
 
 
 # Key names as understood by pygame.key.key_code().
@@ -93,6 +94,7 @@ DEFAULT_BINDINGS: dict[Action, tuple[str, ...]] = {
     Action.ZOOM_IN: ("page up",),
     Action.ZOOM_OUT: ("page down",),
     Action.OVERVIEW: ("z",),
+    Action.MENU_ALL: ("0",),
 }
 
 CATEGORY_ACTIONS = (

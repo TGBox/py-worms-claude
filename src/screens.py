@@ -71,7 +71,7 @@ def _explosion():  # type: ignore[no-untyped-def]
 def _weapon_menu():  # type: ignore[no-untyped-def]
     scene = _match(seed=99)
     scene.menu.toggle()
-    run(scene, 2)
+    run(scene, 8)  # fully glided in
     return scene
 
 
