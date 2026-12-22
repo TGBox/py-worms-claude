@@ -33,7 +33,7 @@ from src.maps import RANDOM_MAP, LoadedMap, load_map
 from src.options import get_options
 from src.render import fonts
 from src.render.accessibility import team_color
-from src.render.camera import Camera
+from src.render.camera import ZOOM_STEP, Camera
 from src.render.effects import Effects
 from src.render.hud import Hud
 from src.render.speech import SpeechBubbles
@@ -54,6 +54,8 @@ HELP = (
 )
 DRAG_THRESHOLD = 6  # px of right-button movement that turn a click into a camera drag
 FREE_CAMERA_TIME = 2.5
+KILL_CAM_ZOOM = 2.0
+LOOK_AHEAD = 0.15  # share of the view the camera leads in aiming direction
 MAX_STEPS_PER_FRAME = 5
 
 
@@ -95,6 +97,12 @@ class MatchScene(Scene):
             self.view_size,
         )
         self.options = get_options()
+        self.user_zoom = self.camera.clamp_zoom(self.options.zoom)  # plan 3, 16.3
+        self.overview = False
+        self.camera.set_zoom(self.user_zoom)
+        self.camera.zoom_to(self.user_zoom)
+        self.camera.center_on(match.active_worm.x, match.active_worm.y)
+        self._layer: pygame.Surface | None = None  # world layer when zoomed
         self.hud = Hud(match, self.view_size, self.options.hud_scale / 100)
         self.menu = WeaponMenu(match, self.view_size)
         self.effects = Effects(seed, self.options.effect_factor)
@@ -180,6 +188,8 @@ class MatchScene(Scene):
                 self.set_paused(not self.paused)  # Esc pauses, a second Esc resumes
             elif self.paused:
                 self._pause_key(key)
+            elif self._zoom_key(key):
+                pass
             elif not self.human_turn:
                 return
             elif controls.matches(Action.WEAPON_MENU, key):
@@ -219,8 +229,47 @@ class MatchScene(Scene):
             if self.drag_distance >= DRAG_THRESHOLD:
                 self.camera.pan(-event.rel[0], -event.rel[1])
                 self.free_camera = FREE_CAMERA_TIME
+        elif event.type == pygame.MOUSEWHEEL and self._ctrl_held():
+            self.zoom_by(ZOOM_STEP**event.y, self.mouse_pos)
         elif event.type == pygame.MOUSEWHEEL and self.human_turn:
             self.match.rotate_tool(1 if event.y > 0 else -1)
+
+    # ------------------------------------------------------------ zoom (plan 3, 16.3)
+    @staticmethod
+    def _ctrl_held() -> bool:
+        return bool(pygame.key.get_mods() & pygame.KMOD_CTRL)
+
+    def zoom_by(self, factor: float, anchor: tuple[float, float] | None = None) -> None:
+        self.overview = False
+        self.user_zoom = self.camera.clamp_zoom(self.user_zoom * factor)
+        self.camera.zoom_to(self.user_zoom, anchor)
+        self.free_camera = max(self.free_camera, 0.6)  # do not snap back at once
+
+    def toggle_overview(self) -> None:
+        self.overview = not self.overview
+        if self.overview:
+            self.camera.zoom_to(self.camera.min_zoom)
+        else:
+            self.camera.zoom_to(self.user_zoom)
+
+    def _zoom_key(self, key: int) -> bool:
+        controls = self.controls
+        if controls.matches(Action.ZOOM_IN, key):
+            self.zoom_by(ZOOM_STEP)
+        elif controls.matches(Action.ZOOM_OUT, key):
+            self.zoom_by(1 / ZOOM_STEP)
+        elif controls.matches(Action.OVERVIEW, key):
+            self.toggle_overview()
+        else:
+            return False
+        return True
+
+    def _wanted_zoom(self) -> float:
+        if self.overview:
+            return self.camera.min_zoom
+        if self.slowmo > 0 and self.options.effect_factor > 0:
+            return max(self.user_zoom, KILL_CAM_ZOOM)  # kill-cam: closer for a moment
+        return self.user_zoom
 
     # ------------------------------------------------------------ pause menu
     PAUSE_ITEMS = (
@@ -529,6 +578,10 @@ class MatchScene(Scene):
 
     def _update_camera(self, dt: float) -> None:
         match = self.match
+        wanted = self._wanted_zoom()
+        if abs(self.camera.target_zoom - wanted) > 1e-6:
+            self.camera.zoom_to(wanted)
+        self.camera.step_zoom(dt)
         if self.free_camera > 0:
             self.free_camera -= dt
             if not match.world.projectiles and not match.world.actors:
@@ -538,7 +591,19 @@ class MatchScene(Scene):
             target = match.world.projectiles[0] if match.world.projectiles else bodies[0]
             self.camera.follow(target.x, target.y, dt, stiffness=6.0)
         elif match.active_worm.alive:
-            self.camera.follow(match.active_worm.x, match.active_worm.y, dt)
+            worm = match.active_worm
+            ahead = 0.0
+            if (
+                self.human_turn
+                and match.phase == Phase.AIMING
+                and match.weapon.aim
+                in (
+                    AimMode.CHARGED,
+                    AimMode.ANGLE,
+                )
+            ):  # look a bit where the worm aims
+                ahead = worm.facing * math.cos(worm.aim) * self.camera.view_width * LOOK_AHEAD
+            self.camera.follow(worm.x + ahead, worm.y, dt)
 
     # ---------------------------------------------------------------- draw
     def draw(self, canvas: pygame.Surface) -> None:
@@ -546,7 +611,11 @@ class MatchScene(Scene):
         self.camera.x += dx
         self.camera.y += dy
         try:
-            self.renderer.draw(canvas, self.camera, self.effects, self.last_dt)
+            layer = self._world_layer(canvas)
+            self.renderer.draw(layer, self.camera, self.effects, self.last_dt, overlays=False)
+            if layer is not canvas:
+                pygame.transform.smoothscale(layer, canvas.get_size(), canvas)
+            self.renderer.draw_overlays(canvas, self.camera)
         finally:
             self.camera.x -= dx
             self.camera.y -= dy
@@ -579,18 +648,31 @@ class MatchScene(Scene):
         if self.paused:
             self._draw_pause(canvas)
 
+    def _world_layer(self, canvas: pygame.Surface) -> pygame.Surface:
+        """Where the world is drawn: the canvas itself at zoom 1, else a smaller layer."""
+        size = self.camera.layer_size
+        if size == canvas.get_size():
+            return canvas
+        if self._layer is None or self._layer.get_size() != size:
+            self._layer = (
+                pygame.Surface(size).convert()
+                if pygame.display.get_surface()
+                else pygame.Surface(size)
+            )
+        return self._layer
+
     def _draw_mode(self, canvas: pygame.Surface) -> None:
         mode = self.mode
         assert mode is not None
         if mode.hill is not None:
-            sx, sy = self.camera.to_screen(*mode.hill)
-            pygame.draw.circle(canvas, (250, 204, 21), (sx, sy), 60, 2)
+            sx, sy = self.camera.to_canvas(*mode.hill)
+            pygame.draw.circle(canvas, (250, 204, 21), (sx, sy), round(60 * self.camera.scale), 2)
             canvas.blit(fonts.outlined("Hügel", 18, (250, 204, 21)), (sx - 20, sy - 80))
         if mode.bounty is not None and mode.bounty.alive:
-            sx, sy = self.camera.to_screen(mode.bounty.x, mode.bounty.y)
+            sx, sy = self.camera.to_canvas(mode.bounty.x, mode.bounty.y)
             canvas.blit(fonts.outlined("$", 26, (250, 204, 21)), (sx - 6, sy - 76))
         if mode.treasure is not None and mode.treasure.alive:
-            sx, sy = self.camera.to_screen(mode.treasure.x, mode.treasure.y)
+            sx, sy = self.camera.to_canvas(mode.treasure.x, mode.treasure.y)
             pygame.draw.circle(canvas, (250, 204, 21), (sx, sy), 14, 1)
         for index, line in enumerate(mode.status()):
             label = fonts.outlined(line, 20, COLOR_TEXT if index else (250, 204, 21))
@@ -611,6 +693,7 @@ class MatchScene(Scene):
             world_x, world_y, match.tool_rotation, match.weapon.param("length", 70)
         )
         color = (150, 158, 172) if girder_fits(context) else COLOR_ACCENT
-        start = self.camera.to_screen(x0, y0)
-        end = self.camera.to_screen(x1, y1)
-        pygame.draw.line(canvas, color, start, end, int(match.weapon.param("thickness", 7)))
+        start = self.camera.to_canvas(x0, y0)
+        end = self.camera.to_canvas(x1, y1)
+        thickness = round(match.weapon.param("thickness", 7) * self.camera.scale)
+        pygame.draw.line(canvas, color, start, end, thickness)

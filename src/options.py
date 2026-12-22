@@ -33,6 +33,9 @@ class Options:
     aim_line: bool = option(False, "Ziellinie")
     summary: bool = option(True, "Zug-Bilanz anzeigen")
     spectator_menu: bool = option(True, "KI-Partie im Hauptmenü")
+    zoom: float = option(
+        1.5, "Kamera-Zoom", choices={1.0: "1,0×", 1.25: "1,25×", 1.5: "1,5×", 2.0: "2,0×"}
+    )  # plan 3, 16.3
 
     @property
     def effect_factor(self) -> float:
