@@ -2,7 +2,8 @@
 
 ## SemVer v2.1.0
 
-- 2026-12-22 (d62ccf6): feat(mods): mod weapons may bring a description
+- 2026-12-22 (907ab32): test(weapons): every built-in weapon has a description
+- 2026-12-22 (382330d): feat(mods): mod weapons may bring a description
 - 2026-12-22 (20f0d69): feat(weapons): one German sentence per weapon for the weapon menu
 - 2026-12-22 (fe87dd6): test(match): mouse aim, input switching, edge scrolling, replay and turn file size
 - 2026-12-22 (f511daa): feat(render): sharp crosshair in team colour with angle, charge ring and fuse badge
