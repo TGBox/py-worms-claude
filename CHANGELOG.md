@@ -2,7 +2,8 @@
 
 ## SemVer v2.0.0
 
-- 2026-12-22 (2ec8d4c): feat(ui): fade between screens, go dark before a match, use the main menu battle as backdrop
+- 2026-12-22 (3c2aa74): feat(options): rebuild the options screen with tabs, switches and sliders from the toolkit
+- 2026-12-22 (34df02e): feat(ui): fade between screens, go dark before a match, use the main menu battle as backdrop
 - 2026-12-22 (a4f1273): feat(ui): draw all list menus in the main menu style
 - 2026-12-22 (7473514): feat(ui): add UiScene with side panel, title, tabs and footer
 - 2026-12-22 (740886f): feat(ui): add widgets and a form with geometric focus navigation
