@@ -274,3 +274,180 @@ def test_transitions_fade_or_darken_and_capture_the_menu_backdrop() -> None:
     get_options().effects = "aus"
     game.switch(OptionsScene())
     assert game.transition is None  # effects off: switch at once
+
+
+# ------------------------------------------------------------------ mouse aim (17.1, 17.2)
+def human_match(seed: int = 21):  # type: ignore[no-untyped-def]
+    from src.core.match import TeamConfig
+    from src.core.scheme import GameScheme
+    from src.maps import RANDOM_MAP
+    from src.scenes.match_scene import MatchScene
+
+    scheme = GameScheme()
+    scheme.worms.count = 1
+    scheme.turn.handover_time = 0.0
+    scheme.crates.chance = 0.0
+    configs = [TeamConfig("A", (200, 60, 60), False), TeamConfig("B", (60, 60, 200), True)]
+    scene = MatchScene(configs, RANDOM_MAP, scheme, seed)
+    scene.match.select_weapon_key("bazooka")
+    return scene
+
+
+def move_mouse(scene, pos) -> None:  # type: ignore[no-untyped-def]
+    scene.handle_event(
+        pygame.event.Event(pygame.MOUSEMOTION, pos=pos, rel=(1, 1), buttons=(0, 0, 0))
+    )
+    scene.mouse_pos = pos
+
+
+def steps(scene, count: int) -> None:  # type: ignore[no-untyped-def]
+    from src.core.constants import SIM_DT
+
+    for _ in range(count):
+        scene._step(SIM_DT)
+
+
+def test_mouse_aims_with_face_and_aim_commands_and_charges_with_the_left_button() -> None:
+    import math
+
+    pygame.init()
+    scene = human_match()
+    match = scene.match
+    worm = match.active_worm
+    cx, cy = scene.camera.to_canvas(worm.x, worm.y)
+    side = -worm.facing  # behind the worm: it has to turn first
+    move_mouse(scene, (cx + side * 100, cy - 100))  # up and backwards: 45°
+    steps(scene, 4)
+    assert worm.facing == side and abs(worm.aim - math.radians(45)) < 0.02
+    names = [c.name for c in match.log]
+    assert "face" in names and "aim" in names
+    before = len(match.log)
+    steps(scene, 10)  # the mouse does not move: no further commands
+    assert len(match.log) == before
+    scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(cx + side * 100, cy - 100), button=1)
+    )
+    assert match.charging
+    move_mouse(scene, (cx - side * 100, cy - 100))  # behind the worm while charging: no turning
+    steps(scene, 10)
+    assert worm.facing == side
+    scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONUP, pos=(cx - side * 100, cy - 100), button=1)
+    )
+    assert not match.charging and match.world.projectiles
+
+
+def test_keys_win_over_the_mouse_until_it_moves_again_and_the_option_turns_it_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pygame.init()
+    scene = human_match()
+    match = scene.match
+    worm = match.active_worm
+    cx, cy = scene.camera.to_canvas(worm.x, worm.y)
+    move_mouse(scene, (cx + 100, cy))  # horizontal
+    steps(scene, 2)
+    held = {pygame.K_UP}
+
+    class Pressed:
+        def __getitem__(self, key: int) -> bool:
+            return key in held
+
+    monkeypatch.setattr(pygame.key, "get_pressed", Pressed)
+    steps(scene, 20)
+    aimed = worm.aim
+    assert scene.input_mode == "keys" and aimed > 0.4
+    held.clear()
+    steps(scene, 10)
+    assert worm.aim == aimed  # the resting mouse does not pull the aim back
+    scene.options.mouse_aim = False
+    move_mouse(scene, (cx + 100, cy + 80))
+    steps(scene, 10)
+    assert worm.aim == aimed
+
+
+def test_edge_scrolling_moves_the_camera_only_after_real_mouse_movement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pygame.init()
+    scene = human_match()
+    monkeypatch.setattr(pygame.mouse, "get_focused", lambda: True)
+    scene.camera.center_on(1000, 500)
+    x0 = scene.camera.x
+    scene.mouse_pos = (0, 360)
+    scene._edge_scroll(1 / 30)  # headless: no mouse movement seen yet
+    assert scene.camera.x == x0
+    move_mouse(scene, (2, 360))
+    scene._edge_scroll(1 / 30)
+    assert scene.camera.x < x0
+
+
+def test_mouse_aimed_turn_replays_identically_and_keeps_turn_files_small() -> None:
+    import json
+
+    from src.core.match import replay
+    from src.core.record import state_crc
+    from src.core.remote import _pack
+
+    pygame.init()
+    sizes = {}
+    for mode in ("keys", "mouse"):
+        scene = human_match(seed=33)
+        match = scene.match
+        start = copy_match(match)
+        worm = match.active_worm
+        cx, cy = scene.camera.to_canvas(worm.x, worm.y)
+        if mode == "mouse":
+            for i in range(40):  # a steady sweep upwards over 40 ticks
+                move_mouse(scene, (cx + 120, cy - 3 * i))
+                steps(scene, 1)
+            scene.handle_event(
+                pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=scene.mouse_pos, button=1)
+            )
+            steps(scene, 30)
+            scene.handle_event(
+                pygame.event.Event(pygame.MOUSEBUTTONUP, pos=scene.mouse_pos, button=1)
+            )
+        else:
+            for _ in range(28):
+                match.aim(0.0267)
+                steps(scene, 1)
+            match.start_charge()
+            steps(scene, 30)
+            match.release_charge()
+        steps(scene, 400)
+        replayed = replay(start, list(match.log), match.tick, 1 / 60)
+        assert state_crc(replayed) == state_crc(match)
+        sizes[mode] = len(json.dumps(_pack(match.log)))
+    assert sizes["mouse"] <= 2 * sizes["keys"] + 200, sizes
+
+
+def copy_match(match):  # type: ignore[no-untyped-def]
+    import copy
+
+    return copy.deepcopy(match)
+
+
+def test_crosshair_charge_ring_and_fuse_badge_are_drawn_sharp() -> None:
+    from src.render import world_renderer
+    from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
+
+    pygame.init()
+    scene = human_match()
+    canvas = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+    match = scene.match
+    worm = match.active_worm
+    scene.draw(canvas)
+    cx, cy = scene.camera.to_canvas(worm.x, worm.y)
+    dx, dy = worm.aim_vector()
+    cross = (
+        round(cx + dx * world_renderer.CROSS_DISTANCE),
+        round(cy + dy * world_renderer.CROSS_DISTANCE),
+    )
+    ring = canvas.get_at((cross[0] + world_renderer.CROSS_RADIUS, cross[1]))[:3]
+    assert ring in (match.teams[0].color, world_renderer.AIM_OUTLINE)
+    match.select_weapon_key("grenade")
+    match.start_charge()
+    steps(scene, 20)
+    scene.draw(canvas)  # charge ring and fuse badge
+    assert world_renderer.charge_color(0.0)[1] > world_renderer.charge_color(1.0)[1]
