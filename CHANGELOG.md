@@ -2,7 +2,8 @@
 
 ## SemVer v2.1.0
 
-- 2026-12-22 (e61cf44): feat(audio): rising beep while charging
+- 2026-12-22 (be66905): feat(match): aim with the mouse through face/aim commands, charge with the left button, scroll at the edge
+- 2026-12-22 (5c40b4b): feat(audio): rising beep while charging
 - 2026-12-22 (40d7148): feat(options): add mouse aim and edge scrolling to the options
 - 2026-12-22 (4bacb76): chore(release): v2.1.0
 

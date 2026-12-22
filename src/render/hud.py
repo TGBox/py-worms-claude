@@ -23,6 +23,7 @@ def _panel(canvas: pygame.Surface, rect: pygame.Rect) -> None:
 
 class Hud:
     def __init__(self, match: Match, view_size: tuple[int, int], scale: float = 1.0) -> None:
+        self.mouse_aim = False  # hints mention the mouse (plan 3, 17.1)
         """`scale` > 1 (options: HUD size) lays the HUD out on a smaller virtual screen and
         enlarges it, so every element grows while staying at its edge."""
         self.match = match
@@ -139,6 +140,13 @@ class Hud:
         weapon = match.weapon
         if weapon.needs_target and match.target is None:
             return "Linksklick: Ziel markieren"
+        if self.mouse_aim:
+            return {
+                AimMode.CHARGED: "Leertaste oder linke Maustaste halten zum Laden",
+                AimMode.ANGLE: "Leertaste oder Linksklick: Schießen",
+                AimMode.TARGET_POINT: "Linksklick: Ziel wählen",
+                AimMode.NONE: "Leertaste oder Linksklick: Benutzen",
+            }[weapon.aim]
         return {
             AimMode.CHARGED: "Leertaste halten zum Laden",
             AimMode.ANGLE: "Leertaste: Schießen",
