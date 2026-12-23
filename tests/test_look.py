@@ -551,3 +551,140 @@ def test_pinned_weapons_come_first_and_are_saved_in_the_players_team(tmp_path) -
     assert stored.favorites == ["teleport"]
     scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_f, mod=0))
     assert "teleport" not in next(t for t in list_teams() if t.id == profile.id).favorites
+
+
+# ------------------------------------------------------------------ living worms (phase 18)
+def animator_scene(seed: int = 7):  # type: ignore[no-untyped-def]
+    pygame.init()
+    scene = human_match(seed)
+    canvas = pygame.Surface((1280, 720))
+    scene.draw(canvas)
+    return scene, canvas
+
+
+def test_pose_changes_blend_smoothly_and_squash_springs_back() -> None:
+    from src.core.entities import WormState
+    from src.render.worm_animator import BLEND_TIME, WormAnimator
+
+    scene, _ = animator_scene()
+    animator: WormAnimator = scene.renderer.animator
+    worm = scene.match.world.worms[1]
+    animator.update(0.2)
+    before, _ = animator.animated_spine(worm, animator.pose(worm))
+    worm.state = WormState.JUMP
+    animator.update(1 / 120)
+    mid, _ = animator.animated_spine(worm, animator.pose(worm))
+    # Half a blend step in: no point jumps more than a few pixels between frames.
+    assert max(abs(a[1] - b[1]) for a, b in zip(before, mid, strict=True)) < 3.0
+    animator.update(BLEND_TIME)
+    target, _ = animator.spine(worm, "jump")
+    anim = animator.anim(worm)
+    anim.squash = anim.squash_vel = 0.0
+    done, _ = animator.animated_spine(worm, "jump")
+    assert done == target
+    anim.squash_vel = 4.0
+    peak = 0.0
+    for _ in range(120):
+        animator.update(1 / 60)
+        peak = max(peak, anim.squash)
+    assert 0.03 < peak and abs(anim.squash) < 0.01  # it wobbles and settles
+
+
+def test_landing_raises_dust_and_fall_damage_brings_stars() -> None:
+    from src.core.events import Damage
+
+    scene, canvas = animator_scene()
+    animator = scene.renderer.animator
+    worm = scene.match.world.worms[1]
+    anim = animator.anim(worm)
+    anim.grounded, anim.last_vy = False, 400.0
+    worm.grounded = True
+    animator.update(1 / 60)
+    assert animator.dust and anim.squash_vel > 3
+    particles = len(scene.effects.particles)
+    scene.draw(canvas)
+    assert not animator.dust and len(scene.effects.particles) > particles
+    animator.on_event(Damage(worm, 12, worm.x, worm.y, source="fall"))
+    assert anim.stars > 0
+    scene.draw(canvas)
+
+
+def test_weapon_is_drawn_in_the_hand_with_cached_rotations_and_recoil() -> None:
+    import math
+
+    from src.core.events import WeaponFired
+    from src.core.weapons import all_weapons
+    from src.render.worm_animator import ANGLE_STEPS, DRAW_TIME
+
+    scene, canvas = animator_scene()
+    animator = scene.renderer.animator
+    worm = scene.match.active_worm
+    for _ in range(int(DRAW_TIME * 60) + 2):
+        animator.update(1 / 60)
+    anim = animator.anim(worm)
+    assert anim.weapon == "bazooka" and anim.draw == 1.0
+    for step in range(200):  # many aim angles share a bounded cache
+        worm.aim = step * 0.05 - 1.5
+        animator._held_surface("bazooka", worm.aim, worm.facing)
+    assert len([k for k in animator._rotated if k[0] == "bazooka"]) <= 2 * ANGLE_STEPS
+    for weapon in all_weapons():  # every weapon can be held, icon or vector fallback
+        anim.weapon, anim.draw, anim.weapon_angle = weapon.key, 1.0, math.pi / 4
+        animator._draw_held(canvas, worm, anim, (400.0, 300.0))
+    animator.on_event(WeaponFired(worm, "uzi"))
+    assert anim.recoil > 0 and anim.muzzle > 0
+    scene.match.select_weapon_key("shotgun")
+    animator.update(1 / 60)
+    assert anim.weapon == "shotgun" and anim.draw < 0.5  # drawn again from the start
+
+
+def test_bored_worm_after_eight_quiet_seconds_and_input_wakes_it() -> None:
+    from src.render.worm_animator import BORED_AFTER
+
+    scene, canvas = animator_scene()
+    animator = scene.renderer.animator
+    worm = scene.match.active_worm
+    animator.update(BORED_AFTER - 1)
+    assert animator.pose(worm) != "bored"
+    animator.update(2.0)
+    assert animator.pose(worm) == "bored"
+    scene.draw(canvas)
+    worm.x += 5  # it moves: no longer bored
+    animator.update(1 / 60)
+    assert animator.pose(worm) != "bored"
+
+
+def test_drowning_bubbles_and_death_puff_before_the_gravestone() -> None:
+    from src.core.events import WormDied, WormDrowned
+    from src.render.effects import GRAVESTONE_DROP, Effects
+
+    scene, canvas = animator_scene()
+    effects = Effects(seed=1)
+    worm = scene.match.world.worms[1]
+    effects.spawn(WormDrowned(worm, worm.x, worm.y))
+    for _ in range(60):
+        effects.update(1 / 60, scene.match.world.terrain, scene.match.world.water_level)
+    assert any(p.ring for p in effects.particles)
+    effects.spawn(WormDied(worm, worm.x, worm.y))
+    stone = effects.gravestones[-1]
+    assert stone.drop == GRAVESTONE_DROP and any(e.kind == "puff" for e in effects.timed)
+    effects.draw(canvas, scene.camera)
+    for _ in range(30):
+        effects.update(1 / 60, scene.match.world.terrain, scene.match.world.water_level)
+    assert stone.drop == 0.0
+    effects.draw(canvas, scene.camera)
+
+
+def test_animations_do_not_change_the_simulation() -> None:
+    from src.core.record import state_crc
+
+    pygame.init()
+    canvas = pygame.Surface((1280, 720))
+    results = []
+    for draw in (False, True):
+        scene = match_scene(seed=19)
+        for _ in range(240):
+            scene.update(1 / 30, (0, 0))
+            if draw:
+                scene.draw(canvas)
+        results.append(state_crc(scene.match))
+    assert results[0] == results[1]

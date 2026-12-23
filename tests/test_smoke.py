@@ -219,6 +219,8 @@ def test_worm_animator_draws_every_pose() -> None:
         animator.update(1 / 30)
         others[0].walk_distance += 1.5
         game.draw()
+    animator.update(9.0)  # nothing happens for a while: the active worm gets bored
+    game.draw()
     match.phase = Phase.GAME_OVER
     match.winner = match.teams[0]
     game.draw()
