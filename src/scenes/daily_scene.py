@@ -43,6 +43,8 @@ class DailyScene(ItemsScene):
 
 
 class DailyMatchScene(MatchScene):
+    rematch_available = False  # one fixed challenge per day  # type: ignore[assignment]
+
     def __init__(self, date: str | None = None) -> None:
         setup = daily_setup(date)
         scheme = copy.deepcopy(setup.scheme)

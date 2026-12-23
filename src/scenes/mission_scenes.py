@@ -306,6 +306,8 @@ class BriefingScene(ItemsScene):
 
 # ------------------------------------------------------------ the match
 class MissionMatchScene(MatchScene):
+    results_screen = False  # the mission result (medal) follows instead
+
     def __init__(
         self, mission: Mission, seed: int | None = None, back_to: type = CampaignScene
     ) -> None:
