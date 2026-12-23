@@ -60,6 +60,16 @@ class Camera:
         self.y = wy - ay / self.scale
         self._clamp()
 
+    def resize(self, width: int, height: int) -> None:
+        """A new canvas size: keep zoom and centre."""
+        cx, cy = self.x + self.view_width / 2, self.y + self.view_height / 2
+        self.screen_width, self.screen_height = width, height
+        self.zoom = self.clamp_zoom(self.zoom)
+        self.target_zoom = self.clamp_zoom(self.target_zoom)
+        self.view_width = max(1, round(width / self.zoom))
+        self.view_height = max(1, round(height / self.zoom))
+        self.center_on(cx, cy)
+
     def zoom_to(self, zoom: float, anchor: tuple[float, float] | None = None) -> None:
         """Glide to a zoom level (see `step_zoom`)."""
         self.target_zoom = self.clamp_zoom(zoom)

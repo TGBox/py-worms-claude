@@ -201,7 +201,9 @@ class MainMenuScene(ListMenuScene):
         if self.cursor is not None:
             draw_reticle(canvas, self.cursor)
         physics = fonts.styled(f"Physik-Kern: {native.backend_detail()}", "body", 16, MUTED)
-        canvas.blit(physics, physics.get_rect(bottomright=(SCREEN_WIDTH - 16, SCREEN_HEIGHT - 12)))
+        canvas.blit(
+            physics, physics.get_rect(bottomright=(canvas.get_width() - 16, SCREEN_HEIGHT - 12))
+        )
         if self.message_time > 0:
             note = fonts.styled(self.message, "menu", 22, CHALK)
             canvas.blit(note, (TEXT_X, SCREEN_HEIGHT - 44))

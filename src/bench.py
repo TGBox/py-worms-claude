@@ -95,16 +95,16 @@ def run_frames(
     os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
     import pygame
 
+    from src import display
     from src.core.constants import SIM_DT
     from src.core.entities import Projectile
     from src.core.match import Phase
     from src.maps import RANDOM_MAP
     from src.scenes.match_scene import MatchScene
-    from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
 
     pygame.init()
     pygame.display.set_mode((1, 1))
-    canvas = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+    canvas = pygame.Surface(display.size())
     scene = _zoomed(
         MatchScene(_configs(teams), RANDOM_MAP, _scheme(worms, scenario, collapse), seed), zoom
     )

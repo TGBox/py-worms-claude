@@ -10,6 +10,7 @@ from collections.abc import Callable
 
 import pygame
 
+from src import display
 from src.controls import Action, get_controls
 from src.options import get_options
 from src.render import fonts
@@ -132,6 +133,10 @@ class UiScene(Scene):
         if self.dialog is not None and self._dialog_build is not None:
             self.dialog.set(self._dialog_build())
 
+    def resize(self, size: tuple[int, int]) -> None:
+        if self._built:
+            self.rebuild()  # dialogs are centred on the new width, notes show the size
+
     # ---------------------------------------------------------------- dialog
     def open_dialog(self, title: str, build: Callable[[], list[Widget]]) -> None:
         """Show a small window with its own widgets; ESC or `close_dialog` closes it."""
@@ -154,7 +159,8 @@ class UiScene(Scene):
             rows = sum(w.height for w in widgets if not w.span)
             rows += max((w.height for w in widgets if w.span), default=0)
             height = min(520, 104 + rows)
-        return pygame.Rect(640 - DIALOG_WIDTH // 2, 360 - height // 2, DIALOG_WIDTH, height)
+        centre = display.width() // 2
+        return pygame.Rect(centre - DIALOG_WIDTH // 2, 360 - height // 2, DIALOG_WIDTH, height)
 
     def ensure_built(self) -> None:
         if not self._built:

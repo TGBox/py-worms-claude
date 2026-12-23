@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pygame
 
+from src import display
 from src.audio.player import SoundPlayer
 from src.audio.synth import CHARGE_STEPS
 from src.controls import CATEGORY_ACTIONS, FUSE_ACTIONS, Action, get_controls
@@ -44,7 +45,7 @@ from src.render.themes import theme
 from src.render.weapon_menu import WeaponMenu
 from src.render.world_renderer import WorldRenderer
 from src.scenes.base import Scene
-from src.settings import COLOR_ACCENT, COLOR_MUTED, COLOR_TEXT, SCREEN_HEIGHT, SCREEN_WIDTH
+from src.settings import COLOR_ACCENT, COLOR_MUTED, COLOR_TEXT
 
 SUMMARY_TIME = 2.5
 SLOWMO_TIME = 1.2  # real seconds of kill-cam slow motion
@@ -97,9 +98,9 @@ class MatchScene(Scene):
         self.match = match
         self.seed = seed
         self.map_name = loaded.name
-        self.view_size = (SCREEN_WIDTH, SCREEN_HEIGHT)
+        self.view_size = display.size()
         terrain = match.world.terrain
-        self.camera = Camera(SCREEN_WIDTH, SCREEN_HEIGHT, terrain.width, terrain.height)
+        self.camera = Camera(*self.view_size, terrain.width, terrain.height)
         self.camera.center_on(match.active_worm.x, match.active_worm.y)
         self.renderer = WorldRenderer(
             match,
@@ -520,6 +521,15 @@ class MatchScene(Scene):
         delta = round(angle - worm.aim, 3)
         if abs(delta) >= AIM_GRID - 1e-9 and (force or match.tick % AIM_EVERY == 0):
             match.aim(delta)
+
+    def resize(self, size: tuple[int, int]) -> None:
+        """New resolution or aspect ratio: camera, HUD and menus follow (plan 3, phase 21)."""
+        self.view_size = size
+        self.camera.resize(*size)
+        self.renderer.view_width, self.renderer.view_height = size
+        self.hud.resize(size)
+        self.menu.width, self.menu.height = size
+        self._layer = None
 
     def _edge_scroll(self, dt: float) -> None:
         if not (self.options.edge_scroll and self.mouse_seen and pygame.mouse.get_focused()):

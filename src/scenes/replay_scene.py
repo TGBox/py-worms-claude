@@ -4,6 +4,7 @@ import copy
 
 import pygame
 
+from src import display
 from src.core.constants import SIM_DT
 from src.core.match import Match
 from src.render import fonts
@@ -13,7 +14,7 @@ from src.render.terrain_view import TerrainView
 from src.render.themes import theme
 from src.render.world_renderer import WorldRenderer
 from src.scenes.base import Scene
-from src.settings import COLOR_TEXT, SCREEN_HEIGHT, SCREEN_WIDTH
+from src.settings import COLOR_TEXT
 
 
 class RoundPlayer:
@@ -38,11 +39,11 @@ class RoundPlayer:
                 self.by_tick.setdefault(command.tick, []).append(command)
         terrain = self.match.world.terrain
         palette = theme(self.match.scheme.terrain.theme)
-        self.view_size = (SCREEN_WIDTH, SCREEN_HEIGHT)
+        self.view_size = display.size()
         self.renderer = WorldRenderer(
             self.match, TerrainView(terrain, None, seed, palette), self.view_size
         )
-        self.camera = Camera(SCREEN_WIDTH, SCREEN_HEIGHT, terrain.width, terrain.height)
+        self.camera = Camera(*self.view_size, terrain.width, terrain.height)
         self.camera.center_on(self.match.active_worm.x, self.match.active_worm.y)
         self.effects = Effects(seed, 1.0)
 
@@ -102,6 +103,9 @@ class ReplayScene(Scene):
         if self.player.done:
             self.back.next_scene = None
             self.next_scene = self.back
+
+    def resize(self, size: tuple[int, int]) -> None:
+        self.player.camera.resize(*size)
 
     def draw(self, canvas: pygame.Surface) -> None:
         self.player.draw(canvas)
