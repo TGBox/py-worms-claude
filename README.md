@@ -76,6 +76,10 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
   Brandspuren am Kraterrand. Flugspuren je Geschoss (Rauch, Funken, Glitzer, Feuer), Staub beim
   Abprallen. Wackeln und kurzes Einfrieren nach Explosionsgröße, gedämpft bei „Effekte
   reduziert“
+- **Menüs aus einem Guss**: Battle einrichten mit Teamkarten, Detail-Dialog und Kartenvorschau
+  (neu würfeln, Seed festhalten, Karten-Code), Teams als Karten mit Vorschau, Schema-Editor
+  mit Waffentabelle, Kampagne als Kapitelpfade mit Medaillen, Tastenbelegung mit markierten
+  Doppelbelegungen. Alle Bildschirme gehen mit Tastatur, Maus und Gamepad
 - **Wurm-Kollision** (im Schema): Würmer gehen durcheinander hindurch, blockieren sich oder werden
   überkrochen (Standard). Wer auf einem Wurm landet, rutscht ab
 - KI läuft und springt zu besseren Schusspositionen
