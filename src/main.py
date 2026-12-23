@@ -4,10 +4,11 @@ import sys
 
 import pygame
 
+from src import display
 from src.controls import Action, get_controls
 from src.gamepad import GamepadMapper
 from src.scenes.base import Scene
-from src.settings import COLOR_BACKGROUND, FPS, SCREEN_HEIGHT, SCREEN_WIDTH, TITLE
+from src.settings import COLOR_BACKGROUND, FPS, TITLE
 from src.ui.transition import Transition
 
 MOUSE_EVENTS = (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION)
@@ -22,14 +23,39 @@ def letterbox(window_size: tuple[int, int], canvas_size: tuple[int, int]) -> pyg
     return pygame.Rect((window_w - width) // 2, (window_h - height) // 2, width, height)
 
 
+def fit_window(wanted: tuple[int, int]) -> tuple[int, int]:
+    """The wished window size, but never larger than the desktop (minus a frame)."""
+    try:
+        if pygame.display.get_driver() == "dummy":  # headless (tests, gallery): no desktop
+            return wanted
+        desktops = pygame.display.get_desktop_sizes()
+    except (pygame.error, AttributeError):
+        desktops = []
+    if not desktops:
+        return wanted
+    desk_w, desk_h = desktops[0]
+    scale = min(1.0, (desk_w - 40) / wanted[0], (desk_h - 80) / wanted[1])
+    if scale >= 1.0:
+        return wanted
+    return (max(640, round(wanted[0] * scale)), max(360, round(wanted[1] * scale)))
+
+
 class Game:
     def __init__(self, scene: Scene | None = None) -> None:
         pygame.init()
         pygame.display.set_caption(TITLE)
-        self.window_size = (SCREEN_WIDTH, SCREEN_HEIGHT)
+        from src.options import get_options
+
+        options = get_options()
+        self.window_size = fit_window(display.parse_window(options.window))
         self.is_fullscreen = False
         self.screen = pygame.display.set_mode(self.window_size, pygame.RESIZABLE)
-        self.canvas = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT)).convert()
+        size = display.canvas_size(self.screen.get_size(), options.aspect)
+        display.set_size(size)
+        display.dirty = False
+        self.canvas = pygame.Surface(size).convert()
+        if options.fullscreen:
+            self.toggle_fullscreen(save=False)
         self.clock = pygame.time.Clock()
         self.running = True
         self.gamepad = GamepadMapper()
@@ -40,12 +66,49 @@ class Game:
         self.scene = scene
         self.transition: Transition | None = None
 
-    def toggle_fullscreen(self) -> None:
+    def toggle_fullscreen(self, save: bool = True) -> None:
         self.is_fullscreen = not self.is_fullscreen
-        if self.is_fullscreen:
-            self.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
-        else:
-            self.screen = pygame.display.set_mode(self.window_size, pygame.RESIZABLE)
+        try:
+            if self.is_fullscreen:
+                self.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+            else:
+                self.screen = pygame.display.set_mode(self.window_size, pygame.RESIZABLE)
+        except pygame.error:  # no full screen here (headless): stay in the window
+            self.is_fullscreen = False
+        if save:
+            from src.options import get_options, save_options
+
+            options = get_options()
+            options.fullscreen = self.is_fullscreen
+            save_options(options)
+        self.fit_canvas()
+
+    def apply_display(self) -> None:
+        """Window size, full screen and aspect ratio from the options (options screen)."""
+        from src.options import get_options
+
+        display.dirty = False
+        options = get_options()
+        if options.fullscreen != self.is_fullscreen:
+            self.toggle_fullscreen(save=False)
+        if not self.is_fullscreen:
+            wanted = fit_window(display.parse_window(options.window))
+            if wanted != self.window_size or self.screen.get_size() != wanted:
+                self.window_size = wanted
+                self.screen = pygame.display.set_mode(wanted, pygame.RESIZABLE)
+        self.fit_canvas()
+
+    def fit_canvas(self) -> None:
+        """Give the canvas the width of the chosen aspect ratio; tell the scene."""
+        from src.options import get_options
+
+        size = display.canvas_size(self.screen.get_size(), get_options().aspect)
+        if size == self.canvas.get_size():
+            return
+        display.set_size(size)
+        self.canvas = pygame.Surface(size).convert()
+        self.transition = None
+        self.scene.resize(size)
 
     def to_canvas(self, pos: tuple[int, int]) -> tuple[int, int]:
         rect = letterbox(self.screen.get_size(), self.canvas.get_size())
@@ -68,6 +131,7 @@ class Game:
                 continue
             if event.type == pygame.VIDEORESIZE and not self.is_fullscreen:
                 self.window_size = (max(320, event.w), max(180, event.h))
+                self.fit_canvas()
             if event.type in MOUSE_EVENTS:
                 attributes = dict(event.dict)
                 attributes["pos"] = self.to_canvas(event.pos)
@@ -79,6 +143,8 @@ class Game:
             self.scene.handle_event(event)
 
     def update(self, dt: float) -> None:
+        if display.dirty:
+            self.apply_display()
         if self.transition is not None:
             self.transition.update(dt)
             if self.transition.done:
