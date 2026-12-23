@@ -2,7 +2,8 @@
 
 ## SemVer v2.3.0
 
-- 2026-12-23 (62a8477): feat(effects): Partikel-Pool, weiche Kreise, Feuerball, Druckwelle, Rauch mit Wind und Funken
+- 2026-12-23 (fd08b38): feat(terrain): Brandspuren um Explosionskrater, nur in der Textur
+- 2026-12-23 (0ffa584): feat(effects): Partikel-Pool, weiche Kreise, Feuerball, Druckwelle, Rauch mit Wind und Funken
 - 2026-12-23 (4722b52): chore(release): v2.3.0
 
 ## SemVer v2.2.0
