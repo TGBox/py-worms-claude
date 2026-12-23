@@ -65,7 +65,7 @@ class SpectatorMatch:
         for event in match.world.bus.drain():
             self.effects.spawn(event)
             self.renderer.animator.on_event(event)
-        self.effects.update(SIM_DT, match.world.terrain, match.world.water_level)
+        self.effects.update(SIM_DT, match.world.terrain, match.world.water_level, match.world.wind)
         world = match.world
         target = (
             world.projectiles[0]

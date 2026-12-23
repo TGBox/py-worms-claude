@@ -52,6 +52,22 @@ class Particle:
     gravity: float = 1.0
     solid: bool = False  # stops on terrain (clods of earth)
     ring: bool = False  # drawn as a ring (air bubbles)
+    streak: float = 0.0  # > 0: drawn as a short line along the velocity (sparks), in seconds
+
+
+@dataclass
+class Smoke:
+    """A soft grey cloud that rises, drifts with the wind, grows and fades."""
+
+    x: float
+    y: float
+    vx: float
+    vy: float
+    life: float
+    max_life: float
+    radius: float
+    grow: float  # px per second
+    shade: int  # grey value
 
 
 @dataclass
@@ -84,10 +100,24 @@ GRAVESTONE_DROP = 26.0  # px the gravestone falls after the death puff
 GRAVESTONE_SPEED = 260.0  # px/s
 DUST = (176, 150, 112)
 
-SHAKE_MAX = 6.0  # px
+# Plan 3, B.5: a pool with fixed limits; when it overflows the oldest are dropped first.
+MAX_PARTICLES = 500
+MAX_SMOKE = 60
+FIREBALL_GROW = 0.12  # s
+FIREBALL_SHRINK = 0.25  # s
+SHOCK_MIN_RADIUS = 30  # explosions from this radius on send out a pressure ring
+SHOCK_TIME = 0.4
+SHOCK_SCALE = 1.6
+SMOKE_WIND = 40.0  # px/s of drift at wind 1.0
+SPARK = (255, 236, 160)
+SOFT_STEP = 2  # px between cached soft-circle sizes
+
+SHAKE_MAX = 8.0  # px
 SHAKE_PER_DAMAGE = 0.12
 HIT_STOP = 0.05  # s, from HIT_STOP_DAMAGE damage on
 HIT_STOP_DAMAGE = 30
+SHAKE_PER_RADIUS = 0.08  # explosions shake by their size as well as by their damage
+BIG_EXPLOSION = 45  # radius from which an explosion freezes the picture briefly
 
 
 @dataclass
@@ -95,6 +125,38 @@ class Wave:
     x: float
     age: float
     strength: float
+
+
+_SOFT: dict[tuple[int, tuple[int, int, int]], pygame.Surface] = {}
+
+
+def soft_circle(radius: float, color: tuple[int, int, int]) -> pygame.Surface:
+    """A round blob that fades out to its edge, cached per size step and colour."""
+    size = max(SOFT_STEP, round(radius / SOFT_STEP) * SOFT_STEP)
+    key = (size, color)
+    surface = _SOFT.get(key)
+    if surface is None:
+        if len(_SOFT) > 512:
+            _SOFT.clear()
+        surface = pygame.Surface((size * 2, size * 2), pygame.SRCALPHA)
+        rings = max(3, size // 2)
+        for i in range(rings):
+            t = i / rings  # 0 = outside
+            alpha = round(255 * min(1.0, t * 1.3) ** 1.4)
+            pygame.draw.circle(surface, (*color, alpha), (size, size), max(1, size * (1 - t)))
+        _SOFT[key] = surface
+    return surface
+
+
+def blit_soft(
+    canvas: pygame.Surface, center: tuple[float, float], radius: float, color, alpha: float
+) -> None:  # type: ignore[no-untyped-def]
+    if radius < 1 or alpha <= 0.02:
+        return
+    surface = soft_circle(radius, color)
+    surface.set_alpha(round(255 * min(1.0, alpha)))
+    half = surface.get_width() // 2
+    canvas.blit(surface, (round(center[0]) - half, round(center[1]) - half))
 
 
 class Effects:
@@ -115,6 +177,108 @@ class Effects:
         self.shake = 0.0
         self.hit_stop = 0.0
         self.waves: list[Wave] = []
+        self.smoke: list[Smoke] = []
+        self.wind = 0.0
+        self.scorches: list[tuple[float, float, float]] = []  # burn marks for the terrain view
+
+    # ------------------------------------------------------------------ pool (19.1)
+    def _add(self, particle: Particle) -> None:
+        if self.level > 0:  # "Effekte aus": no particles at all
+            self.particles.append(particle)
+
+    def _trim(self) -> None:
+        if len(self.particles) > MAX_PARTICLES:
+            del self.particles[: len(self.particles) - MAX_PARTICLES]
+        if len(self.smoke) > MAX_SMOKE:
+            del self.smoke[: len(self.smoke) - MAX_SMOKE]
+
+    def _smoke(self, x: float, y: float, radius: float, life: float) -> None:
+        if self.level <= 0:
+            return
+        rng = self.rng
+        self.smoke.append(
+            Smoke(
+                x,
+                y,
+                rng.uniform(-15, 15),
+                rng.uniform(-45, -20),
+                life,
+                life,
+                radius,
+                rng.uniform(8, 16),
+                rng.randint(70, 120),
+            )
+        )
+
+    def sparks(self, x: float, y: float, count: int, speed: float = 260.0) -> None:
+        rng = self.rng
+        for _ in range(round(count * self.level)):
+            angle = rng.uniform(0, math.tau)
+            v = rng.uniform(0.4, 1.0) * speed
+            self._add(
+                Particle(
+                    x,
+                    y,
+                    math.cos(angle) * v,
+                    math.sin(angle) * v - 40,
+                    life := rng.uniform(0.2, 0.45),
+                    life,
+                    SPARK,
+                    1.0,
+                    0.6,
+                    streak=0.03,
+                )
+            )
+
+    def trail(self, kind: str, x: float, y: float, vx: float = 0.0, vy: float = 0.0) -> None:
+        """Flight trail of a projectile, one call per drawn frame (19.4)."""
+        if self.level <= 0 or kind == "none":
+            return
+        rng = self.rng
+        if kind == "smoke":
+            if rng.random() < 0.5 * self.level + 0.2:
+                self._smoke(x, y, rng.uniform(2.5, 4), rng.uniform(0.5, 0.8))
+                self.smoke[-1].vx, self.smoke[-1].vy = -vx * 0.05, -10
+        elif kind == "spark":
+            if rng.random() < 0.8:
+                self._add(
+                    Particle(
+                        x,
+                        y,
+                        rng.uniform(-40, 40),
+                        rng.uniform(-80, -20),
+                        0.25,
+                        0.25,
+                        SPARK,
+                        1.0,
+                        0.5,
+                        streak=0.02,
+                    )
+                )
+        elif kind == "glitter":
+            if rng.random() < 0.6:
+                color = rng.choice(((255, 120, 220), (120, 220, 255), (255, 240, 120)))
+                self._add(
+                    Particle(
+                        x, y, rng.uniform(-20, 20), rng.uniform(-30, 10), 0.6, 0.6, color, 1.5, 0.1
+                    )
+                )
+        elif kind == "fire" and rng.random() < 0.8:
+            color = rng.choice(((255, 200, 80), (255, 140, 40), (230, 80, 30)))
+            self._add(
+                Particle(
+                    x,
+                    y,
+                    rng.uniform(-15, 15),
+                    rng.uniform(-50, -15),
+                    0.35,
+                    0.35,
+                    color,
+                    rng.uniform(2, 3.5),
+                    -0.2,
+                )
+            )
+        self._trim()
 
     def shake_offset(self) -> tuple[float, float]:
         if self.shake < 0.2:
@@ -171,16 +335,20 @@ class Effects:
                     1.0,
                     True,
                 )
-            self.particles.append(particle)
+            self._add(particle)
         if landed:
             self.shake = min(SHAKE_MAX * self.level, self.shake + chunk.pixels / 400)
 
     def spawn(self, event: Event) -> None:
+        self._spawn(event)
+        self._trim()
+
+    def _spawn(self, event: Event) -> None:
         rng = self.rng
         if isinstance(event, Confetti):
             colors = ((255, 80, 80), (80, 220, 120), (90, 140, 255), (255, 220, 60), (230, 90, 230))
             for i in range(int(60 * max(0.3, self.level))):
-                self.particles.append(
+                self._add(
                     Particle(
                         event.x,
                         event.y,
@@ -198,7 +366,12 @@ class Effects:
         elif isinstance(event, ChunkLoosened | ChunkLanded) and self.level > 0:
             self._rubble(event)
         if isinstance(event, Explosion) and self.level > 0:
-            self.shake = min(SHAKE_MAX * self.level, self.shake + event.damage * SHAKE_PER_DAMAGE)
+            push = event.damage * SHAKE_PER_DAMAGE + event.radius * SHAKE_PER_RADIUS
+            self.shake = min(SHAKE_MAX * self.level, self.shake + push)
+            if event.radius >= BIG_EXPLOSION and self.level >= 1.0:
+                self.hit_stop = max(
+                    self.hit_stop, min(0.08, 0.03 + (event.radius - BIG_EXPLOSION) / 1000)
+                )
             if event.radius >= 12:
                 self.timed.append(
                     TimedEffect("glow", event.x, event.y, 0.9, 0.9, radius=event.radius)
@@ -206,7 +379,7 @@ class Effects:
             for _ in range(int(event.radius / 6 * self.level)):  # chunky clods of earth
                 angle = rng.uniform(math.pi * 1.1, math.pi * 1.9)
                 speed = rng.uniform(120, 300)
-                self.particles.append(
+                self._add(
                     Particle(
                         event.x,
                         event.y,
@@ -224,49 +397,19 @@ class Effects:
         if isinstance(event, (Splash, WormDrowned)):
             self.waves.append(Wave(event.x, 0.0, 4.0 if isinstance(event, WormDrowned) else 2.5))
         if isinstance(event, Explosion):
-            r = event.radius
-            self.timed.append(TimedEffect("flash", event.x, event.y, 0.35, 0.35, radius=r))
-            for _ in range(int(r * 1.2)):
-                angle = rng.uniform(0, math.tau)
-                speed = rng.uniform(60, 260) * (r / 40)
-                color = rng.choice((COLOR_SOIL, (90, 60, 35), (150, 105, 60)))
-                self.particles.append(
-                    Particle(
-                        event.x,
-                        event.y,
-                        math.cos(angle) * speed,
-                        math.sin(angle) * speed - 80,
-                        life := rng.uniform(0.5, 1.2),
-                        life,
-                        color,
-                        rng.uniform(1.5, 3.5),
-                    )
-                )
-            for _ in range(int(r / 3)):
-                self.particles.append(
-                    Particle(
-                        event.x + rng.uniform(-r / 2, r / 2),
-                        event.y + rng.uniform(-r / 2, r / 2),
-                        rng.uniform(-20, 20),
-                        rng.uniform(-60, -20),
-                        life := rng.uniform(0.8, 1.6),
-                        life,
-                        (rng.randint(60, 90),) * 3,
-                        rng.uniform(5, 10),
-                        gravity=-0.05,
-                    )
-                )
+            self._explosion(event)
         elif isinstance(event, Damage):
             self.timed.append(TimedEffect("number", event.x, event.y, 1.4, 1.4, value=event.amount))
         elif isinstance(event, Tracer):
             self.timed.append(
                 TimedEffect("tracer", event.x, event.y, 0.25, 0.25, x2=event.x2, y2=event.y2)
             )
+            self.sparks(event.x2, event.y2, 5, 180)
         elif isinstance(event, (Splash, WormDrowned)):
             if isinstance(event, WormDrowned):
                 self.timed.append(TimedEffect("sink", event.x, event.y, SINK_TIME, SINK_TIME))
             for _ in range(24):
-                self.particles.append(
+                self._add(
                     Particle(
                         event.x,
                         event.y,
@@ -312,7 +455,7 @@ class Effects:
                 for _ in range(18):
                     angle = rng.uniform(0, math.tau)
                     speed = rng.uniform(30, 120)
-                    self.particles.append(
+                    self._add(
                         Particle(
                             x,
                             y,
@@ -326,6 +469,44 @@ class Effects:
                         )
                     )
 
+    def _explosion(self, event: Explosion) -> None:
+        """Fireball, pressure ring, smoke, sparks and soil (plan 3, B.5)."""
+        rng = self.rng
+        r = event.radius
+        life = FIREBALL_GROW + FIREBALL_SHRINK
+        self.timed.append(TimedEffect("fireball", event.x, event.y, life, life, radius=r))
+        if r >= SHOCK_MIN_RADIUS:
+            self.timed.append(
+                TimedEffect("shock", event.x, event.y, SHOCK_TIME, SHOCK_TIME, radius=r)
+            )
+        self.scorches.append((event.x, event.y, r))
+        for _ in range(round((6 + min(8.0, r / 8)) * self.level)):
+            angle = rng.uniform(0, math.tau)
+            distance = rng.uniform(0, r * 0.6)
+            self._smoke(
+                event.x + math.cos(angle) * distance,
+                event.y + math.sin(angle) * distance * 0.6,
+                rng.uniform(0.3, 0.55) * r + 4,
+                rng.uniform(1.2, 2.4),
+            )
+        self.sparks(event.x, event.y, round(r / 3), 160 + r * 3)
+        for _ in range(int(r * 0.8 * self.level)):
+            angle = rng.uniform(0, math.tau)
+            speed = rng.uniform(60, 260) * (r / 40)
+            self._add(
+                Particle(
+                    event.x,
+                    event.y,
+                    math.cos(angle) * speed,
+                    math.sin(angle) * speed - 80,
+                    life := rng.uniform(0.5, 1.2),
+                    life,
+                    rng.choice((COLOR_SOIL, (90, 60, 35), (150, 105, 60))),
+                    rng.uniform(1.5, 3.5),
+                )
+            )
+        self._trim()
+
     def _text(
         self, x: float, y: float, text: str, color: tuple[int, int, int], life: float
     ) -> None:
@@ -337,7 +518,7 @@ class Effects:
         for _ in range(int(14 * max(0.4, self.level))):
             angle = self.rng.uniform(0, math.tau)
             speed = self.rng.uniform(30, 90)
-            self.particles.append(
+            self._add(
                 Particle(
                     x,
                     y,
@@ -356,7 +537,7 @@ class Effects:
         if self.level <= 0:
             return
         for _ in range(amount):
-            self.particles.append(
+            self._add(
                 Particle(
                     x + self.rng.uniform(-3, 3),
                     y,
@@ -369,15 +550,25 @@ class Effects:
                     gravity=0.2,
                 )
             )
+        self._trim()
 
     def smoke_trail(self, x: float, y: float) -> None:
         if self.rng.random() < 0.6:
-            self.particles.append(
+            self._add(
                 Particle(x, y, 0, -10, 0.6, 0.6, (200, 200, 200), self.rng.uniform(2, 4), -0.02)
             )
 
-    def update(self, dt: float, terrain: Terrain, water_level: float) -> None:
+    def update(self, dt: float, terrain: Terrain, water_level: float, wind: float = 0.0) -> None:
+        self.wind = wind
         self.shake *= math.exp(-10 * dt)
+        for cloud in self.smoke:
+            cloud.vx += (wind * SMOKE_WIND - cloud.vx) * min(1.0, 1.5 * dt)
+            cloud.vy *= math.exp(-0.8 * dt)
+            cloud.x += cloud.vx * dt
+            cloud.y += cloud.vy * dt
+            cloud.radius += cloud.grow * dt
+            cloud.life -= dt
+        self.smoke = [c for c in self.smoke if c.life > 0]
         for wave in self.waves:
             wave.age += dt
         self.waves = [w for w in self.waves if w.age < 2.0]
@@ -391,11 +582,12 @@ class Effects:
                 p.x, p.y = nx, ny
             p.life -= dt
         self.particles = [p for p in self.particles if p.life > 0]
+        self._trim()
         for effect in self.timed:
             effect.life -= dt
             if effect.kind == "sink" and self.rng.random() < BUBBLE_RATE * dt:
                 depth = (1 - effect.life / effect.max_life) * 40
-                self.particles.append(
+                self._add(
                     Particle(
                         effect.x + self.rng.uniform(-5, 5),
                         effect.y + depth - 4,
@@ -427,9 +619,27 @@ class Effects:
                 continue  # still hidden behind the death puff
             position = camera.to_screen(stone.x, stone.y - stone.drop)
             draw_gravestone(canvas, stone.style, position, stone.color)
+        for cloud in self.smoke:
+            fade = cloud.life / cloud.max_life
+            shade = (cloud.shade,) * 3
+            blit_soft(
+                canvas, camera.to_screen(cloud.x, cloud.y), cloud.radius, shade, 0.7 * fade**0.7
+            )
         for effect in self.timed:
             t = effect.life / effect.max_life
             sx, sy = camera.to_screen(effect.x, effect.y)
+            if effect.kind in ("fireball", "number", "text"):
+                continue  # drawn above the particles
+            if effect.kind == "shock":  # pressure ring out to 1.6 x radius
+                grow = 1 - t
+                radius = round(effect.radius * (1.0 + (SHOCK_SCALE - 1.0) * grow))
+                ring = pygame.Surface((radius * 2 + 4, radius * 2 + 4), pygame.SRCALPHA)
+                width = max(1, round(3 * t))
+                pygame.draw.circle(
+                    ring, (255, 250, 230, round(130 * t)), (radius + 2, radius + 2), radius, width
+                )
+                canvas.blit(ring, (sx - radius - 2, sy - radius - 2))
+                continue
             if effect.kind == "lightning":  # zig-zag bolt from the top of the screen
                 points = []
                 bolt = random.Random(int(effect.x * 7))
@@ -447,14 +657,6 @@ class Effects:
                     glow, (255, 120, 40, int(160 * t)), (radius + 3, radius + 3), radius + 1, 3
                 )
                 canvas.blit(glow, (sx - radius - 3, sy - radius - 3))
-            elif effect.kind == "flash":
-                radius = int(effect.radius * (1.25 - 0.5 * t))
-                glow = pygame.Surface((radius * 2 + 2, radius * 2 + 2), pygame.SRCALPHA)
-                pygame.draw.circle(glow, (255, 200, 80, int(200 * t)), (radius, radius), radius)
-                pygame.draw.circle(
-                    glow, (255, 255, 220, int(255 * t)), (radius, radius), max(1, radius // 2)
-                )
-                canvas.blit(glow, (sx - radius, sy - radius))
             elif effect.kind == "tracer":
                 end = camera.to_screen(effect.x2, effect.y2)
                 color = (255, int(200 + 55 * t), 120)
@@ -484,15 +686,42 @@ class Effects:
                     ring, (235, 235, 235, int(200 * t)), (radius + 2, radius + 2), radius, 3
                 )
                 canvas.blit(ring, (sx - radius - 2, sy - radius - 2))
-            elif effect.kind == "number":
+        for p in self.particles:
+            sx, sy = camera.to_screen(p.x, p.y)
+            if p.ring:
+                pygame.draw.circle(canvas, p.color, (sx, sy), max(2, int(p.size)), 1)
+            elif p.streak:
+                tail = (sx - p.vx * p.streak, sy - p.vy * p.streak)
+                pygame.draw.line(canvas, p.color, tail, (sx, sy), max(1, int(p.size)))
+            else:
+                pygame.draw.circle(canvas, p.color, (sx, sy), max(1, int(p.size)))
+        for effect in self.timed:  # fireballs cover the flying soil, labels go on top
+            sx, sy = camera.to_screen(effect.x, effect.y)
+            if effect.kind == "fireball":
+                self._draw_fireball(canvas, effect, sx, sy)
+        for effect in self.timed:
+            sx, sy = camera.to_screen(effect.x, effect.y)
+            if effect.kind == "number":
                 label = fonts.outlined(f"-{effect.value}", 24, COLOR_TEXT)
                 canvas.blit(label, label.get_rect(center=(sx, sy)))
             elif effect.kind == "text":
                 label = fonts.outlined(effect.text, 24, effect.color)
                 canvas.blit(label, label.get_rect(center=(sx, sy)))
-        for p in self.particles:
-            sx, sy = camera.to_screen(p.x, p.y)
-            if p.ring:
-                pygame.draw.circle(canvas, p.color, (sx, sy), max(2, int(p.size)), 1)
-            else:
-                pygame.draw.circle(canvas, p.color, (sx, sy), max(1, int(p.size)))
+
+    @staticmethod
+    def _draw_fireball(canvas: pygame.Surface, effect: TimedEffect, sx: float, sy: float) -> None:
+        """Grows quickly, then shrinks: a lumpy orange layer, yellow, a white core."""
+        age = effect.max_life - effect.life
+        if age < FIREBALL_GROW:
+            size = 0.5 + 0.7 * age / FIREBALL_GROW
+        else:
+            size = 1.2 * (1 - (age - FIREBALL_GROW) / FIREBALL_SHRINK) + 0.05
+        radius = effect.radius * size
+        turn = (effect.x * 0.37 + effect.y * 0.11) % math.tau  # lobes differ per blast
+        for k in range(5):
+            angle = turn + k * math.tau / 5
+            lobe = (sx + math.cos(angle) * radius * 0.5, sy + math.sin(angle) * radius * 0.4)
+            blit_soft(canvas, lobe, radius * 0.75, (240, 96, 24), 0.85)
+        blit_soft(canvas, (sx, sy), radius * 1.15, (255, 128, 32), 0.9)
+        blit_soft(canvas, (sx, sy), radius * 0.95, (255, 214, 80), 0.95)
+        blit_soft(canvas, (sx, sy), radius * 0.55, (255, 255, 235), 1.0)
