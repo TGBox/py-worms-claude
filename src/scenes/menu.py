@@ -18,14 +18,15 @@ from src.render.title import build_logo, draw_reticle, side_shade
 from src.scenes.ui import ListMenuScene, MenuItem
 from src.settings import (
     COLOR_BACKGROUND,
-    COLOR_MUTED,
-    COLOR_PRIMARY,
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
     TEAM_COLORS,
     TEAM_NAMES,
 )
+from src.ui.portrait import draw_worm
+from src.ui.scene import UiScene
 from src.ui.theme import CHALK, HEADING, MUTED, MUTED_ITEM, STONE, THEME
+from src.ui.widgets import Button, Card, Choice, Heading, Picture, TextInput, Toggle, Widget
 
 TEXT_X = THEME.left  # left edge of the menu text; the reticle sits left of it
 COLUMN = 214  # second column of the small "Werkstatt" entries
@@ -35,7 +36,7 @@ CONTROLS_HELP = (
     "Leertaste: Laden/Schießen  ·  Tab/Rechtsklick: Waffen  ·  F1-F8: Kategorie  ·  1-5: Zünder",
     "P: Pause  ·  F9: Partie speichern  ·  ESC: Zurück  ·  F11: Vollbild",
 )
-PREVIEW_SIZE = (300, 150)
+PREVIEW_SIZE = (440, 180)
 
 
 def copy_to_clipboard(text: str) -> bool:
@@ -271,6 +272,11 @@ class MainMenuScene(ListMenuScene):
 
 CONTROL_STEPS = ["mensch", "anfaenger", "leicht", "mittel", "schwer", "experte"]
 HP_STEPS = [50, 75, 100, 125, 150, 200]
+TIME_STEPS = [50, 75, 100, 125, 150]
+MAX_TEAMS = 4
+CARD_WIDTH = 200
+RIGHT_X = 700  # the map column of the battle setup
+RIGHT_WIDTH = 520
 DEFAULT_TEAMS = ["beispiel-rot", "beispiel-piraten", "beispiel-blau", "beispiel-gaertner"]
 
 
@@ -297,15 +303,19 @@ class SetupState:
     map_index: int = 0
     scheme_name: str = "Standard"
     worm_count: int | None = None  # None = value from the scheme
-    seed: int | None = None  # None = new random seed for every match
+    seed: int | None = None  # drawn when the setup opens, unless `seed_locked`
+    seed_locked: bool = False  # keep the seed (and so the map) for the next match
     code_scheme: GameScheme | None = None  # scheme decoded from a map code
 
 
-class BattleSetupScene(ListMenuScene):
+class BattleSetupScene(UiScene):
+    """Teams as cards, the map with its preview, the rules and the start (plan 3, B.6)."""
+
     title = "Battle einrichten"
-    footer = CONTROLS_HELP
+    footer = (
+        "Pfeile: wählen  ·  Enter: Team-Details / auslösen  ·  Links/Rechts: ändern  ·  ESC: zurück",
+    )
     state = SetupState()  # remembered across matches
-    font_size = 30
 
     def __init__(self) -> None:
         super().__init__()
@@ -316,10 +326,13 @@ class BattleSetupScene(ListMenuScene):
         if self.state.scheme_name not in self.schemes and self.state.code_scheme is None:
             self.state.scheme_name = self.schemes[0]
         self.teams = list_teams() or [TeamProfile(n, c) for n, c in zip(TEAM_NAMES, TEAM_COLORS)]
-        while len(self.state.slots) < 4:
+        while len(self.state.slots) < MAX_TEAMS:
             self.state.slots.append(
                 Slot(self.teams[len(self.state.slots) % len(self.teams)].id, "mittel")
             )
+        if self.state.seed is None or not self.state.seed_locked:
+            self.state.seed = random.randrange(1_000_000)  # the preview always shows the map
+        self.form.second = (RIGHT_X, RIGHT_WIDTH)
         self._preview: pygame.Surface | None = None
         self._preview_key: tuple[object, ...] | None = None
 
@@ -347,101 +360,12 @@ class BattleSetupScene(ListMenuScene):
         except MapCodeError:
             return ""
 
-    def items(self) -> list[MenuItem]:
-        s = self.state
-        result = [MenuItem(lambda: f"Teams: {s.team_count}", self._change_team_count)]
-        for index in range(s.team_count):
-            result += self._slot_items(index)
-
-        def worms() -> str:
-            return "Schema" if s.worm_count is None else str(s.worm_count)
-
-        def scheme_label() -> str:
-            return "aus Code" if s.code_scheme else s.scheme_name
-
-        def seed_label() -> str:
-            return "zufällig" if s.seed is None else str(s.seed)
-
-        result += [
-            MenuItem(lambda: f"Schema: {scheme_label()}", self._change_scheme),
-            MenuItem(lambda: "Schema bearbeiten", lambda _d: self._edit_scheme()),
-            MenuItem(lambda: f"Würmer pro Team: {worms()}", self._change_worms),
-            MenuItem(lambda: f"Karte: {self.map_name()}", self._change_map),
-            MenuItem(
-                lambda: f"Seed: {seed_label()}",
-                self._change_seed,
-                hint="Links: zufällig  ·  Rechts: neuen Seed würfeln (Karte festhalten)",
-            ),
-            MenuItem(
-                lambda: "Karten-Code eingeben",
-                lambda _d: None,
-                text=self._enter_code,
-                hint=f"Code dieser Einstellung: {self.code() or '(erst Seed festlegen)'}",
-            ),
-            MenuItem(lambda: "Code kopieren", lambda _d: self._copy_code()),
-            MenuItem(lambda: "Spiel starten", lambda _d: self._start(), COLOR_PRIMARY),
-            MenuItem(lambda: "Zurück", lambda _d: self.back(), COLOR_MUTED),
-        ]
-        return result
-
     def profile(self, index: int) -> TeamProfile:
         slot = self.state.slots[index]
         by_id = {t.id: t for t in self.teams}
         if slot.team_id not in by_id:
             slot.team_id = self.teams[index % len(self.teams)].id
         return by_id[slot.team_id]
-
-    def _slot_items(self, index: int) -> list[MenuItem]:
-        slot = self.state.slots[index]
-
-        def team_label() -> str:
-            return f"Team {index + 1}: {self.profile(index).name}"
-
-        def change_team(direction: int) -> None:
-            ids = [t.id for t in self.teams]
-            used = {self.state.slots[i].team_id for i in range(self.state.team_count) if i != index}
-            current = ids.index(slot.team_id) if slot.team_id in ids else 0
-            for step in range(1, len(ids) + 1):
-                candidate = ids[(current + direction * step) % len(ids)]
-                if candidate not in used:
-                    slot.team_id = candidate
-                    profile = self.profile(index)
-                    slot.control = profile.difficulty if profile.is_ai else "mensch"
-                    return
-
-        def control_label() -> str:
-            control = "Mensch" if slot.control == "mensch" else f"KI {DIFFICULTIES[slot.control]}"
-            return f"    Steuerung: {control}"
-
-        def change_control(direction: int) -> None:
-            current = CONTROL_STEPS.index(slot.control) if slot.control in CONTROL_STEPS else 0
-            slot.control = CONTROL_STEPS[(current + direction) % len(CONTROL_STEPS)]
-
-        def handicap_label() -> str:
-            return f"    Gesundheit: {slot.hp} %"
-
-        def change_handicap(direction: int) -> None:
-            index_hp = HP_STEPS.index(slot.hp) if slot.hp in HP_STEPS else 2
-            slot.hp = HP_STEPS[(index_hp + direction) % len(HP_STEPS)]
-
-        def change_time(direction: int) -> None:
-            slot.time = max(50, min(150, slot.time + 25 * direction))
-
-        color = self.profile(index).color
-        return [
-            MenuItem(team_label, change_team, color, hint="Links/Rechts: anderes Team"),
-            MenuItem(control_label, change_control, color),
-            MenuItem(handicap_label, change_handicap, color, hint="Links/Rechts: Gesundheit"),
-            MenuItem(lambda: f"    Zugzeit: {slot.time} %", change_time, color),
-            MenuItem(
-                lambda: f"    Bonus-Superwaffe: {'ja' if slot.bonus else 'nein'}",
-                lambda _d: setattr(slot, "bonus", not slot.bonus),
-                color,
-            ),
-        ]
-
-    def _change_team_count(self, direction: int) -> None:
-        self.state.team_count = (self.state.team_count - 2 + direction) % 3 + 2
 
     def config(self, index: int) -> TeamConfig:
         slot = self.state.slots[index]
@@ -458,12 +382,215 @@ class BattleSetupScene(ListMenuScene):
             profile=profile,
         )
 
-    def _change_scheme(self, direction: int) -> None:
+    # ---------------------------------------------------------------- widgets
+    def build(self) -> list[Widget]:
+        s = self.state
+        widgets: list[Widget] = [Heading(f"Teams ({s.team_count} von {MAX_TEAMS})")]
+        for index in range(s.team_count):
+            widgets.append(self._card(index))
+        if s.team_count < MAX_TEAMS:
+            widgets.append(
+                Card(
+                    "+ Team",
+                    "Ein weiteres Team dazunehmen",
+                    "add",
+                    span=CARD_WIDTH,
+                    adder=True,
+                    action=self._add_team,
+                )
+            )
+        worm_options: list[tuple[int | None, str]] = [(None, "wie im Schema")]
+        worm_options += [(n, str(n)) for n in range(1, 9)]
+        widgets += [
+            Heading("Regeln"),
+            Choice(
+                "Schema",
+                "Links/Rechts: anderes Schema",
+                "scheme",
+                options=[(name, name) for name in self.schemes]
+                + ([("Code-Schema", "aus Code")] if s.code_scheme else []),
+                get=lambda: "Code-Schema" if s.code_scheme else s.scheme_name,
+                set=self._set_scheme,
+            ),
+            Choice(
+                "Würmer pro Team",
+                "",
+                "worms",
+                options=worm_options,
+                get=lambda: s.worm_count,
+                set=lambda value: setattr(s, "worm_count", value),
+            ),
+            Button(
+                "Schema bearbeiten",
+                "Regeln, Waffen und Karte ändern",
+                "edit",
+                action=self._edit_scheme,
+            ),
+            Button("Zurück", "", "back", span=200, action=self.back),
+            Button("Spiel starten", "", "start", span=300, primary=True, action=self._start),
+            # second column: the map
+            Heading("Karte", side=1),
+            Picture(side=1, height=PREVIEW_SIZE[1] + 34, paint=self._paint_preview),
+            Choice(
+                "Karte",
+                "Links/Rechts: andere Karte",
+                "map",
+                side=1,
+                options=[(i, name) for i, name in enumerate(self.maps)],
+                get=lambda: s.map_index,
+                set=lambda value: setattr(s, "map_index", value),
+            ),
+            Button(
+                "Neu würfeln",
+                "Neuer Seed: eine andere Zufallskarte",
+                "roll",
+                side=1,
+                detail=str(s.seed),
+                action=self._roll,
+            ),
+            Toggle(
+                "Seed festhalten",
+                "An: die Karte bleibt beim nächsten Mal gleich",
+                "lock",
+                side=1,
+                get=lambda: s.seed_locked,
+                set=lambda value: setattr(s, "seed_locked", value),
+            ),
+            TextInput(
+                "Karten-Code",
+                f"Enter: Code eingeben  ·  dieser: {self.code()}",
+                "code",
+                side=1,
+                get=lambda: "",
+                set=self._enter_code,
+                max_length=40,
+            ),
+            Button("Code kopieren", "", "copy", side=1, action=self._copy_code),
+        ]
+        return widgets
+
+    def _card(self, index: int) -> Card:
+        slot = self.state.slots[index]
+        profile = self.profile(index)
+
+        def lines() -> list[str]:
+            control = "Mensch" if slot.control == "mensch" else f"KI {DIFFICULTIES[slot.control]}"
+            result = [control, f"Leben {slot.hp} %  ·  Zeit {slot.time} %"]
+            return result + (["+ Superwaffe"] if slot.bonus else [])
+
+        return Card(
+            profile.name,
+            "Enter: Team, Steuerung und Handicap",
+            f"team{index}",
+            span=CARD_WIDTH,
+            color=profile.color,
+            lines=lines,
+            action=lambda: self.open_team(index),
+            picture=lambda canvas, rect: draw_worm(canvas, rect, profile),
+        )
+
+    # ------------------------------------------------------------- team dialog
+    def open_team(self, index: int) -> None:
+        self.open_dialog(f"Team {index + 1}", lambda: self._team_widgets(index))
+
+    def _team_widgets(self, index: int) -> list[Widget]:
+        slot = self.state.slots[index]
+        s = self.state
+        used = {s.slots[i].team_id for i in range(s.team_count) if i != index}
+        teams = [(t.id, t.name) for t in self.teams if t.id not in used]
+
+        def set_team(team_id: str) -> None:
+            slot.team_id = team_id
+            profile = self.profile(index)
+            slot.control = profile.difficulty if profile.is_ai else "mensch"
+
+        controls = [("mensch", "Mensch")] + [
+            (c, f"KI {DIFFICULTIES[c]}") for c in CONTROL_STEPS[1:]
+        ]
+        widgets: list[Widget] = [
+            Choice(
+                "Team",
+                "Gespeicherte Teams (Teams-Menü)",
+                "team",
+                options=teams,
+                get=lambda: slot.team_id,
+                set=set_team,
+            ),
+            Choice(
+                "Steuerung",
+                "",
+                "control",
+                options=controls,
+                get=lambda: slot.control,
+                set=lambda v: setattr(slot, "control", v),
+            ),
+            Choice(
+                "Gesundheit",
+                "Handicap: Lebenspunkte der Würmer",
+                "hp",
+                options=[(v, f"{v} %") for v in HP_STEPS],
+                get=lambda: slot.hp,
+                set=lambda v: setattr(slot, "hp", v),
+            ),
+            Choice(
+                "Zugzeit",
+                "Handicap: Zeit pro Zug",
+                "time",
+                options=[(v, f"{v} %") for v in TIME_STEPS],
+                get=lambda: slot.time,
+                set=lambda v: setattr(slot, "time", v),
+            ),
+            Toggle(
+                "Bonus-Superwaffe",
+                "Eine Superwaffe des Teams zusätzlich",
+                "bonus",
+                get=lambda: slot.bonus,
+                set=lambda v: setattr(slot, "bonus", v),
+            ),
+        ]
+        if s.team_count > 2:
+            widgets.append(
+                Button(
+                    "Team entfernen",
+                    "",
+                    "remove",
+                    span=230,
+                    action=lambda: self._remove_team(index),
+                )
+            )
+        widgets.append(
+            Button("Fertig", "", "done", span=180, primary=True, action=self.close_dialog)
+        )
+        return widgets
+
+    def _add_team(self) -> None:
+        s = self.state
+        if s.team_count >= MAX_TEAMS:
+            return
+        s.team_count += 1
+        index = s.team_count - 1
+        used = {s.slots[i].team_id for i in range(index)}
+        if s.slots[index].team_id in used:
+            free = [t.id for t in self.teams if t.id not in used]
+            if free:
+                s.slots[index].team_id = free[0]
+        self.rebuild()
+        self.form.focus_key(f"team{index}")
+
+    def _remove_team(self, index: int) -> None:
+        s = self.state
+        slot = s.slots.pop(index)
+        s.slots.append(slot)
+        s.team_count -= 1
+        self.close_dialog()
+
+    # ---------------------------------------------------------------- actions
+    def _set_scheme(self, name: str) -> None:
+        if name == "Code-Schema":
+            return
         self.state.code_scheme = None
-        self.schemes = list(list_schemes())
-        names = self.schemes
-        index = names.index(self.state.scheme_name) if self.state.scheme_name in names else 0
-        self.state.scheme_name = names[(index + direction) % len(names)]
+        self.state.scheme_name = name
+        self.rebuild()
 
     def _edit_scheme(self) -> None:
         from src.scenes.scheme_editor import SchemeEditorScene
@@ -476,16 +603,9 @@ class BattleSetupScene(ListMenuScene):
 
         self.next_scene = SchemeEditorScene(self.state.scheme_name, close)
 
-    def _change_worms(self, direction: int) -> None:
-        options: list[int | None] = [None, 1, 2, 3, 4, 5, 6, 7, 8]
-        index = options.index(self.state.worm_count)
-        self.state.worm_count = options[(index + direction) % len(options)]
-
-    def _change_map(self, direction: int) -> None:
-        self.state.map_index = (self.state.map_index + direction) % len(self.maps)
-
-    def _change_seed(self, direction: int) -> None:
-        self.state.seed = None if direction < 0 else random.randrange(1_000_000)
+    def _roll(self) -> None:
+        self.state.seed = random.randrange(1_000_000)
+        self.rebuild()
 
     def _enter_code(self, text: str) -> None:
         if not text:
@@ -497,12 +617,14 @@ class BattleSetupScene(ListMenuScene):
             return
         self.state.map_index = self.maps.index(decoded.map_name)
         self.state.seed = decoded.seed
+        self.state.seed_locked = True
         named = decoded.scheme.name in self.schemes and decoded.scheme.name != "Code-Schema"
         self.state.code_scheme = None if named else decoded.scheme
         if named:
             self.state.scheme_name = decoded.scheme.name
         self.state.worm_count = None
         self.notify("Code übernommen")
+        self.rebuild()
 
     def _copy_code(self) -> None:
         if self.state.seed is None:
@@ -510,6 +632,9 @@ class BattleSetupScene(ListMenuScene):
         code = self.code()
         copied = copy_to_clipboard(code)
         self.notify(f"{code} {'kopiert' if copied else '(zum Abschreiben)'}")
+
+    def after_change(self) -> None:
+        self.rebuild()  # card lines, code and preview follow the choices
 
     def _start(self) -> None:
         from src.scenes.match_scene import MatchScene  # avoid an import cycle
@@ -565,14 +690,21 @@ class BattleSetupScene(ListMenuScene):
         self._preview = surface
         return surface
 
-    def draw(self, canvas: pygame.Surface) -> None:
-        super().draw(canvas)
+    def _paint_preview(self, canvas: pygame.Surface, rect: pygame.Rect) -> None:
         preview = self.preview()
-        x, y = canvas.get_width() - PREVIEW_SIZE[0] - 30, 170
+        x, y = rect.left + 40, rect.top + 4
+        frame = pygame.Rect(x - 2, y - 2, PREVIEW_SIZE[0] + 4, PREVIEW_SIZE[1] + 4)
+        pygame.draw.rect(canvas, THEME.field_edge, frame, 2, 6)
         if preview is not None:
             canvas.blit(preview, (x, y))
-            frame = (x - 1, y - 1, PREVIEW_SIZE[0] + 2, PREVIEW_SIZE[1] + 2)
-            pygame.draw.rect(canvas, COLOR_MUTED, frame, 1)
-        else:
-            label = fonts.text("Vorschau: Seed festlegen", 22, COLOR_MUTED)
-            canvas.blit(label, (x, y))
+        code = self.code()
+        if code:
+            label = fonts.styled(f"Code: {code}", THEME.body_face, 17, MUTED)
+            canvas.blit(label, (x, y + PREVIEW_SIZE[1] + 8))
+
+    def draw_under(self, canvas: pygame.Surface) -> None:
+        """A dark panel behind the map column, like the side panel on the left."""
+        panel = pygame.Rect(RIGHT_X - 8, THEME.top - 30, RIGHT_WIDTH + 16, 520)
+        shade = pygame.Surface(panel.size, pygame.SRCALPHA)
+        pygame.draw.rect(shade, (*THEME.panel, 215), shade.get_rect(), 0, 14)
+        canvas.blit(shade, panel)
