@@ -194,3 +194,40 @@ def test_mouse_aimed_turns_stay_in_sync_over_lan() -> None:
     names = {c.name for t in host_scene.session.game.turns for c in t.commands}
     assert {"face", "aim", "start_charge", "release_charge"} <= names
     assert host.desync_turn is None and client.desync_turn is None
+
+
+def test_only_the_host_offers_a_rematch_in_a_new_lobby(monkeypatch: pytest.MonkeyPatch) -> None:
+    import src.scenes.lan_scene as lan
+
+    near, far = transport.memory_pair()
+    host = HostEndpoint("Dani", __version__, mods.fingerprint(), lan_setup(), "Standard")
+    host.add_connection(far)
+    client = ClientEndpoint(near, "Anna", __version__, mods.fingerprint())
+    host_lobby, client_lobby = HostLobbyScene(host), ClientLobbyScene(client)
+    pump(host_lobby, client_lobby, frames=3)
+    client_lobby.items()[0].change(1)
+    client_lobby.items()[0].change(1)
+    client_lobby.items()[1].change(1)
+    pump(host_lobby, client_lobby, frames=3)
+    next(i for i in host_lobby.items() if i.label() == "Spiel starten").change(1)
+    host_scene = host_lobby.next_scene
+    pump(client_lobby, frames=2)
+    client_scene = client_lobby.next_scene
+    assert host_scene.rematch_available and not client_scene.rematch_available
+    assert "Gastgeber" in client_scene.rematch_note and not host_scene.can_replay
+
+    opened = []
+
+    def fake_lobby(name, setup, scheme_name):  # type: ignore[no-untyped-def]
+        opened.append((name, setup, scheme_name))
+        return HostLobbyScene(
+            HostEndpoint(name, __version__, mods.fingerprint(), setup, scheme_name)
+        )
+
+    monkeypatch.setattr(lan, "open_host_lobby", fake_lobby)
+    lobby = host_scene.rematch()
+    assert isinstance(lobby, HostLobbyScene) and client_scene.rematch() is None
+    name, setup, scheme_name = opened[0]
+    old = host_scene.session.game
+    assert [t["name"] for t in setup.teams] == [t["name"] for t in old.teams]
+    assert setup.seed != old.seed and scheme_name == "Standard" and name == "Dani"
