@@ -119,7 +119,7 @@ class MatchScene(Scene):
         self.menu = WeaponMenu(match, self.view_size)
         self.quickbar = QuickBar(match)  # plan 3, 17.5
         self.hud.quickbar = self.quickbar
-        self.show_help = True
+        self.help_choice: bool | None = None  # None: shown in the first two turns (B.7)
         self.effects = Effects(seed, self.options.effect_factor)
         self.summary: tuple[list[str], float] | None = None  # lines, remaining seconds
         missing = mods.missing_weapons(match.scheme.weapons)
@@ -158,6 +158,13 @@ class MatchScene(Scene):
         self.free_camera = 0.0
         self.last_dt = 0.0
         self._accumulator = 0.0
+
+    @property
+    def show_help(self) -> bool:
+        """The key help top left: in the first two turns, afterwards only after H."""
+        if self.help_choice is not None:
+            return self.help_choice
+        return self.match.turn_number <= 2
 
     @property
     def human_turn(self) -> bool:
@@ -210,7 +217,7 @@ class MatchScene(Scene):
             elif self._zoom_key(key):
                 pass
             elif controls.matches(Action.HELP, key):
-                self.show_help = not self.show_help
+                self.help_choice = not self.show_help
             elif not self.human_turn:
                 return
             elif controls.matches(Action.WEAPON_MENU, key):

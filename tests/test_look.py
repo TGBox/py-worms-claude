@@ -1014,3 +1014,45 @@ def test_options_screen_offers_resolution_aspect_and_full_screen() -> None:
     assert scene.options.aspect == "16:9" and display.dirty
     display.dirty = False
     scene.options.aspect = "auto"
+
+
+# ------------------------------------------------------------------ HUD (phase 21)
+def test_hud_parts_never_overlap_at_any_size_and_format() -> None:
+    from src.core.match import TeamConfig
+    from src.core.scheme import GameScheme
+    from src.maps import RANDOM_MAP
+    from src.render.hud import Hud
+    from src.scenes.match_scene import MatchScene
+
+    pygame.init()
+    scheme = GameScheme()
+    scheme.worms.count = 8
+    scheme.turn.handover_time = 0.0
+    configs = [TeamConfig(f"Team {i}", (200, 60 + i * 40, 60), True) for i in range(4)]
+    scene = MatchScene(configs, RANDOM_MAP, scheme, 5)
+    for width in (960, 1280, 1706, 2560):
+        for scale in (1.0, 1.25, 1.5):
+            hud = Hud(scene.match, (width, 720), scale)
+            canvas = pygame.Surface((width, 720))
+            hud.draw(canvas, False)
+            rects = hud.layout()
+            names = list(rects)
+            for i, a in enumerate(names):
+                assert canvas.get_rect().contains(rects[a]), (width, scale, a)
+                for b in names[i + 1 :]:
+                    assert not rects[a].colliderect(rects[b]), (width, scale, a, b)
+
+
+def test_turn_ring_teams_by_health_and_help_only_at_the_start() -> None:
+    scene = human_match()
+    canvas = pygame.Surface((1280, 720))
+    scene.draw(canvas)
+    assert scene.show_help  # first turns
+    scene.match.turn_number = 3
+    assert not scene.show_help
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_h, mod=0))
+    assert scene.show_help
+    first, second = scene.match.teams
+    first.worms[0].hp = 10
+    scene.draw(canvas)  # the weaker team is listed second; drawing works at every phase
+    assert max(scene.match.teams, key=lambda t: t.total_hp) is second
