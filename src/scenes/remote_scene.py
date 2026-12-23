@@ -29,8 +29,9 @@ from src.core.remote import (
 from src.maps import load_map
 from src.render import fonts
 from src.scenes.match_scene import MatchScene
-from src.scenes.ui import ListMenuScene, MenuItem
+from src.scenes.ui import MenuItem
 from src.settings import COLOR_ACCENT, COLOR_MUTED, COLOR_PRIMARY, COLOR_TEXT
+from src.ui.items import ItemsScene
 
 GAME_VERSION = "0.8"
 
@@ -57,7 +58,7 @@ def import_file(source: Path) -> Path:
     return target
 
 
-class RemoteMenuScene(ListMenuScene):
+class RemoteMenuScene(ItemsScene):
     title = "Fernpartien"
     subtitle = "Zug spielen, Datei verschicken, auf den Gegner warten"
     footer = (

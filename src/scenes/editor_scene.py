@@ -26,7 +26,7 @@ from src.render.camera import Camera
 from src.render.terrain_view import TerrainView
 from src.render.themes import THEMES, theme
 from src.scenes.base import Scene
-from src.scenes.ui import ListMenuScene, MenuItem
+from src.scenes.ui import MenuItem
 from src.settings import (
     COLOR_MUTED,
     COLOR_PRIMARY,
@@ -36,6 +36,7 @@ from src.settings import (
     TEAM_COLORS,
     TEAM_NAMES,
 )
+from src.ui.items import ItemsScene
 
 TOOLS = (
     ("pinsel", "Pinsel"),
@@ -433,7 +434,7 @@ class EditorScene(Scene):
             canvas.blit(prompt, prompt.get_rect(center=box.center))
 
 
-class EditorMenuScene(ListMenuScene):
+class EditorMenuScene(ItemsScene):
     """Start page of the editor: new map, generator, own maps, PNG import."""
 
     title = "Karten-Editor"
