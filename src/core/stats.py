@@ -48,6 +48,8 @@ class TeamStats:
     deaths: int = 0
     crates: int = 0
     shots: int = 0
+    drowned: int = 0  # own worms lost in the water
+    friendly_fire: int = 0  # damage done to own worms (self included)
 
 
 @dataclass
@@ -74,6 +76,8 @@ class MatchStats:
     best_turn: dict[int, int] = field(default_factory=dict)  # most enemy damage in one turn
     turn_damage: dict[int, int] = field(default_factory=dict)  # enemy damage this turn, by team
     own_kills: int = 0  # worms killed by their own team
+    worm_damage: dict[tuple[int, str], int] = field(default_factory=dict)  # enemy damage by worm
+    team_weapon_damage: dict[int, dict[str, int]] = field(default_factory=dict)
 
     def attach(self, bus: EventBus) -> "MatchStats":
         bus.subscribe(WeaponFired, self._fired)
@@ -108,11 +112,17 @@ class MatchStats:
         if attacker is None or not event.source:
             return
         stats = self.weapon(event.source)
+        if worm.team_index == attacker.team_index:
+            self.team(attacker.team_index).friendly_fire += event.amount
         if worm is attacker:
             stats.self_damage += event.amount
         elif worm.team_index == attacker.team_index:
             stats.team_damage += event.amount
         else:
+            key = (attacker.team_index, attacker.name)
+            self.worm_damage[key] = self.worm_damage.get(key, 0) + event.amount
+            by_weapon = self.team_weapon_damage.setdefault(attacker.team_index, {})
+            by_weapon[event.source] = by_weapon.get(event.source, 0) + event.amount
             stats.enemy_damage += event.amount
             self.team(attacker.team_index).damage_dealt += event.amount
             team = attacker.team_index
@@ -122,6 +132,8 @@ class MatchStats:
     def _killed(self, worm: "Worm", source: str, attacker: "Worm | None", how: str) -> None:
         self._entry(worm).died = how
         self.team(worm.team_index).deaths += 1
+        if how == "ertrunken":
+            self.team(worm.team_index).drowned += 1
         if attacker is not None and attacker.team_index == worm.team_index:
             self.own_kills += 1
         if attacker is not None and attacker.team_index != worm.team_index and source:
@@ -168,3 +180,19 @@ class MatchStats:
         lines += [f"{count}er-Kette!" for count in self.turn_chains]
         lines += self.turn_crates
         return lines
+
+    # ------------------------------------------------------------------ results
+    def best_weapon(self, team_index: int) -> str:
+        """Key of the team's weapon with the most enemy damage (else the most used); ""."""
+        damage = self.team_weapon_damage.get(team_index, {})
+        if damage:
+            return min(damage, key=lambda k: (-damage[k], k))
+        uses = self.team_weapons.get(team_index, {})
+        return min(uses, key=lambda k: (-uses[k], k)) if uses else ""
+
+    def worm_of_the_match(self) -> tuple[int, str, int] | None:
+        """(team index, worm name, enemy damage) of the worm that hurt the enemies most."""
+        if not self.worm_damage:
+            return None
+        (team, name), damage = min(self.worm_damage.items(), key=lambda kv: (-kv[1], kv[0]))
+        return (team, name, damage)

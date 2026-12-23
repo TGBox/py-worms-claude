@@ -2,7 +2,8 @@
 
 ## SemVer v2.5.0
 
-- 2026-12-23 (82848d4): feat(pause): Pausenmenü als Panel über der unscharfen Welt, Schnelloptionen und Rückfrage beim Verlassen
+- 2026-12-23 (9bfad53): feat(stats): Schaden je Wurm und Waffe, Ertrunkene und Eigentore pro Team für die Ergebniskarten
+- 2026-12-23 (ef69dd3): feat(pause): Pausenmenü als Panel über der unscharfen Welt, Schnelloptionen und Rückfrage beim Verlassen
 - 2026-12-23 (ef5417a): feat(hud): Zugzeit-Ring, Teamleisten mit Wurmpunkten, Wind mit Partikeln, Siegerbanner, Hilfe nur am Anfang
 - 2026-12-23 (9f377e3): feat(optionen): Anzeige-Einstellungen im Optionsmenü, Galerie mit --format, Tests
 - 2026-12-23 (4ea5c76): feat(display): Kamera, HUD, Menüs, Editor und GIF passen sich der Leinwandbreite an
