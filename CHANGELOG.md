@@ -2,7 +2,8 @@
 
 ## SemVer v2.2.0
 
-- 2026-12-23 (063eb32): fix(animation): kleine Gegenstände kleiner und vor dem Wurm halten
+- 2026-12-23 (550d45e): feat(screens): Galerie zeichnet Matches jedes Bild und zeigt alle Waffen in der Hand
+- 2026-12-23 (8ffc066): fix(animation): kleine Gegenstände kleiner und vor dem Wurm halten
 - 2026-12-23 (31b6608): test(animation): Posen, Überblenden, Waffe in der Hand und Effekte prüfen
 - 2026-12-23 (461146e): feat(animation): WormAnim mit Überblenden, Squash-Feder, Schreck, Sternen und Langeweile
 - 2026-12-23 (8a99fc3): feat(effects): Ertrinken mit Blasen, Rauchwolke und fallender Grabstein, Staubwolken

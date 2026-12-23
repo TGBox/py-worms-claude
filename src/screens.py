@@ -37,8 +37,17 @@ def _match(worms: int = 3, seed: int = SEED, teams: int = 2):  # type: ignore[no
 
 
 def run(scene, frames: int) -> None:  # type: ignore[no-untyped-def]
+    import pygame
+
+    from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
+
+    # Matches are drawn every frame as in the game: the animations (drawing the weapon,
+    # squash, effects) advance while drawing.
+    canvas = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT)) if hasattr(scene, "renderer") else None
     for _ in range(frames):
         scene.update(DT, (0, 0))
+        if canvas is not None:
+            scene.draw(canvas)
 
 
 def _aimed(charge_frames: int = 0, flight_frames: int = 0):  # type: ignore[no-untyped-def]
@@ -105,6 +114,52 @@ def _main_menu():  # type: ignore[no-untyped-def]
     return scene
 
 
+class _HeldWeapons:
+    """Every weapon in a worm's hand, at twice the size (plan 3, 18.4)."""
+
+    def __init__(self) -> None:
+        import math
+
+        from src.core.weapons import all_weapons
+
+        self.scene = _match(worms=1)
+        self.weapons = [w.key for w in all_weapons()]
+        self.angle = math.radians(30)
+
+    def draw(self, canvas) -> None:  # type: ignore[no-untyped-def]
+        import pygame
+
+        from src.render import fonts
+        from src.ui.theme import CHALK
+
+        animator = self.scene.renderer.animator
+        worm = self.scene.match.active_worm
+        anim = animator.anim(worm)
+        worm.aim, worm.facing = self.angle, 1
+        width, height = canvas.get_size()
+        small = pygame.Surface((width // 2, height // 2))
+        small.fill((52, 70, 96))
+        columns = 9
+        cell_w, cell_h = small.get_width() // columns, 58
+
+        class Spot:  # a camera that puts the worm in the middle of a cell
+            def __init__(self, x: float, y: float) -> None:
+                self.point = (x, y)
+
+            def to_screen(self, wx: float, wy: float) -> tuple[float, float]:
+                return self.point
+
+        for index, key in enumerate(self.weapons):
+            cx = (index % columns) * cell_w + cell_w // 2
+            cy = (index // columns) * cell_h + 26
+            anim.weapon, anim.draw, anim.weapon_angle = key, 1.0, self.angle
+            anim.pose, anim.blend = "aim", 1.0
+            animator.draw(small, Spot(cx - 4, cy), worm)  # type: ignore[arg-type]
+            label = fonts.text(key, 9, CHALK)
+            small.blit(label, label.get_rect(midtop=(cx, cy + 14)))
+        pygame.transform.scale(small, (width, height), canvas)
+
+
 def _simple(factory: Callable[[], object], frames: int = 3) -> Callable[[], object]:
     def make():  # type: ignore[no-untyped-def]
         scene = factory()
@@ -139,6 +194,7 @@ def scenes() -> dict[str, Callable[[], object]]:
         "14_waffenmenue": _weapon_menu,
         "15_pause": _paused,
         "16_spielende": _game_over,
+        "17_waffen_in_der_hand": _HeldWeapons,
     }
 
 
