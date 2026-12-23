@@ -31,6 +31,7 @@ class Widget:
     rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 0, 0))
 
     changeable = False  # shows ‹ › around the value when focused
+    marks_focus = False  # draws its own focus (cards, tiles, cells): no reticle beside it
 
     # ---------------------------------------------------------------- input
     def on_key(self, action: str) -> bool:
@@ -172,6 +173,7 @@ class Stepper(Widget):
     get: Callable[[], Any] = lambda: 0
     step: Callable[[int], None] = lambda _d: None
     fmt: Callable[[Any], str] = str
+    marks_focus = True
 
     def on_key(self, action: str) -> bool:
         if not self.enabled or action == "confirm":
@@ -381,6 +383,7 @@ class Card(Widget):
     lines: Callable[[], list[str]] = list
     action: Callable[[], None] = lambda: None
     adder: bool = False  # the dashed "+ Team" tile
+    marks_focus = True
     picture: Callable[[pygame.Surface, pygame.Rect], None] | None = None  # small drawing
 
     def on_key(self, action: str) -> bool:

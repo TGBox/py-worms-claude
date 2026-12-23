@@ -22,8 +22,9 @@ from src.net.protocol import GAME_PORT, HOST_ID, MAX_PLAYERS, ProtocolError
 from src.render import fonts
 from src.scenes.base import Scene
 from src.scenes.match_scene import MatchScene
-from src.scenes.ui import ListMenuScene, MenuItem
+from src.scenes.ui import MenuItem
 from src.settings import COLOR_ACCENT, COLOR_MUTED, COLOR_PRIMARY, COLOR_TEXT
+from src.ui.items import ItemsScene
 
 FIREWALL_HINT = (
     "Windows fragt beim ersten Eröffnen nach der Firewall: „Zugriff zulassen“ für private Netzwerke.",
@@ -92,7 +93,7 @@ def map_problem(map_name: str) -> str:
 
 
 # ---------------------------------------------------------------------- menu
-class LanMenuScene(ListMenuScene):
+class LanMenuScene(ItemsScene):
     title = "LAN-Spiel"
     subtitle = "Mehrere Rechner im selben Netzwerk, ein Spiel"
     footer = FIREWALL_HINT
@@ -229,7 +230,7 @@ def team_line(team: dict, owner_name: str) -> str:
     return f"{team['name']}: {owner_name}"
 
 
-class HostLobbyScene(ListMenuScene):
+class HostLobbyScene(ItemsScene):
     title = "LAN-Spiel · Gastgeber"
     footer = FIREWALL_HINT
     font_size = 26
@@ -315,7 +316,7 @@ class HostLobbyScene(ListMenuScene):
         self.next_scene = NetMatchScene(host, session, loaded, self.announcer)
 
 
-class ClientLobbyScene(ListMenuScene):
+class ClientLobbyScene(ItemsScene):
     title = "LAN-Spiel · Mitspieler"
     footer = FIREWALL_HINT
     font_size = 26

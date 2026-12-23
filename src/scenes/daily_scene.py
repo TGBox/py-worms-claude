@@ -8,11 +8,12 @@ from src.core.progress import load_progress, save_progress
 from src.maps import RANDOM_MAP, load_map
 from src.scenes.base import Scene
 from src.scenes.match_scene import MatchScene
-from src.scenes.ui import ListMenuScene, MenuItem
+from src.scenes.ui import MenuItem
 from src.settings import COLOR_MUTED, COLOR_PRIMARY
+from src.ui.items import ItemsScene
 
 
-class DailyScene(ListMenuScene):
+class DailyScene(ItemsScene):
     title = "Tägliche Herausforderung"
 
     def __init__(self, date: str | None = None) -> None:

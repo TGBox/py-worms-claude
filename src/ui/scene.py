@@ -18,7 +18,7 @@ from src.scenes.base import Scene
 from src.ui import backdrop
 from src.ui.cursor import GlideCursor
 from src.ui.theme import THEME, Theme
-from src.ui.widgets import Card, Form, Widget
+from src.ui.widgets import Form, Widget
 
 DIALOG_WIDTH = 540
 PANEL_SOLID = 640
@@ -258,7 +258,7 @@ class UiScene(Scene):
         if self.form.scrolled_down:
             draw_more(canvas, theme.left, bottom - 10, up=False)
         target = None
-        if focused is not None and self.form.visible(focused) and not isinstance(focused, Card):
+        if focused is not None and self.form.visible(focused) and not focused.marks_focus:
             target = (focused.rect.left + 16, focused.rect.centery)
         if self.dialog is None:
             self.cursor.aim(target)
