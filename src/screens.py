@@ -184,10 +184,29 @@ def _simple(factory: Callable[[], object], frames: int = 3) -> Callable[[], obje
     return make
 
 
+def _team_dialog():  # type: ignore[no-untyped-def]
+    from src.scenes.menu import BattleSetupScene
+
+    scene = BattleSetupScene()
+    run(scene, 2)
+    scene.open_team(1)
+    return scene
+
+
+def _weapon_table():  # type: ignore[no-untyped-def]
+    from src.scenes.scheme_editor import SchemeEditorScene
+
+    scene = SchemeEditorScene()
+    scene.switch_tab(scene.tabs.index("Waffen"))
+    run(scene, 2)
+    return scene
+
+
 def scenes() -> dict[str, Callable[[], object]]:
+    from src.scenes.keybind_scene import KeyBindScene
     from src.scenes.lan_scene import LanMenuScene
     from src.scenes.menu import BattleSetupScene
-    from src.scenes.mission_scenes import CampaignScene
+    from src.scenes.mission_scenes import CampaignScene, TutorialMenuScene
     from src.scenes.mods_scene import ModsScene
     from src.scenes.options_scene import OptionsScene
     from src.scenes.scheme_editor import SchemeEditorScene
@@ -196,12 +215,16 @@ def scenes() -> dict[str, Callable[[], object]]:
     return {
         "01_hauptmenue": _main_menu,
         "02_battle_einrichten": _simple(BattleSetupScene),
+        "02b_team_dialog": _team_dialog,
         "03_optionen": _simple(OptionsScene),
         "04_teams": _simple(TeamsScene),
         "05_schema_editor": _simple(SchemeEditorScene),
+        "05b_waffentabelle": _weapon_table,
         "06_lan": _simple(LanMenuScene),
         "07_mods": _simple(ModsScene),
         "08_kampagne": _simple(CampaignScene),
+        "09_tastenbelegung": _simple(KeyBindScene),
+        "09b_tutorial": _simple(TutorialMenuScene),
         "10_zielen": _aimed,
         "11_laden": lambda: _aimed(charge_frames=14),
         "12_flug": lambda: _aimed(charge_frames=14, flight_frames=22),
