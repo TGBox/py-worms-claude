@@ -11,6 +11,8 @@ GRASS_DEPTH = 5
 _ALPHA_TABLE = bytes([0, 255] + [255] * 254)
 GIRDER_COLOR = (150, 158, 172)
 GIRDER_EDGE = (84, 90, 104)
+SCORCH_WIDTH = 5  # px of burnt soil around an explosion crater (plan 3, 19.3)
+SCORCH_DARK = 0.45  # how much darker the innermost burnt ring gets
 
 
 def _lerp(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
@@ -95,25 +97,55 @@ class TerrainView:
         ]
         boxes += self.terrain.cut  # loose chunks cut out or stamped back (phase 13)
         for x0, y0, x1, y1 in boxes:
-            if x1 <= x0 or y1 <= y0:
-                continue
-            patch = bytearray()
-            alpha = bytearray()
-            for y in range(y0, y1):
-                row = y * width
-                patch += self._texture[(row + x0) * 4 : (row + x1) * 4]
-                alpha += self.terrain.data[row + x0 : row + x1]
-            patch[3::4] = bytes(alpha).translate(_ALPHA_TABLE)
-            rect = pygame.Rect(x0, y0, x1 - x0, y1 - y0)
-            self.surface.fill((0, 0, 0, 0), rect)
-            self.surface.blit(pygame.image.frombytes(bytes(patch), rect.size, "RGBA"), rect)
-            if HARD in alpha:  # keep girders steel-coloured next to fresh craters
-                self._paint_hard(x0, y0, x1, y1)
+            self._repaint(x0, y0, x1, y1)
         self.terrain.carved.clear()
         self.terrain.cut.clear()
         for x0, y0, x1, y1 in self.terrain.added:
             self._paint_hard(x0, y0, x1, y1)
         self.terrain.added.clear()
+
+    def scorch(self, cx: float, cy: float, radius: float) -> None:
+        """Darken the soil around an explosion crater. Only the picture changes, never the grid."""
+        width, height = self.terrain.width, self.terrain.height
+        outer = radius + SCORCH_WIDTH
+        x0, y0 = max(0, int(cx - outer)), max(0, int(cy - outer))
+        x1, y1 = min(width, int(cx + outer) + 1), min(height, int(cy + outer) + 1)
+        if x1 <= x0 or y1 <= y0:
+            return
+        texture, data = self._texture, self.terrain.data
+        inner2, outer2 = (radius - 1) ** 2, outer**2
+        for y in range(y0, y1):
+            dy2 = (y - cy) ** 2
+            row = y * width
+            for x in range(x0, x1):
+                d2 = (x - cx) ** 2 + dy2
+                if d2 < inner2 or d2 > outer2 or not data[row + x] or data[row + x] == HARD:
+                    continue
+                t = (d2**0.5 - radius + 1) / (SCORCH_WIDTH + 1)  # 0 at the crater edge
+                keep = 1 - SCORCH_DARK * max(0.0, 1 - t)
+                i = (row + x) * 4
+                texture[i] = int(texture[i] * keep)
+                texture[i + 1] = int(texture[i + 1] * keep)
+                texture[i + 2] = int(texture[i + 2] * keep)
+        self._repaint(x0, y0, x1, y1)
+
+    def _repaint(self, x0: int, y0: int, x1: int, y1: int) -> None:
+        """Copy texels and the solid mask of a box from the texture onto the surface."""
+        width = self.terrain.width
+        if x1 <= x0 or y1 <= y0:
+            return
+        patch = bytearray()
+        alpha = bytearray()
+        for y in range(y0, y1):
+            row = y * width
+            patch += self._texture[(row + x0) * 4 : (row + x1) * 4]
+            alpha += self.terrain.data[row + x0 : row + x1]
+        patch[3::4] = bytes(alpha).translate(_ALPHA_TABLE)
+        rect = pygame.Rect(x0, y0, x1 - x0, y1 - y0)
+        self.surface.fill((0, 0, 0, 0), rect)
+        self.surface.blit(pygame.image.frombytes(bytes(patch), rect.size, "RGBA"), rect)
+        if HARD in alpha:  # keep girders steel-coloured next to fresh craters
+            self._paint_hard(x0, y0, x1, y1)
 
     def _move_texture(
         self, mask: bytes, width: int, height: int, ox: int, oy: int, x: int, y: int
