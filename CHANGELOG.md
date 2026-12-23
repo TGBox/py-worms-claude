@@ -2,7 +2,8 @@
 
 ## SemVer v2.5.0
 
-- 2026-12-23 (bb3f848): feat(optionen): Anzeige-Einstellungen im Optionsmenü, Galerie mit --format, Tests
+- 2026-12-23 (96cd54b): feat(hud): Zugzeit-Ring, Teamleisten mit Wurmpunkten, Wind mit Partikeln, Siegerbanner, Hilfe nur am Anfang
+- 2026-12-23 (9f377e3): feat(optionen): Anzeige-Einstellungen im Optionsmenü, Galerie mit --format, Tests
 - 2026-12-23 (4ea5c76): feat(display): Kamera, HUD, Menüs, Editor und GIF passen sich der Leinwandbreite an
 - 2026-12-23 (259a59e): feat(display): Bildformat, Fenstergröße und Vollbild als Optionen, Leinwand folgt dem Breitbild
 - 2026-12-23 (b248b0a): fix(native): build-native lädt den alten Kernel nicht mehr und gibt veraltete DLLs frei
