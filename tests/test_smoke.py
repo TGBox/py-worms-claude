@@ -104,9 +104,18 @@ def test_menu_navigation_starts_match_and_returns() -> None:
     game.step(DT)
     assert not scene.paused and isinstance(game.scene, MatchScene)
     post(pygame.KEYDOWN, key=pygame.K_ESCAPE)
-    for _ in range(3):  # leaving needs the pause menu: down to "Spiel verlassen"
-        post(pygame.KEYDOWN, key=pygame.K_DOWN)
+    game.step(DT)
+    assert scene.pause is not None and scene.pause.form.focus_key("verlassen")
+    post(pygame.KEYDOWN, key=pygame.K_RETURN)  # "Spiel verlassen" asks first ...
+    game.step(DT)
+    assert scene.pause.confirming and isinstance(game.scene, MatchScene)
+    post(pygame.KEYDOWN, key=pygame.K_ESCAPE)  # ... Esc says no ...
+    game.step(DT)
+    assert not scene.pause.confirming and scene.paused
     post(pygame.KEYDOWN, key=pygame.K_RETURN)
+    game.step(DT)
+    assert scene.pause.form.focus_key("ja")
+    post(pygame.KEYDOWN, key=pygame.K_RETURN)  # ... "Ja, verlassen" leaves
     game.step(DT)
     game.step(DT)
     assert isinstance(game.scene, MainMenuScene)

@@ -45,6 +45,7 @@ from src.render.themes import theme
 from src.render.weapon_menu import WeaponMenu
 from src.render.world_renderer import WorldRenderer
 from src.scenes.base import Scene
+from src.scenes.pause import PauseMenu
 from src.settings import COLOR_ACCENT, COLOR_MUTED, COLOR_TEXT
 
 SUMMARY_TIME = 2.5
@@ -66,6 +67,7 @@ EDGE_MARGIN = 12  # px at the screen edge that scroll the camera (plan 3, B.3.1)
 EDGE_SPEED = 700.0  # canvas px per second
 AIM_MODES = (AimMode.CHARGED, AimMode.ANGLE)
 MAX_STEPS_PER_FRAME = 5
+PAUSE_MOUSE = (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEWHEEL)
 
 
 class MatchScene(Scene):
@@ -146,8 +148,7 @@ class MatchScene(Scene):
         self.controls = get_controls()
         self.jump_buffer = JumpBuffer()
         self.paused = False
-        self.pause_index = 0
-        self.pause_rects: list[pygame.Rect] = []
+        self.pause: PauseMenu | None = None  # the panel while paused (plan 3, 21.2)
         self.mouse_pos = (0, 0)
         self.input_mode = "keys"  # "mouse" after the mouse moved: the last used input wins
         self.mouse_seen = False  # a real mouse movement happened (headless runs have none)
@@ -211,7 +212,10 @@ class MatchScene(Scene):
                 if controls.matches(Action.BACK, key) or controls.matches(Action.CONFIRM, key):
                     self._back_to_menu()
             elif controls.matches(Action.BACK, key) or controls.matches(Action.PAUSE, key):
-                self.set_paused(not self.paused)  # Esc pauses, a second Esc resumes
+                if self.paused and self.pause is not None:
+                    self.pause.key("back")  # resumes, or closes the "really leave?" question
+                else:
+                    self.set_paused(True)
             elif self.paused:
                 self._pause_key(key)
             elif self._zoom_key(key):
@@ -244,12 +248,8 @@ class MatchScene(Scene):
         elif event.type == pygame.KEYUP and controls.matches(Action.FIRE, event.key):
             if self.human_turn and not self.paused:
                 match.release_charge()
-        elif event.type == pygame.MOUSEBUTTONDOWN and self.paused:
-            if event.button == 1:
-                for index, rect in enumerate(self.pause_rects):
-                    if rect.collidepoint(event.pos):
-                        self.pause_index = index
-                        self._pause_choose()
+        elif self.paused and self.pause is not None and event.type in PAUSE_MOUSE:
+            self.pause.mouse(event)
         elif event.type == pygame.MOUSEBUTTONDOWN:
             self._mouse_down(event)
         elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.mouse_charging:
@@ -323,62 +323,45 @@ class MatchScene(Scene):
         return self.user_zoom
 
     # ------------------------------------------------------------ pause menu
-    PAUSE_ITEMS = (
-        ("weiter", "Weiter"),
-        ("wiederholung", "Letzte Runde wiederholen (R)"),
-        ("gif", "Letzte Runde als GIF (G)"),
-        ("verlassen", "Spiel verlassen"),
-    )
+    can_replay = True  # replays and GIFs of the last round (not in LAN games)
 
     def set_paused(self, paused: bool) -> None:
         self.paused = paused
-        self.pause_index = 0
+        self.pause = None
+        if paused:
+            self.pause = PauseMenu(
+                {
+                    "weiter": lambda: self.set_paused(False),
+                    "wiederholung": self.replay_last_round,
+                    "gif": self.export_gif,
+                    "speichern": self._save_from_pause,
+                    "verlassen": self._back_to_menu,
+                    "optionen": self._options_changed,
+                },
+                self.map_code(),
+                self.can_replay,
+            )
+
+    def _save_from_pause(self) -> None:
+        path = self.save_record()
+        self.summary = ([f"Gespeichert: {path.name}"], 3.0)
+
+    def _options_changed(self) -> None:
+        self.effects.level = self.options.effect_factor
 
     def _pause_key(self, key: int) -> None:
         controls = self.controls
-        count = len(self.PAUSE_ITEMS)
-        if controls.matches(Action.MENU_UP, key):
-            self.pause_index = (self.pause_index - 1) % count
-        elif controls.matches(Action.MENU_DOWN, key):
-            self.pause_index = (self.pause_index + 1) % count
-        elif controls.matches(Action.CONFIRM, key):
-            self._pause_choose()
-
-    def _pause_choose(self) -> None:
-        choice = self.PAUSE_ITEMS[self.pause_index][0]
-        if choice == "weiter":
-            self.set_paused(False)
-        elif choice == "wiederholung":
-            self.replay_last_round()
-        elif choice == "gif":
-            self.export_gif()
-        elif choice == "verlassen":
-            self._back_to_menu()
-
-    def _draw_pause(self, canvas: pygame.Surface) -> None:
-        shade = pygame.Surface(canvas.get_size(), pygame.SRCALPHA)
-        shade.fill((8, 10, 16, 150))
-        canvas.blit(shade, (0, 0))
-        cx, cy = canvas.get_width() // 2, canvas.get_height() // 2
-        title = fonts.outlined("Pause", 64, COLOR_TEXT)
-        canvas.blit(title, title.get_rect(center=(cx, cy - 150)))
-        self.pause_rects = []
-        for index, (_, label) in enumerate(self.PAUSE_ITEMS):
-            selected = index == self.pause_index
-            text = fonts.outlined(label, 34, COLOR_ACCENT if selected else COLOR_TEXT)
-            rect = text.get_rect(center=(cx, cy - 60 + index * 52))
-            if selected:
-                pygame.draw.rect(canvas, (44, 56, 80), rect.inflate(36, 12), border_radius=8)
-            canvas.blit(text, rect)
-            self.pause_rects.append(rect.inflate(36, 12))
-        hint = fonts.outlined("Esc / P: weiter  -  Pfeile und Enter: auswählen", 22, COLOR_MUTED)
-        canvas.blit(hint, hint.get_rect(center=(cx, cy + 160)))
-        code = self.map_code()
-        if code:
-            if len(code) > 48:  # long codes: start and end are enough to recognise them
-                code = f"{code[:28]}...{code[-14:]}"
-            line = fonts.outlined(f"Karten-Code: {code}", 22, COLOR_MUTED)
-            canvas.blit(line, line.get_rect(center=(cx, cy + 196)))
+        assert self.pause is not None
+        for action, name in (
+            (Action.MENU_UP, "up"),
+            (Action.MENU_DOWN, "down"),
+            (Action.MENU_LEFT, "left"),
+            (Action.MENU_RIGHT, "right"),
+            (Action.CONFIRM, "confirm"),
+        ):
+            if controls.matches(action, key):
+                self.pause.key(name)
+                return
 
     def _menu_key(self, key: int) -> bool:
         """Keys while the weapon menu is open; returns True when the key was used."""
@@ -824,8 +807,8 @@ class MatchScene(Scene):
             canvas.blit(fonts.outlined(line, 20, COLOR_MUTED), (10, 8 + index * 18))
         if self.handover > 0:
             self._draw_handover(canvas)
-        if self.paused:
-            self._draw_pause(canvas)
+        if self.paused and self.pause is not None:
+            self.pause.draw(canvas)
 
     def _world_layer(self, canvas: pygame.Surface) -> pygame.Surface:
         """Where the world is drawn: the canvas itself at zoom 1, else a smaller layer."""
