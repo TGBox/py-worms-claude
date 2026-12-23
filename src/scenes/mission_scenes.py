@@ -1,6 +1,7 @@
 """Phase 9 scenes: tutorial list, campaign map, briefing, the mission match and the result."""
 
 import random
+from dataclasses import dataclass
 
 import pygame
 
@@ -21,8 +22,12 @@ from src.maps import LoadedMap
 from src.render import fonts
 from src.scenes.base import Scene
 from src.scenes.match_scene import MatchScene
-from src.scenes.ui import ListMenuScene, MenuItem
+from src.scenes.ui import MenuItem
 from src.settings import COLOR_BACKGROUND, COLOR_MUTED, COLOR_PRIMARY, COLOR_TEXT
+from src.ui.items import ItemsScene
+from src.ui.scene import UiScene
+from src.ui.theme import Theme
+from src.ui.widgets import Heading, Widget
 
 MEDAL_COLORS = {
     "": (70, 76, 92),
@@ -57,7 +62,7 @@ def record_result(
 
 
 # ------------------------------------------------------------------ lists
-class TutorialMenuScene(ListMenuScene):
+class TutorialMenuScene(ItemsScene):
     title = "Tutorial"
     subtitle = "Acht kurze Lektionen, von den ersten Schritten bis zu Superwaffen"
 
@@ -65,7 +70,7 @@ class TutorialMenuScene(ListMenuScene):
         done = load_progress().tutorials
         items = [
             MenuItem(
-                lambda m=m: f"{'[x]' if done.get(m.id) else '[ ]'} {m.titel}",
+                lambda m=m: f"{m.titel}: {'erledigt' if done.get(m.id) else 'offen'}",
                 lambda _d, m=m: self._open(m),
                 hint=m.briefing,
             )
@@ -81,108 +86,191 @@ class TutorialMenuScene(ListMenuScene):
         self.next_scene = BriefingScene(mission, TutorialMenuScene)
 
 
-class CampaignScene(Scene):
-    """Chapter path: one row per chapter, one node per mission with its medal."""
+@dataclass(eq=False)
+class MissionTile(Widget):
+    """A mission on the chapter path: a medal-coloured disc, its number, a line to the last."""
+
+    span: int = 96
+    height: int = 78
+    mission: Mission | None = None
+    medal: str = ""
+    open: bool = False
+    first: bool = False
+    marks_focus = True
+
+    def on_key(self, action: str) -> bool:
+        return False  # left/right walk along the path (form navigation), Enter: scene
+
+    def on_click(self, pos: tuple[int, int], button: int) -> bool:
+        return False
+
+    def draw(self, canvas: pygame.Surface, theme: Theme, focused: bool) -> None:
+        assert self.mission is not None
+        boss = self.mission.art == "boss"
+        radius = 27 if boss else 22
+        center = (self.rect.centerx, self.rect.top + 32)
+        if not self.first:
+            pygame.draw.line(
+                canvas,
+                theme.field_edge,
+                (self.rect.left - self.span // 2 + radius + 4, center[1]),
+                (center[0] - radius - 4, center[1]),
+                3,
+            )
+        color = MEDAL_COLORS[self.medal] if self.open else (40, 44, 56)
+        pygame.draw.circle(canvas, color, center, radius)
+        if focused:
+            pygame.draw.circle(canvas, theme.accent, center, radius + 6, 3)
+        label = (
+            "B" if boss else str(self.mission.id.split("-")[1] if "-" in self.mission.id else "")
+        )
+        dark = bool(self.medal) and self.open
+        text = fonts.styled(
+            label if self.open else "–",
+            theme.item_face,
+            22,
+            COLOR_BACKGROUND if dark else theme.text,
+        )
+        canvas.blit(text, text.get_rect(center=center))
+        if focused or self.medal:
+            name = MEDAL_NAMES[self.medal] if self.medal else ("offen" if self.open else "gesperrt")
+            small = fonts.styled(name, theme.body_face, 15, theme.muted)
+            canvas.blit(small, small.get_rect(midtop=(center[0], center[1] + radius + 6)))
+
+
+class CampaignScene(UiScene):
+    """Chapters as rows of missions with their medals, the selected mission on the right."""
+
+    title = "Kampagne"
+    footer = ("Pfeile: Mission wählen  ·  Enter: Briefing  ·  ESC: zurück",)
 
     def __init__(self) -> None:
         super().__init__()
         self.progress = load_progress()
         self.rows = [[m for m in all_missions("kampagne") if m.kapitel == c] for c in chapters()]
-        self.row, self.col = 0, 0
-        for r, row in enumerate(self.rows):  # start at the first open mission without a medal
-            for c, mission in enumerate(row):
-                if is_unlocked(mission, self.progress.campaign) and not self.progress.campaign.get(
-                    mission.id
-                ):
-                    self.row, self.col = r, c
-                    break
-            else:
-                continue
-            break
-        self.node_rects: list[tuple[int, int, pygame.Rect]] = []
-        self.message = ""
+        medals = self.progress.campaign
+        done = sum(1 for m in all_missions("kampagne") if medals.get(m.id))
+        self.subtitle = f"{done} von {sum(len(r) for r in self.rows)} Missionen geschafft"
+        self.ensure_built()
+        start = next(
+            (
+                m
+                for row in self.rows
+                for m in row
+                if is_unlocked(m, medals) and not medals.get(m.id)
+            ),
+            self.rows[0][0],
+        )
+        self.form.focus_key(start.id)
+
+    def back(self) -> None:
+        self.next_scene = _main_menu()
+
+    def build(self) -> list[Widget]:
+        medals = self.progress.campaign
+        widgets: list[Widget] = []
+        for row in self.rows:
+            chapter = row[0].kapitel
+            name = CHAPTER_NAMES.get(chapter, f"Kapitel {chapter}")
+            got = sum(1 for m in row if medals.get(m.id))
+            widgets.append(Heading(f"Kapitel {chapter}: {name}  ·  {got}/{len(row)}"))
+            for index, mission in enumerate(row):
+                widgets.append(
+                    MissionTile(
+                        "",
+                        mission.titel,
+                        mission.id,
+                        mission=mission,
+                        medal=medals.get(mission.id, ""),
+                        open=is_unlocked(mission, medals),
+                        first=index == 0,
+                    )
+                )
+        return widgets
 
     @property
     def selected(self) -> Mission:
-        return self.rows[self.row][self.col]
+        widget = self.form.focused
+        if isinstance(widget, MissionTile) and widget.mission is not None:
+            return widget.mission
+        return self.rows[0][0]
+
+    def extra_key(self, key: int) -> None:
+        if key in (pygame.K_SPACE, getattr(pygame, "K_KP_ENTER", -1)):
+            self._open()
+
+    def _key(self, key: int) -> None:
+        from src.controls import Action, get_controls
+
+        if get_controls().matches(Action.CONFIRM, key):
+            self._open()
+            return
+        super()._key(key)
 
     def handle_event(self, event: pygame.event.Event) -> None:
-        if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_ESCAPE:
-                self.next_scene = _main_menu()
-            elif event.key in (pygame.K_LEFT, pygame.K_a):
-                self.col = max(0, self.col - 1)
-            elif event.key in (pygame.K_RIGHT, pygame.K_d):
-                self.col = min(len(self.rows[self.row]) - 1, self.col + 1)
-            elif event.key in (pygame.K_UP, pygame.K_w):
-                self.row = max(0, self.row - 1)
-            elif event.key in (pygame.K_DOWN, pygame.K_s):
-                self.row = min(len(self.rows) - 1, self.row + 1)
-            elif event.key in (pygame.K_RETURN, pygame.K_SPACE, getattr(pygame, "K_KP_ENTER", -1)):
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            index = self.form.widget_at(event.pos)
+            if index is not None:
+                self.form.focus = index
                 self._open()
-            self.col = min(self.col, len(self.rows[self.row]) - 1)
-        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            for r, c, rect in self.node_rects:
-                if rect.collidepoint(event.pos):
-                    self.row, self.col = r, c
-                    self._open()
+                return
+        super().handle_event(event)
 
     def _open(self) -> None:
         mission = self.selected
         if not is_unlocked(mission, self.progress.campaign):
-            self.message = "Noch gesperrt: erst die vorige Mission schaffen"
+            self.notify("Noch gesperrt: erst die vorige Mission schaffen")
             return
         self.next_scene = BriefingScene(mission, CampaignScene)
 
-    def draw(self, canvas: pygame.Surface) -> None:
-        canvas.fill(COLOR_BACKGROUND)
-        width = canvas.get_width()
-        title = fonts.outlined("Kampagne", 64, COLOR_PRIMARY)
-        canvas.blit(title, title.get_rect(midtop=(width // 2, 20)))
+    def draw_extra(self, canvas: pygame.Surface) -> None:
+        """The selected mission: title, briefing, medal and what the campaign unlocked."""
+        theme = self.theme
         medals = self.progress.campaign
-        self.node_rects = []
-        top = 120
-        for r, row in enumerate(self.rows):
-            y = top + r * 120
-            name = CHAPTER_NAMES.get(row[0].kapitel, f"Kapitel {row[0].kapitel}")
-            canvas.blit(fonts.text(f"Kapitel {row[0].kapitel}: {name}", 26, COLOR_TEXT), (80, y))
-            for c, mission in enumerate(row):
-                x = 120 + c * 180
-                cy = y + 66
-                if c:
-                    pygame.draw.line(canvas, (70, 76, 92), (x - 150, cy), (x - 30, cy), 3)
-                open_ = is_unlocked(mission, medals)
-                medal = medals.get(mission.id, "")
-                radius = 30 if mission.art == "boss" else 24
-                color = MEDAL_COLORS[medal] if open_ else (40, 44, 56)
-                pygame.draw.circle(canvas, color, (x, cy), radius)
-                if (r, c) == (self.row, self.col):
-                    pygame.draw.circle(canvas, COLOR_PRIMARY, (x, cy), radius + 6, 3)
-                label = "B" if mission.art == "boss" else str(c + 1)
-                text = fonts.text(
-                    label if open_ else "-", 24, COLOR_BACKGROUND if medal else COLOR_TEXT
-                )
-                canvas.blit(text, text.get_rect(center=(x, cy)))
-                self.node_rects.append(
-                    (r, c, pygame.Rect(x - radius, cy - radius, 2 * radius, 2 * radius))
-                )
         mission = self.selected
-        info = f"{mission.titel}  ·  Medaille: {MEDAL_NAMES[medals.get(mission.id, '')]}"
-        bottom = canvas.get_height()
-        canvas.blit(fonts.text(info, 26, COLOR_TEXT), (80, bottom - 120))
+        panel = pygame.Rect(720, 150, 500, 420)
+        shade = pygame.Surface(panel.size, pygame.SRCALPHA)
+        pygame.draw.rect(shade, (*theme.panel, 215), shade.get_rect(), 0, 14)
+        canvas.blit(shade, panel)
+        x, y = panel.left + 24, panel.top + 20
+        open_ = is_unlocked(mission, medals)
+        title = fonts.styled(
+            mission.titel, theme.item_face, 28, theme.focus if open_ else theme.muted
+        )
+        canvas.blit(title, (x, y))
+        y += title.get_height() + 6
+        medal = medals.get(mission.id, "")
+        state = MEDAL_NAMES[medal] if medal else ("noch keine Medaille" if open_ else "gesperrt")
+        if medal:
+            pygame.draw.circle(canvas, MEDAL_COLORS[medal], (x + 9, y + 11), 9)
+        info = fonts.styled(state, theme.body_face, 19, theme.text)
+        canvas.blit(info, (x + (26 if medal else 0), y))
+        y += 40
+        for line in wrap(mission.briefing if open_ else "Erst die vorige Mission schaffen.", 46):
+            text = fonts.styled(line, theme.body_face, 18, theme.muted)
+            canvas.blit(text, (x, y))
+            y += 24
         earned = unlocks_for(medals)
-        unlocked = ", ".join(
-            earned.get("waffen", []) + earned.get("huete", []) + earned.get("grabsteine", [])
-        )
-        canvas.blit(
-            fonts.text(f"Freigeschaltet: {unlocked or '-'}", 20, COLOR_MUTED), (80, bottom - 84)
-        )
-        hint = self.message or "Pfeile wählen · Enter starten · Esc zurück"
-        canvas.blit(fonts.text(hint, 20, COLOR_MUTED), (80, bottom - 52))
+        unlocked = earned.get("waffen", []) + earned.get("huete", []) + earned.get("grabsteine", [])
+        label = fonts.styled("Freigeschaltet", "menu-medium", 17, theme.heading)
+        canvas.blit(label, (x, panel.bottom - 72))
+        for i, line in enumerate(wrap(", ".join(unlocked) or "noch nichts", 50)[:2]):
+            text = fonts.styled(line, theme.body_face, 17, theme.text)
+            canvas.blit(text, (x, panel.bottom - 48 + i * 20))
+
+
+def wrap(text: str, width: int) -> list[str]:
+    lines: list[str] = []
+    for word in text.split():
+        if lines and len(lines[-1]) + len(word) < width:
+            lines[-1] += " " + word
+        else:
+            lines.append(word)
+    return lines
 
 
 # ------------------------------------------------------------- briefing
-class BriefingScene(ListMenuScene):
+class BriefingScene(ItemsScene):
     font_size = 28
 
     def __init__(self, mission: Mission, back_to: type = CampaignScene) -> None:
@@ -218,6 +306,8 @@ class BriefingScene(ListMenuScene):
 
 # ------------------------------------------------------------ the match
 class MissionMatchScene(MatchScene):
+    results_screen = False  # the mission result (medal) follows instead
+
     def __init__(
         self, mission: Mission, seed: int | None = None, back_to: type = CampaignScene
     ) -> None:
@@ -281,11 +371,12 @@ class MissionMatchScene(MatchScene):
         layout = self.match.layout
         if layout is not None:
             for marker in layout.markers:
-                sx, sy = self.camera.to_screen(marker.x, marker.y)
-                pygame.draw.circle(canvas, (255, 210, 60), (sx, sy), int(marker.radius), 2)
+                sx, sy = self.camera.to_canvas(marker.x, marker.y)
+                radius = int(marker.radius * self.camera.scale)
+                pygame.draw.circle(canvas, (255, 210, 60), (sx, sy), radius, 2)
 
 
-class MissionResultScene(ListMenuScene):
+class MissionResultScene(ItemsScene):
     def __init__(self, mission: Mission, runner: MissionRunner, back_to: type) -> None:
         super().__init__()
         self.mission = mission

@@ -1,6 +1,6 @@
 [project]
 name = "py-worms-claude"
-version = "2.0.0"
+version = "2.6.1"
 description = "A python adaptation of the classic worms game."
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -23,6 +23,7 @@ tournament = "src.tournament:main"
 net-sim = "src.net.sim:main"
 bench = "src.bench:main"
 mod-docs = "src.mod_docs:main"
+screens = "src.screens:main"
 
 [dependency-groups]
 dev = [

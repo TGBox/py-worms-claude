@@ -16,3 +16,6 @@ class Scene:
 
     def draw(self, canvas: pygame.Surface) -> None:
         pass
+
+    def resize(self, size: tuple[int, int]) -> None:
+        """The canvas got a new size (resolution or aspect ratio changed, plan 3 phase 21)."""

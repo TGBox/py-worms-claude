@@ -62,6 +62,7 @@ sind. Sonst erscheint eine Meldung mit den nötigen Mods.
 | `weapons[].ammo` | Munition -1 (unbegrenzt) bis 9 |
 | `weapons[].delay` | verfügbar ab Runde 0 bis 20 |
 | `weapons[].crate_weight` | Häufigkeit in Kisten 0 bis 20 |
+| `weapons[].description` | optional: ein Satz fürs Waffenmenü, höchstens 160 Zeichen |
 | `weapons[].shots` | Schüsse pro Zug 1 bis 5 (Standard 1) |
 | `weapons[].ends_turn` | beendet den Zug (Standard ja) |
 
@@ -82,6 +83,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `radius` | Ganzzahl 0 bis 210 |
 | `range` | Ganzzahl 0 bis 2700 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 | `actor.blast` | Ganzzahl 0 bis 210 |
 | `actor.blasts` | Ganzzahl 0 bis 15 |
 | `actor.controllable` | ja/nein |
@@ -116,6 +118,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `spacing` | Ganzzahl 0 bis 90 |
 | `wind` | Zahl 0 bis 1,2 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `ballistic`
 
@@ -135,6 +138,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `knockback` | Zahl 0 bis 6,6 |
 | `radius` | Ganzzahl 0 bis 210 |
 | `wind` | Zahl 0 bis 3 |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 | `actor.beam_damage` | Ganzzahl 0 bis 12 |
 | `actor.blast` | Ganzzahl 0 bis 120 |
 | `actor.damage` | Ganzzahl 0 bis 120 |
@@ -152,6 +156,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `ai_radius` | Zahl 0 bis 200 |
 | `ai_damage` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `cluster`
 
@@ -171,6 +176,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `radius` | Ganzzahl 0 bis 165 |
 | `wind` | Zahl 0 bis 3 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `dig`
 
@@ -180,6 +186,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `ai_radius` | Zahl 0 bis 200 |
 | `ai_damage` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `girder`
 
@@ -190,6 +197,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `ai_radius` | Zahl 0 bis 200 |
 | `ai_damage` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `hitscan`
 
@@ -201,6 +209,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `range` | Ganzzahl 0 bis 4200 |
 | `ai_radius` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `homing`
 
@@ -212,6 +221,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `ai_radius` | Zahl 0 bis 200 |
 | `ai_damage` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `jetpack`
 
@@ -220,6 +230,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `ai_radius` | Zahl 0 bis 200 |
 | `ai_damage` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `melee`
 
@@ -233,6 +244,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `ai_radius` | Zahl 0 bis 200 |
 | `ai_damage` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `modifier`
 
@@ -242,6 +254,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `ai_radius` | Zahl 0 bis 200 |
 | `ai_damage` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `multi_shot`
 
@@ -256,6 +269,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `range` | Ganzzahl 0 bis 1800 |
 | `spread` | Zahl 0 bis 0,66 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `parachute`
 
@@ -264,6 +278,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `ai_radius` | Zahl 0 bis 200 |
 | `ai_damage` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `placed`
 
@@ -277,6 +292,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `ai_radius` | Zahl 0 bis 200 |
 | `ai_damage` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `rope`
 
@@ -285,6 +301,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `ai_radius` | Zahl 0 bis 200 |
 | `ai_damage` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `teleport`
 
@@ -293,6 +310,7 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `ai_radius` | Zahl 0 bis 200 |
 | `ai_damage` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |
 
 ### `wand`
 
@@ -302,3 +320,4 @@ eingebauten Werts. Texte müssen einer der eingebauten Werte sein.
 | `ai_radius` | Zahl 0 bis 200 |
 | `ai_damage` | Zahl 0 bis 200 |
 | `fun` | ja/nein |
+| `trail` | eins von: `fire`, `glitter`, `none`, `smoke`, `spark` |

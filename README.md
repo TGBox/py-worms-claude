@@ -63,10 +63,28 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
   alle Waffen außer den Werkzeugen, läuft für Nahkampf und Dynamit an Gegner heran und flieht danach.
   Die Stufe Experte teleportiert sich auf Kisten oder fliegt mit dem Jetpack heran, wenn kein Schuss
   lohnt
-- Kamera folgt Würmern und Geschossen, virtuelle Auflösung 1280×720 mit Letterboxing
+- Kamera folgt Würmern und Geschossen, Leinwand 720 Pixel hoch und so breit wie das Bildformat
 - **Drei Sprungarten**: Vorwärtssprung, Hochsprung und Rückwärtssalto
 - **Lebendige Würmer**: prozedurale Kriech-Animation aus Körpersegmenten, Blinzeln, Atmen,
-  Gesichtsausdrücke (ängstlich bei naher Gefahr, verletzt, jubelnd), Waffe in der Hand beim Zielen
+  Umschauen, Quetschen und Dehnen bei Sprung und Landung, Staubwölkchen, Schreck beim Fallen,
+  weißer Treffer-Blitz und Sterne nach Fallschaden, Gesichtsausdrücke (ängstlich, verletzt,
+  jubelnd), Langeweile mit Gähnen und Sonnenbrille nach 8 s ohne Eingabe
+- **Waffe in der Hand**: gemaltes Icon, das dem Zielwinkel folgt, Ziehen und Wegstecken,
+  Rückstoß und Mündungsfeuer. Ertrinkende Würmer strampeln mit Luftblasen, Tote verschwinden
+  in einer Rauchwolke, bevor der Grabstein fällt
+- **Explosionen mit Wucht**: Feuerball, Druckwelle, Rauch, der mit dem Wind treibt, Funken,
+  Brandspuren am Kraterrand. Flugspuren je Geschoss (Rauch, Funken, Glitzer, Feuer), Staub beim
+  Abprallen. Wackeln und kurzes Einfrieren nach Explosionsgröße, gedämpft bei „Effekte
+  reduziert“
+- **Menüs aus einem Guss**: Battle einrichten mit Teamkarten, Detail-Dialog und Kartenvorschau
+  (neu würfeln, Seed festhalten, Karten-Code), Teams als Karten mit Vorschau, Schema-Editor
+  mit Waffentabelle, Kampagne als Kapitelpfade mit Medaillen, Tastenbelegung mit markierten
+  Doppelbelegungen. Alle Bildschirme gehen mit Tastatur, Maus und Gamepad
+- **Breitbild**: Bildformat (automatisch, 16:9, 16:10, 21:9, 32:9), Fenstergröße und Vollbild in
+  den Optionen. Auf breiten Bildschirmen zeigt das Spiel mehr Schlachtfeld statt schwarzer Ränder
+- **HUD, Pause und Ergebnis**: Zugzeit-Ring, Teamleisten mit einem Punkt je Wurm, Wind mit
+  treibenden Partikeln, Pausen-Panel mit Schnelloptionen, Ergebniskarten je Team mit „Wurm der
+  Partie“ und Revanche (im LAN durch den Gastgeber)
 - **Wurm-Kollision** (im Schema): Würmer gehen durcheinander hindurch, blockieren sich oder werden
   überkrochen (Standard). Wer auf einem Wurm landet, rutscht ab
 - KI läuft und springt zu besseren Schusspositionen
@@ -96,6 +114,12 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
   Netzwerk gefunden; wer die Verbindung verliert, kommt wieder rein
 - **Spielgefühl:** Bildschirmwackeln, Trefferstopp, Erdbrocken, Wellen; Zug-Bilanz nach jedem Zug;
   Optionen für Effekte, HUD und Tastenbelegung
+- **Kamera-Zoom** (Standard 1,5×): Strg+Mausrad oder Bild↑/Bild↓, Z zeigt die ganze Karte. Namen
+  und Lebenspunkte bleiben scharf
+- **Zielen mit der Maus**, gut sichtbares Fadenkreuz mit Ladering, **Schnellleiste** mit
+  angehefteten und zuletzt benutzten Waffen, Waffenmenü mit Beschreibung jeder Waffe
+- **Menüs im Stil des Hauptmenüs** mit gleitendem Fadenkreuz, weichen Übergängen und der KI-Partie
+  im Hintergrund; Optionen mit Reitern, Schaltern und Reglern
 - **Balance-Labor:** `uv run tournament` spielt KI-Partien ohne Grafik (Stufe „schwer“, alle Kerne)
   und wertet jede Waffe aus. Der Stand zu 1.0 steht in `docs/balance/turnier-1.0.md`
 - Deterministische Simulation mit festen Zeitschritten, plattformunabhängiger Mathematik und
@@ -110,10 +134,13 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 | Enter | Vorwärtssprung |
 | Rücktaste | Hochsprung |
 | Enter oder Rücktaste 2× schnell | Rückwärtssalto |
-| Tab oder Rechtsklick | Waffenmenü öffnen/schließen (Pfeile + Enter oder Mausklick) |
+| Tab oder Rechtsklick | Waffenmenü öffnen/schließen (Pfeile + Enter oder Mausklick). Im Menü: 0 zeigt alle Waffen, F oder Mittelklick heftet an |
 | F1–F8 | Waffe der Kategorie wählen, erneut drücken für die nächste |
 | 1–5 | Zünder in Sekunden (Granaten) |
 | + / − | Abprallen hoch / niedrig |
+| Maus bewegen | Zielen (Option „Mit der Maus zielen“, Pfeiltasten gehen weiterhin) |
+| Linke Maustaste halten | Laden, loslassen zum Werfen · sonst: schießen/benutzen |
+| Mausrad / X | Waffe aus der Schnellleiste wechseln / vorige Waffe |
 | Q / E oder Mausrad | Brückenteil drehen |
 | Am Seil / mit Jetpack | Links/Rechts schaukeln bzw. steuern, Hoch/Runter Seil ein-/ausholen bzw. Schub, Springen lässt das Seil los |
 | C | Wurm wählen (wenn das Schema freie Wahl erlaubt) |
@@ -122,6 +149,9 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 | Leertaste | Artillerie: halten zum Laden, loslassen zum Werfen · sonst: schießen/benutzen |
 | Linksklick | Ziel wählen (Luftschlag, Teleporter, Brückenteil, Ziel der Lenkrakete) |
 | Rechte Maustaste ziehen | Kamera verschieben |
+| Strg+Mausrad / Bild↑ Bild↓ | Kamera heran- und herauszoomen |
+| Z | Ganze Karte zeigen und zurück |
+| H | Tastenhilfe oben links ein/aus |
 | ESC / P | Pause und wieder weiter. Im Pausenmenü: Wiederholung, GIF, Spiel verlassen |
 | ESC (in Menüs) | Zurück (im Hauptmenü: Beenden) |
 | F11 | Vollbild umschalten |
@@ -199,6 +229,9 @@ uv run build
 
 # Start-Check eines Builds: Menü, dann 20 s KI-Partie, Exit-Code 0 = in Ordnung
 uv run main --smoke 20
+
+# Bildergalerie fester Szenen (Menüs, Zielen, Explosion, Waffenmenü …) nach build/screens/
+uv run screens --label nachher --sheet
 ```
 
 ## Leistung
@@ -273,12 +306,13 @@ py-worms-claude/
 │   ├── net/            # LAN: Protokoll, Verbindungen, Lockstep, Gastgeber, Client, Suche, net-sim
 │   ├── render/         # pygame-Darstellung (Terrain, Welt, Wurm-Animation, Waffen-Icons, Waffenmenü, HUD, Effekte, Kamera)
 │   ├── scenes/         # Menüs, Spielszene, Editor, Kampagne, Wiederholung, Zuschauermodus, LAN
+│   ├── ui/             # UI-Baukasten: Theme, Widgets, Hintergrund, Übergänge (ADR-0017)
 │   ├── audio/          # Klang-Synthesizer und Sound-Player
 │   ├── gamepad.py      # Gamepad → Tastenbelegung
 │   ├── maps.py         # Karten laden (Zufall oder PNG)
 │   ├── controls.py     # Aktions-Mapping und Tastenbelegung
 │   ├── jump_input.py   # Doppeltipp-Erkennung für den Rückwärtssalto
-│   ├── main.py         # Game-Loop, Fenster, Letterboxing
+│   ├── main.py         # Game-Loop, Fenster, Bildformat (display.py)
 │   ├── settings.py     # Darstellung: Auflösung, Farben, Team-Vorgaben
 │   ├── tools.py        # Format & Lint Helfer
 │   └── build.py        # PyInstaller Build-Skript
@@ -290,6 +324,7 @@ py-worms-claude/
     ├── test_native.py      # Parität Rust-Kernel ↔ Python (bitgenau)
     ├── test_net.py         # LAN: Protokoll, Sockets, Lobby, Lockstep, Abweichung, Wiederbeitritt
     ├── test_lan_scenes.py  # LAN-Menü, Lobbys und Spielszene ohne Fenster
+    ├── test_look.py        # Galerie, Kamera-Zoom, UI-Baukasten, Optionen, Übergänge
     ├── test_weapons.py     # Waffen-Welle 1: ein Logiktest pro Waffe, Zünder, Werkzeuge
     ├── test_ai_weapons.py  # KI mit den neuen Waffen, Rückzug, Waffenvielfalt
     ├── test_objects.py     # Minen, Fässer, Feuer, Kisten, Kettenreaktionen, Platzierung

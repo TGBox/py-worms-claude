@@ -116,6 +116,21 @@ def pickup() -> bytes:
     return _pcm(out, 0.5)
 
 
+def charge_tick(step: int) -> bytes:
+    """Charging: a short beep that gets higher with every eighth of the power."""
+    length = int(RATE * 0.05)
+    freq = 330 * 2 ** (step / 8)
+    return _pcm(
+        [
+            math.sin(2 * math.pi * freq * i / RATE) * math.sin(math.pi * i / length)
+            for i in range(length)
+        ],
+        0.35,
+    )
+
+
+CHARGE_STEPS = 8
+
 SOUNDS = {
     "explosion": lambda: explosion(1.0),
     "explosion_small": lambda: explosion(0.3, seed=5),
@@ -125,4 +140,5 @@ SOUNDS = {
     "squeak": squeak,
     "thud": thud,
     "pickup": pickup,
+    **{f"charge_{step}": (lambda step=step: charge_tick(step)) for step in range(CHARGE_STEPS)},
 }

@@ -6,8 +6,10 @@ import sys
 from pathlib import Path
 
 from src.core import mods
-from src.scenes.ui import ListMenuScene, MenuItem
+from src.scenes.ui import MenuItem
 from src.settings import COLOR_ACCENT, COLOR_MUTED, COLOR_TEXT
+from src.ui.items import ItemsScene
+from src.ui.widgets import Button, Note, Toggle, Widget
 
 
 def open_folder(path: Path) -> bool:
@@ -24,7 +26,7 @@ def open_folder(path: Path) -> bool:
     return True
 
 
-class ModsScene(ListMenuScene):
+class ModsScene(ItemsScene):
     title = "Mods"
     footer = (
         "Enter/Links/Rechts: an/aus  ·  Mods sind nur Daten, kein Programmcode  ·  ESC: zurück",
@@ -46,6 +48,32 @@ class ModsScene(ListMenuScene):
         from src.scenes.menu import MainMenuScene
 
         self.next_scene = MainMenuScene()
+
+    def build(self) -> list[Widget]:
+        """A switch per mod, its weapons or problems below it."""
+        widgets: list[Widget] = []
+        for mod in self.available:
+            origin = "  ·  Beispiel" if mod.bundled else ""
+            widgets.append(
+                Toggle(
+                    mod.label,
+                    "  ·  ".join(mod.errors[:2]) if mod.errors else "Enter: an/aus",
+                    f"mod.{mod.id}",
+                    enabled=bool(mod.weapons),
+                    get=lambda mod=mod: mod.id in self.active,
+                    set=lambda _on, mod=mod: self.toggle(mod),
+                )
+            )
+            detail = ", ".join(w.name for w in mod.weapons) or "keine Waffen"
+            problems = f"  ·  {len(mod.errors)} Fehler" if mod.errors else ""
+            widgets.append(Note(f"{detail}{problems}{origin}"))
+        if not self.available:
+            widgets.append(Note("Noch keine Mods gefunden. Lege sie in den Mod-Ordner."))
+        widgets += [
+            Button("Mod-Ordner öffnen", str(mods.user_mods_dir()), "open", action=self._open),
+            Button("Zurück", "", "back", action=self.back),
+        ]
+        return widgets
 
     def items(self) -> list[MenuItem]:
         items = [self._item(mod) for mod in self.available]

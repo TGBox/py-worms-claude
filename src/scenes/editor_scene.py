@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pygame
 
+from src import display
 from src.core.constants import WORLD_HEIGHT, WORLD_WIDTH
 from src.core.editor import AIR, HARD, SOIL, EditorDocument
 from src.core.mapfile import (
@@ -26,16 +27,17 @@ from src.render.camera import Camera
 from src.render.terrain_view import TerrainView
 from src.render.themes import THEMES, theme
 from src.scenes.base import Scene
-from src.scenes.ui import ListMenuScene, MenuItem
+from src.scenes.ui import MenuItem
 from src.settings import (
     COLOR_MUTED,
     COLOR_PRIMARY,
     COLOR_TEXT,
     SCREEN_HEIGHT,
-    SCREEN_WIDTH,
     TEAM_COLORS,
     TEAM_NAMES,
 )
+from src.ui.items import ItemsScene
+from src.ui.theme import THEME
 
 TOOLS = (
     ("pinsel", "Pinsel"),
@@ -69,7 +71,7 @@ class EditorScene(Scene):
         super().__init__()
         self.doc = EditorDocument(data or blank_map())
         self.seed = seed
-        self.camera = Camera(SCREEN_WIDTH, SCREEN_HEIGHT - TOOLBAR, WORLD_WIDTH, WORLD_HEIGHT)
+        self.camera = Camera(display.width(), SCREEN_HEIGHT - TOOLBAR, WORLD_WIDTH, WORLD_HEIGHT)
         self.camera.center_on(WORLD_WIDTH / 2, WORLD_HEIGHT * 0.7)
         self.zoom = 1.0
         self.tool = "pinsel"
@@ -120,7 +122,7 @@ class EditorScene(Scene):
         index = max(0, min(len(ZOOMS) - 1, index + step))
         cx, cy = self.to_world(self.mouse)
         self.zoom = ZOOMS[index]
-        self.camera.view_width = round(SCREEN_WIDTH / self.zoom)
+        self.camera.view_width = round(display.width() / self.zoom)
         self.camera.view_height = round((SCREEN_HEIGHT - TOOLBAR) / self.zoom)
         self.camera.center_on(cx, cy)
 
@@ -333,12 +335,12 @@ class EditorScene(Scene):
         self._sync_view()
         palette = theme(self.data.theme)
         canvas.fill(palette.sky_bottom)
-        view_w = round(SCREEN_WIDTH / self.zoom)
+        view_w = round(display.width() / self.zoom)
         view_h = round((SCREEN_HEIGHT - TOOLBAR) / self.zoom)
         window = pygame.Surface((view_w, view_h), pygame.SRCALPHA)
         window.blit(self.view.surface, (-round(self.camera.x), -round(self.camera.y)))
         if self.zoom != 1.0:
-            window = pygame.transform.scale(window, (SCREEN_WIDTH, SCREEN_HEIGHT - TOOLBAR))
+            window = pygame.transform.scale(window, (display.width(), SCREEN_HEIGHT - TOOLBAR))
         canvas.blit(window, (0, TOOLBAR))
         self._draw_water(canvas)
         self._draw_objects(canvas)
@@ -349,11 +351,11 @@ class EditorScene(Scene):
         _, top = self.to_screen(0, self.data.water_level)
         if top < SCREEN_HEIGHT:
             water = pygame.Surface(
-                (SCREEN_WIDTH, SCREEN_HEIGHT - max(TOOLBAR, top)), pygame.SRCALPHA
+                (display.width(), SCREEN_HEIGHT - max(TOOLBAR, top)), pygame.SRCALPHA
             )
             water.fill((*theme(self.data.theme).water, 150))
             canvas.blit(water, (0, max(TOOLBAR, top)))
-            pygame.draw.line(canvas, (180, 220, 255), (0, top), (SCREEN_WIDTH, top), 2)
+            pygame.draw.line(canvas, (180, 220, 255), (0, top), (display.width(), top), 2)
 
     def _draw_objects(self, canvas: pygame.Surface) -> None:
         for spawn in self.data.spawns:
@@ -401,39 +403,54 @@ class EditorScene(Scene):
                 pygame.draw.lines(canvas, COLOR_PRIMARY, False, points, 1)
 
     def _draw_toolbar(self, canvas: pygame.Surface) -> None:
-        pygame.draw.rect(canvas, (24, 28, 40), (0, 0, SCREEN_WIDTH, TOOLBAR))
+        """Tool bar on top and status bar below in the style of the menus (plan 3, 20.6)."""
+        t = THEME
+        bar = pygame.Surface((display.width(), TOOLBAR), pygame.SRCALPHA)
+        bar.fill((*t.panel, 235))
+        canvas.blit(bar, (0, 0))
+        pygame.draw.line(canvas, t.field_edge, (0, TOOLBAR - 1), (display.width(), TOOLBAR - 1))
         self.tool_rects = []
-        x = 8
+        x = 10
         for index, (key, label) in enumerate(TOOLS):
             text = f"{(index + 1) % 10} {label}"
             if key == "objekt":
                 text += f": {OBJECT_NAMES[self.object_kind]}"
             if key == "start":
                 text += f": {'frei' if self.team < 0 else TEAM_NAMES[self.team % len(TEAM_NAMES)]}"
-            surface = fonts.text(text, 18, COLOR_PRIMARY if key == self.tool else COLOR_TEXT)
-            rect = pygame.Rect(x - 4, 4, surface.get_width() + 8, TOOLBAR - 8)
-            if key == self.tool:
-                pygame.draw.rect(canvas, (44, 56, 80), rect, border_radius=4)
-            canvas.blit(surface, (x, 9))
+            active = key == self.tool
+            surface = fonts.styled(text, t.body_face, 17, t.focus if active else t.text)
+            rect = pygame.Rect(x - 6, 5, surface.get_width() + 12, TOOLBAR - 10)
+            if active:
+                pygame.draw.rect(canvas, t.field, rect, 0, 12)
+                pygame.draw.rect(canvas, t.accent, rect, 2, 12)
+            canvas.blit(surface, surface.get_rect(midleft=(x, rect.centery)))
             self.tool_rects.append((key, rect))
-            x += surface.get_width() + 14
+            x += surface.get_width() + 16
+        status_bar = pygame.Surface((display.width(), 56), pygame.SRCALPHA)
+        status_bar.fill((*t.panel, 220))
+        canvas.blit(status_bar, (0, SCREEN_HEIGHT - 56))
         status = (
-            f"{self.data.name} · Thema {self.data.theme} · Größe {self.size} · Zoom {self.zoom:g}x"
+            f"{self.data.name}  ·  Thema {self.data.theme}  ·  Größe {self.size}  ·  "
+            f"Zoom {self.zoom:g}×"
         )
-        canvas.blit(fonts.text(status, 18, COLOR_MUTED), (8, SCREEN_HEIGHT - 48))
-        canvas.blit(fonts.text(HELP, 16, COLOR_MUTED), (8, SCREEN_HEIGHT - 26))
+        canvas.blit(fonts.styled(status, t.item_face, 19, t.focus), (12, SCREEN_HEIGHT - 52))
+        canvas.blit(fonts.styled(HELP, t.body_face, 15, t.muted), (12, SCREEN_HEIGHT - 26))
         if self.message_time > 0:
-            note = fonts.outlined(self.message, 24, COLOR_TEXT)
-            canvas.blit(note, note.get_rect(midtop=(SCREEN_WIDTH // 2, TOOLBAR + 10)))
+            note = fonts.styled(self.message, t.item_face, 22, t.focus)
+            box = note.get_rect(midtop=(display.width() // 2, TOOLBAR + 12)).inflate(28, 12)
+            pygame.draw.rect(canvas, t.panel, box, 0, 10)
+            canvas.blit(note, note.get_rect(center=box.center))
         if self.naming is not None:
-            box = pygame.Rect(SCREEN_WIDTH // 2 - 300, SCREEN_HEIGHT // 2 - 40, 600, 80)
-            pygame.draw.rect(canvas, (24, 28, 40), box, border_radius=8)
-            pygame.draw.rect(canvas, COLOR_PRIMARY, box, 2, border_radius=8)
-            prompt = fonts.text(f"Name: {self.naming}_", 28, COLOR_TEXT)
-            canvas.blit(prompt, prompt.get_rect(center=box.center))
+            box = pygame.Rect(display.width() // 2 - 300, SCREEN_HEIGHT // 2 - 50, 600, 100)
+            pygame.draw.rect(canvas, t.panel, box, 0, 14)
+            pygame.draw.rect(canvas, t.field_edge, box, 2, 14)
+            title = fonts.styled("Name der Karte", "menu-medium", 17, t.heading)
+            canvas.blit(title, (box.left + 24, box.top + 14))
+            prompt = fonts.styled(f"{self.naming}_", t.item_face, 28, t.focus)
+            canvas.blit(prompt, (box.left + 24, box.top + 44))
 
 
-class EditorMenuScene(ListMenuScene):
+class EditorMenuScene(ItemsScene):
     """Start page of the editor: new map, generator, own maps, PNG import."""
 
     title = "Karten-Editor"

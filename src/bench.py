@@ -88,23 +88,26 @@ def run_frames(
     render: bool,
     seed: int,
     collapse: str = "aus",
+    zoom: float | None = None,
 ):
     """Frame/simulation/render times of a MatchScene driven at a fixed 60 Hz."""
     os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
     os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
     import pygame
 
+    from src import display
     from src.core.constants import SIM_DT
     from src.core.entities import Projectile
     from src.core.match import Phase
     from src.maps import RANDOM_MAP
     from src.scenes.match_scene import MatchScene
-    from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
 
     pygame.init()
     pygame.display.set_mode((1, 1))
-    canvas = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
-    scene = MatchScene(_configs(teams), RANDOM_MAP, _scheme(worms, scenario, collapse), seed)
+    canvas = pygame.Surface(display.size())
+    scene = _zoomed(
+        MatchScene(_configs(teams), RANDOM_MAP, _scheme(worms, scenario, collapse), seed), zoom
+    )
     scene.sound.enabled = False
     match = scene.match
     rng = random.Random(seed)
@@ -128,7 +131,7 @@ def run_frames(
         samples.frame.append((end - start) * 1000)
         if match.phase == Phase.GAME_OVER:
             scheme = _scheme(worms, scenario, collapse)
-            scene = MatchScene(_configs(teams), RANDOM_MAP, scheme, seed + frame)
+            scene = _zoomed(MatchScene(_configs(teams), RANDOM_MAP, scheme, seed + frame), zoom)
             scene.sound.enabled = False
             match = scene.match
     return samples  # no pygame.quit(): cached fonts stay valid for later runs
@@ -178,8 +181,23 @@ def machine_info() -> dict:
     }
 
 
+def _zoomed(scene, zoom: float | None):  # type: ignore[no-untyped-def]
+    """Fix the camera zoom of a match scene (None: the zoom from the options)."""
+    if zoom is not None:
+        scene.user_zoom = scene.camera.clamp_zoom(zoom)
+        scene.camera.set_zoom(scene.user_zoom)
+        scene.camera.zoom_to(scene.user_zoom)
+    return scene
+
+
 def report(
-    scenario: str, teams: int, worms: int, render: bool, samples: Samples, collapse: str = "aus"
+    scenario: str,
+    teams: int,
+    worms: int,
+    render: bool,
+    samples: Samples,
+    collapse: str = "aus",
+    zoom: float | None = None,
 ) -> dict:
     from src.core import native
 
@@ -190,6 +208,7 @@ def report(
         "worms": worms,
         "render": render,
         "collapse": collapse,
+        "zoom": zoom,
         "frames": len(samples.frame),
     }
     if samples.frame:
@@ -214,6 +233,7 @@ def table(result: dict) -> str:
         f"Physik {result['backend']}"
         + (" · mit Grafik" if result.get("render") else "")
         + (f" · Erdrutsch {result['collapse']}" if result.get("collapse", "aus") != "aus" else "")
+        + (f" · Zoom {result['zoom']:g}×" if result.get("zoom") else "")
     ]
     for key, label in (("frame_ms", "Bild"), ("sim_ms", "Simulation"), ("render_ms", "Grafik")):
         if key in result:
@@ -238,6 +258,7 @@ def run(
     render: bool,
     seed: int = 1,
     collapse: str = "aus",
+    zoom: float | None = None,
 ) -> dict:
     if scenario not in SCENARIOS:
         raise ValueError(f"Unbekanntes Szenario: {scenario}")
@@ -247,8 +268,8 @@ def run(
         samples = run_ai(teams, worms, seconds, seed)
         render = False
     else:
-        samples = run_frames(scenario, teams, worms, seconds, render, seed, collapse)
-    return report(scenario, teams, worms, render, samples, collapse)
+        samples = run_frames(scenario, teams, worms, seconds, render, seed, collapse, zoom)
+    return report(scenario, teams, worms, render, samples, collapse, zoom)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -260,10 +281,18 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--render", action="store_true", help="Grafik mitmessen")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--collapse", choices=("aus", "klein", "voll"), default="aus")
+    parser.add_argument("--zoom", type=float, default=None, help="Kamera-Zoom (Standard: Optionen)")
     parser.add_argument("--out", default="", help="JSON-Datei (leer = keine)")
     args = parser.parse_args(argv)
     result = run(
-        args.scenario, args.teams, args.worms, args.seconds, args.render, args.seed, args.collapse
+        args.scenario,
+        args.teams,
+        args.worms,
+        args.seconds,
+        args.render,
+        args.seed,
+        args.collapse,
+        args.zoom,
     )
     print(table(result))
     if args.out:

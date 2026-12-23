@@ -17,6 +17,7 @@ COMMON = {  # keys every behavior accepts (AI estimates and markers)
     "ai_damage": (float, 0.0, 200.0),
     "fun": (bool, 0.0, 1.0),
 }
+TRAIL_CHOICES = ("fire", "glitter", "none", "smoke", "spark")  # flight trail, only drawn
 IGNORED = {"ai_skip", "super"}  # not for mods: super weapons stay built-in
 
 
@@ -79,6 +80,7 @@ def param_specs(behavior: str) -> dict[str, ParamSpec]:
     specs = _specs_from([dict(w.params) for w in builtins])
     for key, (kind, low, high) in COMMON.items():
         specs.setdefault(key, ParamSpec(kind, low, high))
+    specs.setdefault("trail", ParamSpec(str, choices=TRAIL_CHOICES))  # plan 3, 19.4
     return specs
 
 

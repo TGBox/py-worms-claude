@@ -5,6 +5,7 @@ from typing import Any
 
 from src.core.persistence import data_dir, load_json, save_json
 from src.core.scheme import option
+from src.display import ASPECT_NAMES, WINDOW_SIZES
 
 EFFECT_LEVELS = ("voll", "reduziert", "aus")
 PALETTES = ("standard", "farbenblind-a", "farbenblind-b")
@@ -33,6 +34,14 @@ class Options:
     aim_line: bool = option(False, "Ziellinie")
     summary: bool = option(True, "Zug-Bilanz anzeigen")
     spectator_menu: bool = option(True, "KI-Partie im Hauptmenü")
+    zoom: float = option(
+        1.5, "Kamera-Zoom", choices={1.0: "1,0×", 1.25: "1,25×", 1.5: "1,5×", 2.0: "2,0×"}
+    )  # plan 3, 16.3
+    mouse_aim: bool = option(True, "Mit der Maus zielen")  # plan 3, 17.1 (C.3.4)
+    edge_scroll: bool = option(True, "Kamera am Bildrand verschieben")
+    aspect: str = option("auto", "Bildformat", choices=ASPECT_NAMES)  # plan 3, phase 21
+    window: str = option("1280x720", "Fenstergröße", choices=WINDOW_SIZES)
+    fullscreen: bool = option(False, "Vollbild")
 
     @property
     def effect_factor(self) -> float:
@@ -75,6 +84,10 @@ def _sanitize(options: Options) -> None:
     if options.hud_scale not in HUD_SCALES:
         options.hud_scale = 100
     options.volume = max(0.0, min(1.0, options.volume))
+    if options.aspect not in ASPECT_NAMES:
+        options.aspect = "auto"
+    if options.window not in WINDOW_SIZES:
+        options.window = "1280x720"
 
 
 def save_options(options: Options) -> None:
