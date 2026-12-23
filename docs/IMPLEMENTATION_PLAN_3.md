@@ -768,6 +768,61 @@ aus 17.
 - Werte der Ergebniskarten.
 - Revanche erzeugt dieselben Teams mit neuem Seed.
 
+**Status: umgesetzt (2026-12-23).** Entscheidungslog (ADR-0019):
+
+- **21.0 Auflösung und Breitbild** (auf Wunsch in diese Phase gezogen, ursprünglich als 2.7
+  vorgemerkt):
+  - Neue Optionen „Bildformat“ (automatisch, 16:9, 16:10, 21:9, 32:9), „Fenstergröße“
+    (1280×720 bis 3840×2160) und „Vollbild“ im Reiter Grafik, mit Anzeige der Spielfläche.
+  - Die Leinwand ist immer 720 hoch und so breit wie das Format. Kamera, HUD, Waffenmenü,
+    Menüs, Editor, Wiederholung, GIF und der Kampf im Hauptmenü passen sich an.
+  - Im Spiel ändert eine neue Einstellung das Bild sofort.
+- **21.1 HUD:**
+  - Oben Mitte ein Ring, der mit der Zugzeit abläuft (rot ab 5 s, im Rückzug blau), daneben Team
+    und Wurm. Auf schmalen Bildschirmen weicht er der Tastenhilfe aus.
+  - Unten Mitte die Teams nach Gesamtleben sortiert: Fahne, Name, ein Punkt je Wurm, dessen
+    Füllung die Lebenspunkte zeigt, dann die Summe.
+  - Unten links das Waffenfeld mit Munitions-Plakette, darüber die Schnellleiste.
+  - Unten rechts Wind als Pfeil, fünf Stärke-Striche und treibende Pünktchen. Sie hängen am
+    Match-Takt und sehen deshalb in Wiederholungen gleich aus.
+  - Die Tastenhilfe steht nur in den ersten beiden Zügen, danach mit H.
+  - Wird es zu eng (4:3 mit 150 %), werden die Teamzeilen kompakter oder rutschen rechts über
+    Wind und Schnellleiste.
+  - Abweichung: Das Siegerbanner ist ein Band in Teamfarbe über die ganze Breite. Den Siegestanz
+    zeigen die Würmer dahinter (aus Phase 18).
+- **21.2 Pause:**
+  - Panel über der unscharfen, abgedunkelten Welt. Die Welt wird beim Pausieren einmal
+    weichgezeichnet.
+  - Weiter, Lautstärke und Effekte (wirken sofort), Wiederholung (R), GIF (G), Partie speichern
+    (F9) und „Spiel verlassen“ mit Rückfrage. ESC lehnt die Rückfrage ab, ein zweites ESC spielt
+    weiter.
+  - Der Karten-Code steht unter dem Panel.
+- **21.3 Ergebnis:**
+  - Enter nach dem Siegerbanner öffnet `ResultScene`. Je Team eine Karte: Schaden
+    verteilt/erhalten, Kills, Ertrunkene, beste Waffe (meister Schaden), Eigentore.
+  - Dazu „Wurm der Partie“, die längste Kette, neue Erfolge und die Knöpfe Revanche,
+    Wiederholung, GIF und Menü.
+  - `MatchStats` zählt dafür zusätzlich Schaden je Wurm und Waffe, Ertrunkene und
+    Eigenschaden pro Team. Das bleibt Darstellung und geht nicht in die Prüfsumme ein.
+  - Missionen behalten ihren eigenen Ergebnisbildschirm (Medaille).
+- **21.4 Revanche:** gleiche Teams, gleiches Schema, gleiche Karte. Eine Zufallskarte bekommt
+  einen neuen Seed. Im Test startet die Revanche in deutlich unter einer Sekunde. Die Tägliche
+  Herausforderung hat keine Revanche.
+- **21.5 LAN und Fernpartien:**
+  - Im LAN bietet nur der Gastgeber die Revanche an: Sie öffnet eine neue Lobby mit denselben
+    Teams und Regeln und neuem Seed. Mitspieler sehen „Eine Revanche startet der Gastgeber“.
+  - Wiederholung und GIF gibt es im LAN nicht. Fernpartien zeigen die Ergebniskarten ohne
+    Revanche; eine neue Partie startet man im Fernpartien-Menü.
+- **Nebenbei (Build):**
+  - `uv run build-native` lud vor dem Bauen über `src.core.native` die alte DLL, und Windows
+    sperrte sie („Zugriff verweigert“). Das Build-Skript lädt den Kern nicht mehr.
+  - `load()` gibt eine veraltete DLL nach dem Versionscheck wieder frei.
+- **Abnahme:**
+  - Ein HUD-Layout-Test läuft über vier Breiten und drei Skalierungen.
+  - Die Ergebniswerte werden gegen `MatchStats` geprüft, die Revanche auf dieselben Teams und
+    einen neuen Seed.
+  - `bench` 4 × 4: Grafik p95 1,52 ms; Luftschlag: Bild p95 3,90 ms.
+
 ---
 
 ### C.2 Zusammenfassung der Reihenfolge
@@ -779,8 +834,7 @@ aus 17.
 | 2.3 | Würmer | Lebendige Würmer mit sichtbarer Waffe |
 | 2.4 | Effekte | Explosionen mit Wucht |
 | 2.5 | Menüs | Alle Bildschirme einheitlich, Battle-Setup auf einen Blick |
-| 2.6 | HUD und Spielende | Lesbares HUD, Ergebnisbildschirm mit Revanche |
-| 2.7 | Breitbild (neu, Wunsch 2026-12-23) | Auflösung und Seitenverhältnis wählbar, kein Letterboxing auf 21:9 |
+| 2.6 | HUD, Spielende und Breitbild | Lesbares HUD, Ergebnisbildschirm mit Revanche, Bildformat bis 32:9 |
 
 ### C.3 Entscheidungen zu den offenen Fragen (2026-12-22)
 

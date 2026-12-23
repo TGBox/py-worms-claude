@@ -2,7 +2,8 @@
 
 ## SemVer v2.5.0
 
-- 2026-12-23 (58b564d): test(smoke): Spielende führt über den Ergebnisbildschirm ins Menü
+- 2026-12-23 (5500f4a): docs: Entscheidungslog Phase 21, ADR-0019 Bildformat, README
+- 2026-12-23 (ffc3078): test(smoke): Spielende führt über den Ergebnisbildschirm ins Menü
 - 2026-12-23 (b421cc8): test(ergebnis): Ergebniswerte, Revanche und Galerie-Szene 16b_ergebnis
 - 2026-12-23 (6e1b256): feat(lan): Revanche durch den Gastgeber in einer neuen Lobby mit denselben Teams
 - 2026-12-23 (f0b9d89): feat(ergebnis): Ergebnisbildschirm mit Teamkarten, Wurm der Partie, Erfolgen und Revanche
