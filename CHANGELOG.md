@@ -2,7 +2,8 @@
 
 ## SemVer v2.4.0
 
-- 2026-12-23 (af1241f): feat(kampagne): Kapitelpfade mit Medaillen und Briefing-Panel, Tutorial und Ergebnis im Baukasten
+- 2026-12-23 (03c6242): feat(tasten): Tastenbelegung als Tabelle mit Gruppen und markierten Doppelbelegungen
+- 2026-12-23 (28c6f16): feat(kampagne): Kapitelpfade mit Medaillen und Briefing-Panel, Tutorial und Ergebnis im Baukasten
 - 2026-12-23 (0fef28f): feat(mods): Mods als Schalter mit Waffen und Fehlern darunter
 - 2026-12-23 (bc902ef): feat(ui): Listen-Bildschirme (LAN, Lobbys, Fernpartien, Tagesaufgabe, Karten-Menü) im Baukasten
 - 2026-12-23 (5ec1fe7): feat(schema): Schema-Editor im Baukasten mit Reitern, Schiebern, Schaltern und Waffentabelle

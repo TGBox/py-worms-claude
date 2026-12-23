@@ -785,7 +785,8 @@ def test_scheme_editor_options_and_key_bindings() -> None:
 
     binds = KeyBindScene()
     game = Game(binds)
-    binds.selected = 4  # jump
+    binds.ensure_built()
+    assert binds.form.focus_key("jump")
     post(pygame.KEYDOWN, key=pygame.K_RETURN)
     game.step(DT)
     post(pygame.KEYDOWN, key=pygame.K_q)
