@@ -2,7 +2,8 @@
 
 ## SemVer v2.4.0
 
-- 2026-12-23 (6a09682): feat(menu): Battle einrichten mit Teamkarten, Detail-Dialog, Kartenvorschau und Würfeln
+- 2026-12-23 (ab6052b): feat(teams): Teamkarten und Team-Editor mit Vorschau im neuen Stil
+- 2026-12-23 (957ec55): feat(menu): Battle einrichten mit Teamkarten, Detail-Dialog, Kartenvorschau und Würfeln
 - 2026-12-23 (2ed26c8): feat(ui): Karten, Fluss-Layout, zweite Spalte, Dialoge und Team-Porträts im Baukasten
 - 2026-12-23 (ab89023): chore(release): v2.4.0
 

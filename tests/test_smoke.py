@@ -80,12 +80,13 @@ def test_menu_navigation_starts_match_and_returns() -> None:
         post(pygame.KEYDOWN, key=key)
     post(pygame.MOUSEMOTION, pos=(640, 200), rel=(0, 0), buttons=(0, 0, 0))
     game.step(DT)
-    labels = [item.label() for item in setup.items()]
-    setup.selected = labels.index("Schema: Standard")
+    setup.state.scheme_name = "Standard"
+    setup.rebuild()
+    assert setup.form.focus_key("scheme")
     post(pygame.KEYDOWN, key=pygame.K_RIGHT)  # next scheme
     game.step(DT)
     assert setup.state.scheme_name != "Standard"
-    setup.selected = len(setup.items()) - 2  # "Spiel starten"
+    assert setup.form.focus_key("start")
     post(pygame.KEYDOWN, key=pygame.K_RETURN)
     game.step(DT)
     game.step(DT)
@@ -800,23 +801,25 @@ def test_battle_setup_map_code_and_preview() -> None:
     BattleSetupScene.state = SetupState()
     setup = BattleSetupScene()
     game = Game(setup)
-    labels = [item.label() for item in setup.items()]
-    setup.selected = labels.index("Seed: zufällig")
-    post(pygame.KEYDOWN, key=pygame.K_RIGHT)
+    assert setup.state.seed is not None and setup.preview() is not None  # always a map
+    first = setup.state.seed
+    setup.ensure_built()
+    assert setup.form.focus_key("roll")
+    post(pygame.KEYDOWN, key=pygame.K_RETURN)  # "Neu würfeln"
     game.step(DT)
-    assert setup.state.seed is not None and setup.preview() is not None
+    assert setup.state.seed != first and setup.preview() is not None
     code = setup.code()
     assert code.startswith("INSEL-")
-    setup.state.seed = None
-    labels = [item.label() for item in setup.items()]
-    setup.selected = labels.index("Karten-Code eingeben")
+    setup.state.seed = 1
+    assert setup.form.focus_key("code")
     post(pygame.KEYDOWN, key=pygame.K_RETURN)
     for char in code.lower():
         post(pygame.KEYDOWN, key=0, unicode=char)
     post(pygame.KEYDOWN, key=pygame.K_RETURN)
     game.step(DT)
-    assert setup.code() == code
-    setup.selected = labels.index("Karten-Code eingeben")
+    assert setup.code() == code and setup.state.seed_locked
+    assert BattleSetupScene().state.seed == setup.state.seed  # locked: same map next time
+    assert setup.form.focus_key("code")
     post(pygame.KEYDOWN, key=pygame.K_RETURN)
     for char in "falsch":
         post(pygame.KEYDOWN, key=0, unicode=char)
@@ -834,19 +837,18 @@ def test_team_editor_and_profiles_in_battle_setup() -> None:
     teams_scene = TeamsScene()
     game = Game(teams_scene)
     game.draw()
-    post(pygame.KEYDOWN, key=pygame.K_RETURN)  # "Neues Team"
+    post(pygame.KEYDOWN, key=pygame.K_RETURN)  # "+ Neues Team"
     game.step(DT)
     game.step(DT)
     editor = game.scene
     assert isinstance(editor, TeamEditorScene)
     for tab in range(len(editor.tabs)):
-        editor.tab = tab
-        editor.selected = 0
+        editor.switch_tab(tab)
         game.draw()
         post(pygame.KEYDOWN, key=pygame.K_RIGHT)
         game.step(DT)
-    editor.tab = 0
-    editor.selected = 0  # name
+    editor.switch_tab(0)
+    assert editor.form.focus_key("name")
     post(pygame.KEYDOWN, key=pygame.K_RETURN)
     for _ in range(30):
         post(pygame.KEYDOWN, key=pygame.K_BACKSPACE)
@@ -854,11 +856,10 @@ def test_team_editor_and_profiles_in_battle_setup() -> None:
         post(pygame.KEYDOWN, key=0, unicode=char)
     post(pygame.KEYDOWN, key=pygame.K_RETURN)
     game.step(DT)
-    editor.selected = 2  # controller -> KI
-    post(pygame.KEYDOWN, key=pygame.K_RIGHT)
+    assert editor.form.focus_key("controller")
+    post(pygame.KEYDOWN, key=pygame.K_RIGHT)  # Mensch -> KI
     game.step(DT)
-    labels = [item.label() for item in editor.items()]
-    editor.selected = labels.index("Speichern")
+    assert editor.form.focus_key("save")
     post(pygame.KEYDOWN, key=pygame.K_RETURN)
     game.step(DT)
     saved = [t for t in list_teams() if t.name == "Testwürmer"]
@@ -867,14 +868,23 @@ def test_team_editor_and_profiles_in_battle_setup() -> None:
     BattleSetupScene.state = SetupState()
     setup = BattleSetupScene()
     game = Game(setup)
-    labels = [item.label() for item in setup.items()]
-    setup.selected = labels.index(f"Team 1: {setup.profile(0).name}")
+    setup.ensure_built()
+    assert setup.form.focus_key("team0")
+    before = setup.profile(0).name
+    post(pygame.KEYDOWN, key=pygame.K_RETURN)  # opens the team dialog
+    game.step(DT)
+    assert setup.dialog is not None
+    game.draw()
+    assert setup.dialog.focus_key("team")
     post(pygame.KEYDOWN, key=pygame.K_RIGHT)
     game.step(DT)
-    labels = [item.label() for item in setup.items()]
-    setup.selected = next(i for i, label in enumerate(labels) if "Gesundheit" in label)
+    assert setup.profile(0).name != before
+    assert setup.dialog.focus_key("hp")
     post(pygame.KEYDOWN, key=pygame.K_RIGHT)
     game.step(DT)
+    post(pygame.KEYDOWN, key=pygame.K_ESCAPE)  # closes the dialog, not the screen
+    game.step(DT)
+    assert setup.dialog is None and setup.next_scene is None
     config = setup.config(0)
     assert config.profile is not None and config.handicap.hp_percent == 125
     game.draw()

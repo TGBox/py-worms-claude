@@ -1,5 +1,6 @@
 """Team list and team editor (plan 5.2): names, colours, hats, gravestones, AI level, voice."""
 
+import dataclasses
 import random
 
 import pygame
@@ -26,9 +27,21 @@ from src.core.teams import (
     unlocked_choices,
 )
 from src.core.weapons import all_weapons, get_weapon
-from src.render.cosmetics import draw_flag, draw_gravestone, draw_hat
-from src.scenes.ui import ListMenuScene, MenuItem, TabbedMenuScene
-from src.settings import COLOR_ACCENT, COLOR_MUTED, COLOR_PRIMARY
+from src.render import fonts
+from src.ui.portrait import draw_badge, draw_worm
+from src.ui.scene import UiScene
+from src.ui.widgets import (
+    Button,
+    Card,
+    Choice,
+    Heading,
+    Swatch,
+    TextInput,
+    Value,
+    Widget,
+)
+
+CARD = 240
 
 
 def superweapons() -> list[str]:
@@ -40,38 +53,56 @@ def superweapons() -> list[str]:
     ]
 
 
-def cycle(options: list[str] | dict[str, str], current: str, direction: int) -> str:
-    keys = list(options)
-    index = keys.index(current) if current in keys else 0
-    return keys[(index + direction) % len(keys)]
+class TeamsScene(UiScene):
+    """All saved teams as cards (plan 3, 20.2)."""
 
-
-class TeamsScene(ListMenuScene):
     title = "Teams"
-    footer = ("Enter: bearbeiten  ·  ESC: zurück",)
-    font_size = 30
+    subtitle = "Eigene Teams mit Namen, Farben, Hüten und KI-Stufe"
+    footer = ("Pfeile: wählen  ·  Enter: bearbeiten  ·  ESC: zurück",)
 
     def __init__(self) -> None:
         super().__init__()
         self.teams = list_teams()
+        self.theme = dataclasses.replace(self.theme, column=1000)
+        self.form.theme = self.theme
 
     def back(self) -> None:
         from src.scenes.menu import MainMenuScene
 
         self.next_scene = MainMenuScene()
 
-    def items(self) -> list[MenuItem]:
-        items = [MenuItem(lambda: "Neues Team", lambda _d: self._new(), COLOR_PRIMARY)]
-        for team in self.teams:
+    def build(self) -> list[Widget]:
+        widgets: list[Widget] = [
+            Card(
+                "+ Neues Team",
+                "Ein neues Team anlegen",
+                "new",
+                span=CARD,
+                adder=True,
+                action=self._new,
+            )
+        ]
+        for index, team in enumerate(self.teams):
 
-            def label(team: TeamProfile = team) -> str:
-                control = DIFFICULTIES[team.difficulty] if team.is_ai else "Mensch"
+            def lines(team: TeamProfile = team) -> list[str]:
+                control = f"KI {DIFFICULTIES[team.difficulty]}" if team.is_ai else "Mensch"
                 stats = team.stats
-                return f"{team.name}  ({control}, {stats.wins}/{stats.games} Siege)"
+                return [control, f"{stats.wins} von {stats.games} Spielen gewonnen"]
 
-            items.append(MenuItem(label, lambda _d, t=team: self._edit(t), team.color))
-        items.append(MenuItem(lambda: "Zurück", lambda _d: self.back(), COLOR_MUTED))
-        return items
+            widgets.append(
+                Card(
+                    team.name,
+                    "Enter: bearbeiten",
+                    f"team{index}",
+                    span=CARD,
+                    color=team.color,
+                    lines=lines,
+                    action=lambda t=team: self._edit(t),
+                    picture=lambda canvas, rect, t=team: draw_worm(canvas, rect, t),
+                )
+            )
+        widgets.append(Button("Zurück", "", "back", action=self.back))
+        return widgets
 
     def _new(self) -> None:
         rng = random.Random()
@@ -88,10 +119,11 @@ class TeamsScene(ListMenuScene):
         self.next_scene = TeamEditorScene(team)
 
 
-class TeamEditorScene(TabbedMenuScene):
+class TeamEditorScene(UiScene):
+    """One team in tabs, with a preview of its worms, flag and gravestone (plan 3, 20.2)."""
+
     tabs = ("Team", "Würmer", "Aussehen", "Statistik")
-    footer = ("Tab: Reiter  ·  Pfeile: wählen/ändern  ·  Enter: Text eingeben  ·  ESC: zurück",)
-    font_size = 28
+    footer = ("Tab: Reiter  ·  Pfeile: wählen und ändern  ·  Enter: Text eingeben  ·  ESC: zurück",)
 
     def __init__(self, team: TeamProfile) -> None:
         super().__init__()
@@ -107,91 +139,120 @@ class TeamEditorScene(TabbedMenuScene):
         self.gravestones = unlocked_choices(
             GRAVESTONES, CAMPAIGN_GRAVESTONES, earned.get("grabsteine", []) + [team.gravestone]
         )
+        while len(team.worms) < MAX_WORMS:
+            team.worms.append(WormProfile(""))
 
     def back(self) -> None:
         self.next_scene = TeamsScene()
 
-    def items(self) -> list[MenuItem]:
-        tab = self.tabs[self.tab]
-        if tab == "Team":
-            return self._team_items()
-        if tab == "Würmer":
-            return self._worm_items()
-        if tab == "Aussehen":
-            return self._look_items()
-        return self._stats_items()
-
     def _set(self, name: str, value: object) -> None:
         setattr(self.team, name, value)
 
-    def _team_items(self) -> list[MenuItem]:
+    def _choice(self, label: str, name: str, options: dict[str, str], hint: str = "") -> Choice:
+        return Choice(
+            label,
+            hint,
+            name,
+            options=list(options.items()),
+            get=lambda: getattr(self.team, name),
+            set=lambda v: self._set(name, v),
+        )
+
+    def build(self) -> list[Widget]:
+        tab = self.tabs[self.tab]
         t = self.team
+        widgets: list[Widget]
+        if tab == "Team":
 
-        def rename(value: str) -> None:
-            if value:
-                t.name = value[:24]
-                self.title = f"Team: {t.name}"
+            def rename(value: str) -> None:
+                if value:
+                    t.name = value[:24]
+                    self.title = f"Team: {t.name}"
 
-        def color(direction: int) -> None:
-            index = PALETTE.index(t.color) if t.color in PALETTE else 0
-            t.color = PALETTE[(index + direction) % len(PALETTE)]
-
-        supers = [""] + superweapons()
-        return [
-            MenuItem(
-                lambda: f"Name: {t.name}", lambda _d: None, text=rename, current_text=lambda: t.name
-            ),
-            MenuItem(lambda: "Farbe", color, t.color),
-            MenuItem(
-                lambda: f"Steuerung: {'KI' if t.is_ai else 'Mensch'}",
-                lambda _d: self._set("controller", "mensch" if t.is_ai else "ki"),
-            ),
-            MenuItem(
-                lambda: f"KI-Stufe: {DIFFICULTIES[t.difficulty]}",
-                lambda d: self._set("difficulty", cycle(DIFFICULTIES, t.difficulty, d)),
-                enabled=True,
-            ),
-            MenuItem(
-                lambda: f"Persönlichkeit: {PERSONALITIES[t.personality]}",
-                lambda d: self._set("personality", cycle(PERSONALITIES, t.personality, d)),
-            ),
-            MenuItem(
-                lambda: (
-                    "Lieblings-Superwaffe: "
-                    + (get_weapon(t.superweapon).name if t.superweapon else "keine")
+            supers = {"": "keine"} | {key: get_weapon(key).name for key in superweapons()}
+            widgets = [
+                TextInput("Name", "Enter: Namen eingeben", "name", get=lambda: t.name, set=rename),
+                Swatch(
+                    "Farbe",
+                    "",
+                    "color",
+                    colors=PALETTE,
+                    get=lambda: t.color,
+                    set=lambda v: self._set("color", v),
                 ),
-                lambda d: self._set("superweapon", cycle(supers, t.superweapon, d)),
-            ),
-            MenuItem(
-                lambda: f"Sprachpaket: {VOICES[t.voice]}",
-                lambda d: self._set("voice", cycle(VOICES, t.voice, d)),
-            ),
-            MenuItem(lambda: "Speichern", lambda _d: self._save(), COLOR_PRIMARY),
-            MenuItem(lambda: "Löschen", lambda _d: self._delete(), COLOR_ACCENT),
-            MenuItem(lambda: "Zurück", lambda _d: self.back(), COLOR_MUTED),
-        ]
+                Choice(
+                    "Steuerung",
+                    "",
+                    "controller",
+                    options=[("mensch", "Mensch"), ("ki", "KI")],
+                    get=lambda: "ki" if t.is_ai else "mensch",
+                    set=lambda v: self._set("controller", v),
+                ),
+                self._choice("KI-Stufe", "difficulty", DIFFICULTIES),
+                self._choice("Persönlichkeit", "personality", PERSONALITIES),
+                self._choice(
+                    "Lieblings-Superwaffe",
+                    "superweapon",
+                    supers,
+                    "Kann im Battle als Bonus dazukommen",
+                ),
+                self._choice("Sprachpaket", "voice", VOICES),
+                Button("Speichern", "", "save", span=200, primary=True, action=self._save),
+                Button("Löschen", "", "delete", span=180, action=self._delete),
+                Button("Zurück", "", "back", span=180, action=self.back),
+            ]
+        elif tab == "Würmer":
+            widgets = [Heading("Namen (leer = zufällig)")]
+            for index in range(MAX_WORMS):
+                worm = t.worms[index]
 
-    def _worm_items(self) -> list[MenuItem]:
-        t = self.team
-        while len(t.worms) < MAX_WORMS:
-            t.worms.append(WormProfile(""))
-        items = []
-        for index in range(MAX_WORMS):
-            worm = t.worms[index]
+                def rename_worm(value: str, worm: WormProfile = worm) -> None:
+                    worm.name = value[:16]
 
-            def rename(value: str, worm: WormProfile = worm) -> None:
-                worm.name = value[:16]
-
-            items.append(
-                MenuItem(
-                    lambda worm=worm, i=index: f"Wurm {i + 1}: {worm.name or '(zufällig)'}",
-                    lambda _d: None,
-                    text=rename,
-                    current_text=lambda worm=worm: worm.name,
+                widgets.append(
+                    TextInput(
+                        f"Wurm {index + 1}",
+                        "",
+                        f"worm{index}",
+                        get=lambda worm=worm: worm.name,
+                        set=rename_worm,
+                        max_length=16,
+                    )
                 )
-            )
-        items.append(MenuItem(lambda: "Namen würfeln", lambda _d: self._dice(), COLOR_PRIMARY))
-        return items
+            widgets.append(Button("Namen würfeln", "", "dice", primary=True, action=self._dice))
+        elif tab == "Aussehen":
+            widgets = [
+                self._choice("Fahne", "flag", FLAGS),
+                self._choice("Grabstein", "gravestone", self.gravestones),
+                self._choice("Siegestanz", "victory_dance", DANCES),
+                Heading("Hüte"),
+            ]
+            for index in range(4):
+                worm = t.worms[index]
+                widgets.append(
+                    Choice(
+                        f"Wurm {index + 1}",
+                        "",
+                        f"hat{index}",
+                        options=list(self.hats.items()),
+                        get=lambda worm=worm: worm.hat,
+                        set=lambda v, worm=worm: setattr(worm, "hat", v),
+                    )
+                )
+            widgets.append(Button("Alle Hüte wie Wurm 1", "", "samehats", action=self._same_hats))
+        else:
+            s = t.stats
+            favorite = get_weapon(s.favorite).name if s.favorite else "–"
+            widgets = [
+                Value("Spiele", text=str(s.games)),
+                Value("Siege", text=str(s.wins)),
+                Value("Kills", text=str(s.kills)),
+                Value("Tode", text=str(s.deaths)),
+                Value("Bester Zug", text=f"{s.best_shot} Schaden"),
+                Value("Lieblingswaffe", text=favorite),
+                Button("Zurück", "", "back", span=180, action=self.back),
+            ]
+        return widgets
 
     def _dice(self) -> None:
         names = list(DEFAULT_WORM_NAMES)
@@ -199,57 +260,16 @@ class TeamEditorScene(TabbedMenuScene):
         for worm, name in zip(self.team.worms, names, strict=False):
             worm.name = name
 
-    def _look_items(self) -> list[MenuItem]:
-        t = self.team
-        items = [
-            MenuItem(
-                lambda: f"Fahne: {FLAGS[t.flag]}",
-                lambda d: self._set("flag", cycle(FLAGS, t.flag, d)),
-            ),
-            MenuItem(
-                lambda: f"Grabstein: {GRAVESTONES[t.gravestone]}",
-                lambda d: self._set("gravestone", cycle(self.gravestones, t.gravestone, d)),
-            ),
-            MenuItem(
-                lambda: f"Siegestanz: {DANCES[t.victory_dance]}",
-                lambda d: self._set("victory_dance", cycle(DANCES, t.victory_dance, d)),
-            ),
-        ]
-        for index in range(4):
-            if index >= len(t.worms):
-                t.worms.append(WormProfile(""))
-            worm = t.worms[index]
-
-            def change(direction: int, worm: WormProfile = worm) -> None:
-                worm.hat = cycle(self.hats, worm.hat, direction)
-
-            items.append(
-                MenuItem(lambda worm=worm, i=index: f"Hut Wurm {i + 1}: {HATS[worm.hat]}", change)
-            )
-        items.append(MenuItem(lambda: "Alle Hüte wie Wurm 1", lambda _d: self._same_hats()))
-        return items
-
     def _same_hats(self) -> None:
         hat = self.team.worms[0].hat if self.team.worms else ""
         for worm in self.team.worms:
             worm.hat = hat
 
-    def _stats_items(self) -> list[MenuItem]:
-        s = self.team.stats
-        favorite = get_weapon(s.favorite).name if s.favorite else "-"
-        lines = [
-            f"Spiele: {s.games}",
-            f"Siege: {s.wins}",
-            f"Kills: {s.kills}",
-            f"Tode: {s.deaths}",
-            f"Bester Zug: {s.best_shot} Schaden",
-            f"Lieblingswaffe: {favorite}",
-        ]
-        return [MenuItem(lambda line=line: line, lambda _d: None) for line in lines]
-
     def _save(self) -> None:
         self.team.worms = [w for w in self.team.worms if w.name or w.hat] or self.team.worms[:1]
         save_team(self.team)
+        while len(self.team.worms) < MAX_WORMS:
+            self.team.worms.append(WormProfile(""))
         self.notify("Team gespeichert")
 
     def _delete(self) -> None:
@@ -258,14 +278,19 @@ class TeamEditorScene(TabbedMenuScene):
         else:
             self.notify("Mitgelieferte Teams können nicht gelöscht werden")
 
-    def draw(self, canvas: pygame.Surface) -> None:
-        super().draw(canvas)
+    def draw_extra(self, canvas: pygame.Surface) -> None:
+        """Preview: the first four worms with their hats, the flag and the gravestone."""
         t = self.team
-        x, y = canvas.get_width() - 150, 150
-        draw_flag(canvas, t.flag, pygame.Rect(x, y, 48, 32), t.color)
-        draw_gravestone(canvas, t.gravestone, (x + 90, y + 18), t.color)
-        for index, worm in enumerate(t.worms[:4]):
-            cx, cy = x + 10 + index * 32, y + 90
-            pygame.draw.circle(canvas, (255, 168, 176), (cx, cy), 8)
-            pygame.draw.circle(canvas, t.color, (cx, cy + 9), 3)
-            draw_hat(canvas, worm.hat, lambda dx, dy, cx=cx, cy=cy: (cx + dx, cy + dy), t.color)
+        panel = pygame.Rect(740, 150, 460, 300)
+        shade = pygame.Surface(panel.size, pygame.SRCALPHA)
+        pygame.draw.rect(shade, (*self.theme.panel, 215), shade.get_rect(), 0, 14)
+        canvas.blit(shade, panel)
+        name = fonts.styled(t.name, self.theme.item_face, 28, t.color)
+        canvas.blit(name, (panel.left + 24, panel.top + 18))
+        for index in range(4):
+            area = pygame.Rect(panel.left + 24 + index * 104, panel.top + 70, 96, 96)
+            draw_worm(canvas, area, t, index)
+            label = t.worms[index].name or "zufällig"
+            text = fonts.styled(label, self.theme.body_face, 16, self.theme.muted)
+            canvas.blit(text, text.get_rect(midtop=(area.centerx, area.bottom + 2)))
+        draw_badge(canvas, pygame.Rect(panel.left + 24, panel.top + 200, 220, 80), t)
