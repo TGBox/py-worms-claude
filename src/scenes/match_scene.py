@@ -623,7 +623,9 @@ class MatchScene(Scene):
             self.summary = (lines, left - dt) if left > dt else None
         if self.effects.hit_stop > 0:  # freeze a moment after big hits (presentation only)
             self.effects.hit_stop -= dt
-            self.effects.update(dt, self.match.world.terrain, self.match.world.water_level)
+            self.effects.update(
+                dt, self.match.world.terrain, self.match.world.water_level, self.match.world.wind
+            )
             return
         if self.slowmo > 0:  # kill-cam: the world runs slower for a moment
             self.slowmo = max(0.0, self.slowmo - dt)
@@ -652,7 +654,7 @@ class MatchScene(Scene):
                     lines = self.match.stats.previous_turn
                     self.summary = (lines[:6], SUMMARY_TIME) if lines else None
                 self._maybe_handover(event.team_index)
-        self.effects.update(dt, world.terrain, world.water_level)
+        self.effects.update(dt, world.terrain, world.water_level, world.wind)
         self.speech.update(dt)
         self._update_camera(dt)
 
