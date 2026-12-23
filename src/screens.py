@@ -121,6 +121,38 @@ def _game_over():  # type: ignore[no-untyped-def]
     return scene
 
 
+def _results():  # type: ignore[no-untyped-def]
+    """An AI match played for a while, then decided: the result cards (plan 3, 21.3)."""
+    from src.core.match import TeamConfig
+    from src.core.scheme import GameScheme
+    from src.maps import RANDOM_MAP
+    from src.scenes.match_scene import MatchScene
+    from src.scenes.result_scene import ResultScene
+    from src.settings import TEAM_COLORS, TEAM_NAMES
+
+    scheme = GameScheme()
+    scheme.worms.count = 3
+    scheme.turn.handover_time = 0.0
+    scheme.crates.chance = 0.0
+    configs = [TeamConfig(TEAM_NAMES[i], TEAM_COLORS[i], is_ai=True) for i in range(3)]
+    scene = MatchScene(configs, RANDOM_MAP, scheme, SEED)
+    for _ in range(2400):
+        scene.update(DT, (0, 0))
+        if scene.match.phase.value == "game_over":
+            break
+    for worm in scene.match.world.worms:
+        if worm.team_index != 0:
+            worm.hp, worm.alive = 0, False
+    scene.match.skip_turn()
+    for _ in range(600):
+        scene.update(DT, (0, 0))
+        if scene.match.phase.value == "game_over":
+            break
+    result = ResultScene(scene)
+    run(result, 3)
+    return result
+
+
 def _main_menu():  # type: ignore[no-untyped-def]
     from src.scenes.menu import MainMenuScene
 
@@ -236,6 +268,7 @@ def scenes() -> dict[str, Callable[[], object]]:
         "14_waffenmenue": _weapon_menu,
         "15_pause": _paused,
         "16_spielende": _game_over,
+        "16b_ergebnis": _results,
         "17_waffen_in_der_hand": _HeldWeapons,
     }
 
