@@ -2,7 +2,8 @@
 
 ## SemVer v2.4.0
 
-- 2026-12-23 (1ea741c): feat(screens): Team-Dialog, Waffentabelle, Tastenbelegung und Tutorial in der Galerie
+- 2026-12-23 (3e0b303): test(menus): Listen-Test auf die Baukasten-Zeilen umgestellt
+- 2026-12-23 (f7da32a): feat(screens): Team-Dialog, Waffentabelle, Tastenbelegung und Tutorial in der Galerie
 - 2026-12-23 (0dd59cc): test(menus): Bedienbarkeit aller Bildschirme, gleiche TeamConfigs, Teams per Karte und Dialog
 - 2026-12-23 (2d114a9): fix(native): Hauptmenü nennt den Grund, wenn der Rust-Kern fehlt oder veraltet ist
 - 2026-12-23 (39261fc): feat(editor): Werkzeugleiste und Statusleiste des Karten-Editors im neuen Stil
