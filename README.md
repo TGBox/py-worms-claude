@@ -72,6 +72,10 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 - **Waffe in der Hand**: gemaltes Icon, das dem Zielwinkel folgt, Ziehen und Wegstecken,
   Rückstoß und Mündungsfeuer. Ertrinkende Würmer strampeln mit Luftblasen, Tote verschwinden
   in einer Rauchwolke, bevor der Grabstein fällt
+- **Explosionen mit Wucht**: Feuerball, Druckwelle, Rauch, der mit dem Wind treibt, Funken,
+  Brandspuren am Kraterrand. Flugspuren je Geschoss (Rauch, Funken, Glitzer, Feuer), Staub beim
+  Abprallen. Wackeln und kurzes Einfrieren nach Explosionsgröße, gedämpft bei „Effekte
+  reduziert“
 - **Wurm-Kollision** (im Schema): Würmer gehen durcheinander hindurch, blockieren sich oder werden
   überkrochen (Standard). Wer auf einem Wurm landet, rutscht ab
 - KI läuft und springt zu besseren Schusspositionen

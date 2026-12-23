@@ -607,6 +607,55 @@ aus 17.
 - Effekte verändern die Simulation nicht (erweiterter Test).
 - Jede Geschossart hat eine gültige Spur.
 
+**Status: umgesetzt (2026-12-23).** Entscheidungslog:
+
+- **19.1 Pool:**
+  - Höchstens 500 Partikel und 60 Rauchwolken. Läuft der Pool über, fallen die ältesten
+    zuerst weg.
+  - Bei „Effekte aus“ entsteht gar kein Partikel und kein Rauch, auch kein Konfetti oder
+    Platscher.
+  - Weiche Kreise kommen aus einem Zwischenspeicher je 2-px-Stufe und Farbe (höchstens
+    512 Einträge). Pro Bild wird nur die Deckkraft gesetzt.
+- **19.2 Explosion:**
+  - Der Feuerball wächst 0,12 s und schrumpft 0,25 s. Er hat fünf orange Beulen, eine gelbe
+    Schicht und einen weißen Kern.
+  - Abweichung: Der Feuerball liegt über den fliegenden Erdbrocken, sonst sah er gesprenkelt
+    aus. Schadenszahlen und Texte bleiben ganz oben.
+  - Ab Radius 30 läuft eine Druckwelle von 1,0× auf 1,6× Radius. Sie startet am Rand des
+    Feuerballs, damit sie nicht als Umriss mit ihm zusammenfällt.
+  - 6–14 Rauchwolken treiben mit dem Wind (`Effects.update(..., wind)`), werden größer und
+    blasser. Dazu Funken als kurze Striche entlang der Flugrichtung, auch am Einschlag von
+    Gewehrkugeln.
+  - Die alten flachen Blitzkreise und grauen Rauchpunkte sind weg.
+- **19.3 Brandspuren:**
+  - `TerrainView.scorch` dunkelt einen 5 px breiten Ring um den Krater in der Textur ab, innen
+    um 45 %. Stahlträger bleiben unberührt.
+  - Das Logikraster ändert sich nicht (Test). Die Explosion meldet die Spur über eine Liste in
+    `Effects`, die `WorldRenderer` nach dem Abgleich des Terrains abarbeitet.
+- **19.4 Flugspuren:**
+  - `params.trail` (`smoke`, `spark`, `glitter`, `fire`, `none`), auch für Mods erlaubt. Ohne
+    Angabe gilt der Standard je Verhalten: Raketen rauchen, Waffen mit Zünder oder Abprall
+    ziehen keine Spur, verrückte Waffen glitzern.
+  - Ausnahmen stehen in `src/render/trails.py`: Dynamit sprüht Funken, Molotow, Napalm und
+    Meteore brennen, Kühlschränke, Bogen und Haftmine ziehen keine Spur.
+  - Abweichung: Die Standards stehen im Renderer statt als Parameter im Katalog. So bleiben die
+    Waffendaten und alles, was davon abhängt, unverändert.
+  - Tiere sind Akteure, keine Geschosse, und bekommen keine Spur.
+  - Staub beim Abprallen erkennt der Renderer daran, dass ein Geschoss vom Fallen ins Steigen
+    wechselt. Dafür gibt es kein neues Kernereignis, sonst müsste der Rust-Kern es ebenfalls
+    melden.
+  - Mündungsfeuer kam schon mit 18.4.
+- **19.5 Wackeln:**
+  - Explosionen wackeln nach Schaden und zusätzlich nach Radius, höchstens 8 px.
+  - Ab Radius 45 friert das Bild 30–80 ms ein, nur bei vollen Effekten. Bei „reduziert“ wackelt
+    es weniger und friert nie ein.
+  - Ein Test zeigt: Bei gleichem Tick ist die Welt mit allen drei Effektstufen gleich.
+- **Galerie:** neu `13b_explosion_klein`, `13c_explosion_gross`, `13d_luftschlag`,
+  `13e_rauch` (1 s nach der Explosion, mit Brandspur).
+- **Abnahme:**
+  - `bench --scenario luftschlag --render`: Bild p95 3,85 ms, Grafik p95 3,11 ms.
+  - Standard 4 × 4: Grafik p95 1,56 ms.
+
 ---
 
 ### Phase 20 – Menüs im neuen Stil (v2.5) · L
