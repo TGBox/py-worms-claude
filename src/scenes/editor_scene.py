@@ -37,6 +37,7 @@ from src.settings import (
     TEAM_NAMES,
 )
 from src.ui.items import ItemsScene
+from src.ui.theme import THEME
 
 TOOLS = (
     ("pinsel", "Pinsel"),
@@ -402,36 +403,51 @@ class EditorScene(Scene):
                 pygame.draw.lines(canvas, COLOR_PRIMARY, False, points, 1)
 
     def _draw_toolbar(self, canvas: pygame.Surface) -> None:
-        pygame.draw.rect(canvas, (24, 28, 40), (0, 0, SCREEN_WIDTH, TOOLBAR))
+        """Tool bar on top and status bar below in the style of the menus (plan 3, 20.6)."""
+        t = THEME
+        bar = pygame.Surface((SCREEN_WIDTH, TOOLBAR), pygame.SRCALPHA)
+        bar.fill((*t.panel, 235))
+        canvas.blit(bar, (0, 0))
+        pygame.draw.line(canvas, t.field_edge, (0, TOOLBAR - 1), (SCREEN_WIDTH, TOOLBAR - 1))
         self.tool_rects = []
-        x = 8
+        x = 10
         for index, (key, label) in enumerate(TOOLS):
             text = f"{(index + 1) % 10} {label}"
             if key == "objekt":
                 text += f": {OBJECT_NAMES[self.object_kind]}"
             if key == "start":
                 text += f": {'frei' if self.team < 0 else TEAM_NAMES[self.team % len(TEAM_NAMES)]}"
-            surface = fonts.text(text, 18, COLOR_PRIMARY if key == self.tool else COLOR_TEXT)
-            rect = pygame.Rect(x - 4, 4, surface.get_width() + 8, TOOLBAR - 8)
-            if key == self.tool:
-                pygame.draw.rect(canvas, (44, 56, 80), rect, border_radius=4)
-            canvas.blit(surface, (x, 9))
+            active = key == self.tool
+            surface = fonts.styled(text, t.body_face, 17, t.focus if active else t.text)
+            rect = pygame.Rect(x - 6, 5, surface.get_width() + 12, TOOLBAR - 10)
+            if active:
+                pygame.draw.rect(canvas, t.field, rect, 0, 12)
+                pygame.draw.rect(canvas, t.accent, rect, 2, 12)
+            canvas.blit(surface, surface.get_rect(midleft=(x, rect.centery)))
             self.tool_rects.append((key, rect))
-            x += surface.get_width() + 14
+            x += surface.get_width() + 16
+        status_bar = pygame.Surface((SCREEN_WIDTH, 56), pygame.SRCALPHA)
+        status_bar.fill((*t.panel, 220))
+        canvas.blit(status_bar, (0, SCREEN_HEIGHT - 56))
         status = (
-            f"{self.data.name} · Thema {self.data.theme} · Größe {self.size} · Zoom {self.zoom:g}x"
+            f"{self.data.name}  ·  Thema {self.data.theme}  ·  Größe {self.size}  ·  "
+            f"Zoom {self.zoom:g}×"
         )
-        canvas.blit(fonts.text(status, 18, COLOR_MUTED), (8, SCREEN_HEIGHT - 48))
-        canvas.blit(fonts.text(HELP, 16, COLOR_MUTED), (8, SCREEN_HEIGHT - 26))
+        canvas.blit(fonts.styled(status, t.item_face, 19, t.focus), (12, SCREEN_HEIGHT - 52))
+        canvas.blit(fonts.styled(HELP, t.body_face, 15, t.muted), (12, SCREEN_HEIGHT - 26))
         if self.message_time > 0:
-            note = fonts.outlined(self.message, 24, COLOR_TEXT)
-            canvas.blit(note, note.get_rect(midtop=(SCREEN_WIDTH // 2, TOOLBAR + 10)))
+            note = fonts.styled(self.message, t.item_face, 22, t.focus)
+            box = note.get_rect(midtop=(SCREEN_WIDTH // 2, TOOLBAR + 12)).inflate(28, 12)
+            pygame.draw.rect(canvas, t.panel, box, 0, 10)
+            canvas.blit(note, note.get_rect(center=box.center))
         if self.naming is not None:
-            box = pygame.Rect(SCREEN_WIDTH // 2 - 300, SCREEN_HEIGHT // 2 - 40, 600, 80)
-            pygame.draw.rect(canvas, (24, 28, 40), box, border_radius=8)
-            pygame.draw.rect(canvas, COLOR_PRIMARY, box, 2, border_radius=8)
-            prompt = fonts.text(f"Name: {self.naming}_", 28, COLOR_TEXT)
-            canvas.blit(prompt, prompt.get_rect(center=box.center))
+            box = pygame.Rect(SCREEN_WIDTH // 2 - 300, SCREEN_HEIGHT // 2 - 50, 600, 100)
+            pygame.draw.rect(canvas, t.panel, box, 0, 14)
+            pygame.draw.rect(canvas, t.field_edge, box, 2, 14)
+            title = fonts.styled("Name der Karte", "menu-medium", 17, t.heading)
+            canvas.blit(title, (box.left + 24, box.top + 14))
+            prompt = fonts.styled(f"{self.naming}_", t.item_face, 28, t.focus)
+            canvas.blit(prompt, (box.left + 24, box.top + 44))
 
 
 class EditorMenuScene(ItemsScene):
