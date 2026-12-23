@@ -2,7 +2,8 @@
 
 ## SemVer v2.5.0
 
-- 2026-12-23 (f74924e): feat(ergebnis): Ergebnisbildschirm mit Teamkarten, Wurm der Partie, Erfolgen und Revanche
+- 2026-12-23 (7233da4): feat(lan): Revanche durch den Gastgeber in einer neuen Lobby mit denselben Teams
+- 2026-12-23 (f0b9d89): feat(ergebnis): Ergebnisbildschirm mit Teamkarten, Wurm der Partie, Erfolgen und Revanche
 - 2026-12-23 (e9eeb69): feat(stats): Schaden je Wurm und Waffe, Ertrunkene und Eigentore pro Team für die Ergebniskarten
 - 2026-12-23 (ef69dd3): feat(pause): Pausenmenü als Panel über der unscharfen Welt, Schnelloptionen und Rückfrage beim Verlassen
 - 2026-12-23 (ef5417a): feat(hud): Zugzeit-Ring, Teamleisten mit Wurmpunkten, Wind mit Partikeln, Siegerbanner, Hilfe nur am Anfang

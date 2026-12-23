@@ -204,26 +204,25 @@ class LanMenuScene(ItemsScene):
             [HOST_ID] * len(configs),
             __version__,
         )
-        try:
-            server = transport.listen(GAME_PORT)
-        except OSError as error:
-            self.notify(
-                f"Spiel kann nicht eröffnet werden (Port {GAME_PORT}): {error.strerror or error}"
-            )
+        lobby = open_host_lobby(self.settings["name"], setup, state.scheme_name)
+        if isinstance(lobby, str):
+            self.notify(lobby)
             return
-        host = HostEndpoint(
-            self.settings["name"],
-            __version__,
-            mods.fingerprint(),
-            setup,
-            state.scheme_name,
-            server=server,
-        )
         self.listener.close()
-        self.next_scene = HostLobbyScene(host)
+        self.next_scene = lobby
 
 
 # ---------------------------------------------------------------------- lobbies
+def open_host_lobby(name: str, setup: RemoteGame, scheme_name: str) -> "HostLobbyScene | str":
+    """Open the game port and the host's lobby; a German error text if the port is taken."""
+    try:
+        server = transport.listen(GAME_PORT)
+    except OSError as error:
+        return f"Spiel kann nicht eröffnet werden (Port {GAME_PORT}): {error.strerror or error}"
+    host = HostEndpoint(name, __version__, mods.fingerprint(), setup, scheme_name, server=server)
+    return HostLobbyScene(host)
+
+
 def team_line(team: dict, owner_name: str) -> str:
     if team["is_ai"]:
         return f"{team['name']}: Computer"
@@ -516,6 +515,39 @@ class NetMatchScene(MatchScene):
         if self.announcer is not None:
             self.announcer.close()
         self.next_scene = LanMenuScene()
+
+    can_replay = False
+
+    @property
+    def rematch_available(self) -> bool:  # type: ignore[override]
+        return isinstance(self.endpoint, HostEndpoint)
+
+    @property
+    def rematch_note(self) -> str:
+        if isinstance(self.endpoint, HostEndpoint):
+            return "Neue Lobby mit denselben Teams, neue Karte"
+        return "Eine Revanche startet der Gastgeber"
+
+    def rematch(self) -> Scene | None:
+        """Host only: a new lobby with the same teams and rules and a new seed (21.5)."""
+        if not isinstance(self.endpoint, HostEndpoint):
+            return None
+        game = self.session.game
+        teams = game.configs()
+        setup = RemoteGame.new(
+            int.from_bytes(os.urandom(3), "big") % 1_000_000,
+            game.map_name,
+            game.game_scheme(),
+            teams,
+            [HOST_ID] * len(teams),
+            __version__,
+        )
+        name, scheme_name = self.endpoint.name, self.endpoint.scheme_name
+        self.endpoint.close()
+        if self.announcer is not None:
+            self.announcer.close()
+        lobby = open_host_lobby(name, setup, scheme_name)
+        return LanMenuScene(lobby) if isinstance(lobby, str) else lobby
 
     def save_turn_file(self) -> Path:
         game = self.session.game
