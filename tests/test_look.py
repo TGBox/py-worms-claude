@@ -1056,3 +1056,81 @@ def test_turn_ring_teams_by_health_and_help_only_at_the_start() -> None:
     first.worms[0].hp = 10
     scene.draw(canvas)  # the weaker team is listed second; drawing works at every phase
     assert max(scene.match.teams, key=lambda t: t.total_hp) is second
+
+
+# ------------------------------------------------------------------ end of the match (phase 21)
+def finished_match():  # type: ignore[no-untyped-def]
+    from src.core.events import Damage, WeaponFired
+
+    scene = match_scene(seed=17)
+    match = scene.match
+    red, blue = match.teams
+    shooter, victim = red.worms[0], blue.worms[0]
+    bus = match.world.bus
+    bus.emit(WeaponFired(shooter, "bazooka"))
+    bus.emit(Damage(victim, 40, victim.x, victim.y, "bazooka", shooter))
+    bus.emit(Damage(red.worms[1], 7, 0, 0, "grenade", shooter))  # own goal
+    for worm in blue.worms:
+        worm.hp, worm.alive = 0, False
+    match.skip_turn()
+    for _ in range(900):
+        scene.update(1 / 30, (0, 0))
+        if match.phase.value == "game_over":
+            break
+    assert match.phase.value == "game_over"
+    return scene
+
+
+def test_result_cards_show_the_match_statistics() -> None:
+    from src.scenes.result_scene import ResultScene, team_lines
+
+    pygame.init()
+    scene = finished_match()
+    stats = scene.match.stats
+    red = stats.team(0)
+    lines = team_lines(scene, 0)
+    assert lines[0] == f"Schaden verteilt {red.damage_dealt}  ·  erhalten {red.damage_taken}"
+    assert red.damage_dealt >= 40 and red.friendly_fire >= 7
+    assert lines[2] == "Beste Waffe: Bazooka"
+    assert any(line.startswith("Eigentore: ") for line in lines)
+    team, name, damage = stats.worm_of_the_match()
+    assert team == 0 and damage >= 40 and name == scene.match.teams[0].worms[0].name
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0))
+    result = scene.next_scene
+    assert isinstance(result, ResultScene)
+    canvas = pygame.Surface((1280, 720))
+    result.update(1 / 30, (0, 0))
+    result.draw(canvas)
+    assert result.form.focused.key == "rematch"
+    result.form.focus_key("menu")
+    result.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0))
+    assert type(result.next_scene).__name__ == "MainMenuScene"
+
+
+def test_rematch_keeps_teams_and_rules_with_a_new_seed_quickly() -> None:
+    import time
+
+    from src.scenes.match_scene import MatchScene
+    from src.scenes.result_scene import ResultScene
+
+    pygame.init()
+    scene = finished_match()
+    result = ResultScene(scene)
+    result.ensure_built()
+    start = time.perf_counter()
+    result.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0))
+    elapsed = time.perf_counter() - start
+    again = result.next_scene
+    assert isinstance(again, MatchScene) and elapsed < 1.0
+    assert [t.name for t in again.match.teams] == [t.name for t in scene.match.teams]
+    assert [t.color for t in again.match.teams] == [t.color for t in scene.match.teams]
+    assert again.match.scheme.worms.count == scene.match.scheme.worms.count
+    assert again.seed != scene.seed and again.match.phase.value != "game_over"
+
+
+def test_daily_and_mission_scenes_offer_no_rematch() -> None:
+    from src.scenes.daily_scene import DailyMatchScene
+    from src.scenes.mission_scenes import MissionMatchScene
+
+    assert DailyMatchScene.rematch_available is False
+    assert MissionMatchScene.results_screen is False
