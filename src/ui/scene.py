@@ -5,6 +5,9 @@ title and the footer. `UiScene` adds a form of widgets, tabs, the gliding reticl
 usual keys (arrows, Enter, Esc, Tab).
 """
 
+import dataclasses
+from collections.abc import Callable
+
 import pygame
 
 from src.controls import Action, get_controls
@@ -15,8 +18,9 @@ from src.scenes.base import Scene
 from src.ui import backdrop
 from src.ui.cursor import GlideCursor
 from src.ui.theme import THEME, Theme
-from src.ui.widgets import Form, Widget
+from src.ui.widgets import Card, Form, Widget
 
+DIALOG_WIDTH = 540
 PANEL_SOLID = 640
 PANEL_FADE = 340
 TITLE_SIZE = 46
@@ -114,6 +118,9 @@ class UiScene(Scene):
         self.message = ""
         self.message_time = 0.0
         self._built = False  # built on first use: subclasses set their state after super()
+        self.dialog: Form | None = None  # a small window over the screen (details, questions)
+        self.dialog_title = ""
+        self._dialog_build: Callable[[], list[Widget]] | None = None
 
     # ---------------------------------------------------------------- content
     def build(self) -> list[Widget]:
@@ -122,6 +129,32 @@ class UiScene(Scene):
     def rebuild(self) -> None:
         self._built = True
         self.form.set(self.build())
+        if self.dialog is not None and self._dialog_build is not None:
+            self.dialog.set(self._dialog_build())
+
+    # ---------------------------------------------------------------- dialog
+    def open_dialog(self, title: str, build: Callable[[], list[Widget]]) -> None:
+        """Show a small window with its own widgets; ESC or `close_dialog` closes it."""
+        panel = self.dialog_rect()
+        theme = dataclasses.replace(self.theme, left=panel.left + 52, column=panel.width - 76)
+        self.dialog = Form(theme)
+        self.dialog_title = title
+        self._dialog_build = build
+        self.dialog.set(build())
+
+    def close_dialog(self) -> None:
+        self.dialog = None
+        self._dialog_build = None
+        self.rebuild()
+
+    def dialog_rect(self) -> pygame.Rect:
+        height = 480
+        if self.dialog is not None:  # as tall as its rows (side-by-side buttons share one)
+            widgets = self.dialog.widgets
+            rows = sum(w.height for w in widgets if not w.span)
+            rows += max((w.height for w in widgets if w.span), default=0)
+            height = min(520, 104 + rows)
+        return pygame.Rect(640 - DIALOG_WIDTH // 2, 360 - height // 2, DIALOG_WIDTH, height)
 
     def ensure_built(self) -> None:
         if not self._built:
@@ -144,7 +177,11 @@ class UiScene(Scene):
     # ---------------------------------------------------------------- input
     def handle_event(self, event: pygame.event.Event) -> None:
         self.ensure_built()
-        form = self.form
+        form = self.dialog or self.form
+        closing = event.type == pygame.KEYDOWN and get_controls().matches(Action.BACK, event.key)
+        if self.dialog is not None and form.editing is None and closing:
+            self.close_dialog()
+            return
         if event.type == pygame.KEYDOWN and form.editing is not None:
             form.type(event)
             self.after_change()
@@ -156,7 +193,7 @@ class UiScene(Scene):
             if form._dragging is not None:
                 self.after_change()
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button in (1, 3):
-            for index, rect in enumerate(self.tab_rects):
+            for index, rect in enumerate(self.tab_rects if self.dialog is None else ()):
                 if rect.collidepoint(event.pos):
                     self.switch_tab(index)
                     return
@@ -169,7 +206,8 @@ class UiScene(Scene):
 
     def _key(self, key: int) -> None:
         controls = get_controls()
-        if key == pygame.K_TAB and self.tabs:
+        form = self.dialog or self.form
+        if key == pygame.K_TAB and self.tabs and self.dialog is None:
             shift = pygame.key.get_mods() & pygame.KMOD_SHIFT
             self.switch_tab(self.tab + (-1 if shift else 1))
             return
@@ -184,7 +222,7 @@ class UiScene(Scene):
             (Action.CONFIRM, "confirm"),
         ):
             if controls.matches(action, key):
-                if self.form.key(name):
+                if form.key(name):
                     self.after_change()
                 return
         self.extra_key(key)
@@ -213,17 +251,44 @@ class UiScene(Scene):
         message = self.message if self.message_time > 0 else ""
         bottom = draw_footer(canvas, self.footer, hint, message, theme)
         self.form.layout(pygame.Rect(theme.left - 40, top, theme.column + 40, bottom - top - 12))
+        self.draw_under(canvas)
         self.form.draw(canvas)
         if self.form.scrolled_up:
             draw_more(canvas, theme.left, top - 14, up=True)
         if self.form.scrolled_down:
             draw_more(canvas, theme.left, bottom - 10, up=False)
         target = None
-        if focused is not None and self.form.visible(focused):
-            target = (theme.left - 24, focused.rect.centery)
-        self.cursor.aim(target)
-        self.cursor.draw(canvas)
+        if focused is not None and self.form.visible(focused) and not isinstance(focused, Card):
+            target = (focused.rect.left + 16, focused.rect.centery)
+        if self.dialog is None:
+            self.cursor.aim(target)
+            self.cursor.draw(canvas)
         self.draw_extra(canvas)
+        if self.dialog is not None:
+            self.draw_dialog(canvas)
+
+    def draw_dialog(self, canvas: pygame.Surface) -> None:
+        dialog = self.dialog
+        assert dialog is not None
+        theme = dialog.theme
+        veil = pygame.Surface(canvas.get_size(), pygame.SRCALPHA)
+        veil.fill((6, 9, 18, 170))
+        canvas.blit(veil, (0, 0))
+        panel = self.dialog_rect()
+        pygame.draw.rect(canvas, self.theme.panel, panel, 0, 14)
+        pygame.draw.rect(canvas, self.theme.field_edge, panel, 2, 14)
+        title = fonts.styled(self.dialog_title, theme.item_face, 30, theme.focus)
+        canvas.blit(title, (panel.left + 24, panel.top + 18))
+        area = pygame.Rect(panel.left + 12, panel.top + 70, panel.width - 24, panel.height - 86)
+        dialog.layout(area)
+        dialog.draw(canvas)
+        focused = dialog.focused
+        if focused is not None and focused.hint:
+            hint = fonts.styled(focused.hint, theme.body_face, 17, theme.accent)
+            canvas.blit(hint, (panel.left + 24, panel.bottom + 10))
+
+    def draw_under(self, canvas: pygame.Surface) -> None:
+        """Panels behind the widgets (after layout, so widget rects are known)."""
 
     def draw_extra(self, canvas: pygame.Surface) -> None:
         """Anything a screen shows next to the column (previews, pictures)."""
