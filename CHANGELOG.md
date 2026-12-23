@@ -2,7 +2,8 @@
 
 ## SemVer v2.4.0
 
-- 2026-12-23 (3e0b303): test(menus): Listen-Test auf die Baukasten-Zeilen umgestellt
+- 2026-12-23 (01f860c): docs: Entscheidungslog Phase 20, ADR-0017 ergänzt, Breitbild-Phase vorgemerkt
+- 2026-12-23 (bbb07ea): test(menus): Listen-Test auf die Baukasten-Zeilen umgestellt
 - 2026-12-23 (f7da32a): feat(screens): Team-Dialog, Waffentabelle, Tastenbelegung und Tutorial in der Galerie
 - 2026-12-23 (0dd59cc): test(menus): Bedienbarkeit aller Bildschirme, gleiche TeamConfigs, Teams per Karte und Dialog
 - 2026-12-23 (2d114a9): fix(native): Hauptmenü nennt den Grund, wenn der Rust-Kern fehlt oder veraltet ist

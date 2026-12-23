@@ -680,6 +680,72 @@ aus 17.
 - Pro Bildschirm Navigation zu jedem Bedienelement und Auslösen.
 - Battle-Setup erzeugt dieselben `TeamConfig`s wie vorher (Vergleichstest).
 
+**Status: umgesetzt (2026-12-23).** Entscheidungslog (ADR-0017, ergänzt):
+
+- **Baukasten erweitert:**
+  - Widgets mit `span` stehen nebeneinander, bis die Spalte voll ist (Karten, Knopfreihen).
+  - `side=1` setzt ein Widget in eine zweite Spalte (`Form.second`).
+  - Neue Widgets: `Card` (Kachel mit Farbstreifen, Zeilen und Bild), `Picture`, `Value`,
+    `Swatch` (Farbwahl), `Stepper` (Tabellenzelle).
+  - `UiScene.open_dialog` öffnet ein kleines Fenster über dem Bildschirm, ESC schließt es.
+  - Eine laufende Texteingabe übersteht das Neuaufbauen des Bildschirms.
+  - Kacheln und Zellen zeichnen ihren Fokus selbst, ohne Fadenkreuz daneben.
+- **20.1 Battle einrichten:**
+  - Links stehen die Teamkarten (Steuerung, Leben, Zeit, Bonus, Wurm mit Hut). Dazu die Kachel
+    „+ Team“ und die Regeln (Schema, Würmer, Schema bearbeiten), unten „Zurück“ und
+    „Spiel starten“.
+  - Enter auf einer Karte öffnet den Dialog mit Team, Steuerung, Gesundheit, Zugzeit,
+    Bonus-Superwaffe und „Team entfernen“.
+  - Rechts steht die Karte: Die Vorschau ist immer zu sehen, darunter Karte, „Neu würfeln“,
+    „Seed festhalten“, Karten-Code und „Code kopieren“.
+  - Beim Öffnen wird ein Seed gezogen, wenn er nicht festgehalten ist. So zeigt die Vorschau
+    genau die Karte, auf der gespielt wird, und jede Partie bekommt trotzdem eine neue Karte.
+    Ein eingegebener Code hält den Seed fest.
+  - `config()` ist unverändert, ein Vergleichstest prüft das.
+  - Abweichung: höchstens 4 Teams statt 2–8, wie bisher im Setup.
+  - Abweichung: Die Steuerungshilfe des Spiels steht nicht mehr in der Fußzeile; sie steht im
+    Spiel (H).
+- **20.2 Teams:**
+  - Alle Teams als Karten mit „+ Neues Team“.
+  - Der Editor hat Reiter und eine Vorschau: vier Würmer mit Hut und Namen, Fahne und Grabstein.
+- **20.3 Schema-Editor:**
+  - Reiter je Gruppe. Schieber, Auswahl und Schalter kommen aus den Feld-Metadaten, Listen
+    (Party-Regeln) werden zu Schaltern.
+  - Die Waffen stehen als Tabelle mit vier Zellen je Waffe. Links/Rechts ändert eine Zelle,
+    Q/E wechselt die Spalte.
+  - Lange Namen kürzen den Schieber, statt ihn zu überdecken.
+- **20.4 Listen-Bildschirme:**
+  - `ItemsScene` zeigt die bisherigen `MenuItem`-Listen als Baukasten-Zeilen: Name links, Wert
+    rechts, Fadenkreuz, geometrischer Fokus. Das gilt für das LAN-Menü, beide Lobbys,
+    Fernpartien, die Tägliche Herausforderung, das Karten-Menü, Briefing und Ergebnis.
+  - Die Zeilen werden jedes Bild neu aufgebaut, damit gefundene Spiele und Mitspieler aktuell
+    bleiben.
+  - Mods stehen als Schalter, ihre Waffen oder Fehler darunter.
+  - Abweichung: Die LAN-Spiele und Lobbys sind Zeilen, keine Karten. Die Logik und ihre Tests
+    bleiben dadurch unverändert.
+- **20.5 Kampagne:**
+  - Jedes Kapitel ist ein Pfad aus Missionsscheiben in Medaillenfarbe, der Boss ist größer.
+  - Rechts steht ein Panel mit Titel, Medaille, Briefing und den Freischaltungen.
+  - Das Tutorial zeigt „offen“ oder „erledigt“ als Wert.
+- **20.6 Tastenbelegung:**
+  - Tabelle in vier Gruppen (Bewegen, Zielen und Waffen, Kamera, Spiel). Tasten stehen in
+    Kästchen.
+  - Doppelt belegte Tasten sind rot und nennen im Hinweis die andere Aktion. Die Meldung nach
+    dem Belegen sagt es ebenfalls.
+- **20.6 Karten-Editor:**
+  - Werkzeugleiste und Statusleiste in den Farben und Schriften der Menüs, aktive Werkzeuge
+    als Pille. Auch der Namensdialog ist neu gestaltet.
+  - Abweichung: keine Seitenleiste, damit die Zeichenfläche die volle Breite behält.
+- **Nebenbei:** Das Hauptmenü nennt jetzt den Grund, wenn der Rust-Kern nicht läuft, etwa
+  „Python (Rust-Kern veraltet: uv run build-native)“. Vorher fiel das Spiel still auf Python
+  zurück, auch bei einer DLL aus der Zeit vor Kernel-Version 6.
+- **Abnahme:**
+  - Nur noch das Hauptmenü nutzt `ListMenuScene`; es ist das Vorbild des Stils. Ein Test prüft
+    das über alle Szenenklassen.
+  - Ein Test geht für zehn Bildschirme (jeder Reiter) von jedem Bedienelement aus in alle vier
+    Richtungen und erreicht alle. Die Maus findet jedes sichtbare Element.
+  - Das Gamepad schickt Tasten und ist damit abgedeckt.
+
 ---
 
 ### Phase 21 – HUD, Pause und Spielende (v2.6) · M
@@ -714,6 +780,7 @@ aus 17.
 | 2.4 | Effekte | Explosionen mit Wucht |
 | 2.5 | Menüs | Alle Bildschirme einheitlich, Battle-Setup auf einen Blick |
 | 2.6 | HUD und Spielende | Lesbares HUD, Ergebnisbildschirm mit Revanche |
+| 2.7 | Breitbild (neu, Wunsch 2026-12-23) | Auflösung und Seitenverhältnis wählbar, kein Letterboxing auf 21:9 |
 
 ### C.3 Entscheidungen zu den offenen Fragen (2026-12-22)
 
