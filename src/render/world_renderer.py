@@ -16,6 +16,7 @@ from src.render.camera import Camera
 from src.render.effects import Effects
 from src.render.terrain_view import TerrainView
 from src.render.themes import theme
+from src.render.trails import trail_of
 from src.render.weapon_icons import draw_weapon
 from src.render.worm_animator import WormAnimator
 from src.settings import COLOR_TEXT
@@ -123,6 +124,9 @@ class WorldRenderer:
         )
 
         self.terrain_view.sync()
+        for x, y, radius in effects.scorches:
+            self.terrain_view.scorch(x, y, radius)
+        effects.scorches.clear()
         canvas.blit(self.terrain_view.surface, (-round(camera.x), -round(camera.y)))
         self._draw_chunks(canvas, camera)
 
@@ -143,8 +147,11 @@ class WorldRenderer:
                     for dx in (-3, 3):
                         pygame.draw.circle(canvas, (90, 200, 80), (fx + dx, fy), 3)
                         pygame.draw.circle(canvas, (20, 20, 20), (fx + dx, fy), 1)
+        speeds = {}
         for projectile in world.projectiles:
+            self._watch_bounce(effects, projectile, speeds)
             self._draw_projectile(canvas, camera, effects, projectile)
+        self._fall_speeds = speeds
         for actor in world.actors:
             draw_actor(canvas, camera, actor, self.time)
         self._draw_fires(canvas, camera)
@@ -164,6 +171,13 @@ class WorldRenderer:
                 self._draw_label(canvas, camera, worm)
         self._draw_aim_overlay(canvas, camera)
 
+    def _watch_bounce(self, effects: Effects, p: Projectile, speeds: dict[int, float]) -> None:
+        """A bouncing grenade kicks up dust where it turns from falling to rising (19.4)."""
+        before = getattr(self, "_fall_speeds", {}).get(id(p))
+        if p.bounce is not None and before is not None and before > 60 and p.vy < -10:
+            effects.dust(p.x, p.y + 3, 3)
+        speeds[id(p)] = p.vy
+
     def _draw_projectile(
         self, canvas: pygame.Surface, camera: Camera, effects: Effects, p: Projectile
     ) -> None:
@@ -172,7 +186,7 @@ class WorldRenderer:
         if key == "meteor":
             pygame.draw.circle(canvas, (255, 150, 60), (sx, sy), 6)
             pygame.draw.circle(canvas, (120, 60, 30), (sx, sy), 4)
-            effects.smoke_trail(p.x, p.y - 6)
+            effects.trail("fire", p.x, p.y - 6, p.vx, p.vy)
             return
         if key.endswith(":child"):
             color = (250, 214, 60) if key.startswith("banana") else (70, 70, 80)
@@ -186,11 +200,11 @@ class WorldRenderer:
                 pygame.draw.circle(canvas, (200, 200, 210), (sx, sy), 2)
             else:
                 draw_weapon(canvas, key, (sx - 5, sy), 0.0, 1.0)
-                if key in ("molotov", "napalm") and effects.level > 0:
-                    effects.smoke_trail(p.x, p.y - 4)
+                effects.trail(trail_of(key), p.x, p.y - 4, p.vx, p.vy)
             return
         if p.fuse is not None:  # thrown or placed explosives with a visible countdown
             draw_weapon(canvas, key, (sx - 5, sy), 0.0, 1.0)
+            effects.trail(trail_of(key), p.x + 3, p.y - 8, p.vx, p.vy)
             label = fonts.outlined(str(max(1, math.ceil(p.fuse))), 18, COLOR_TEXT)
             canvas.blit(label, label.get_rect(center=(sx, sy - 14)))
             return
@@ -200,7 +214,7 @@ class WorldRenderer:
         pygame.draw.line(canvas, body, tail, (sx, sy), 6 if key == "mortar" else 5)
         tip = (90, 170, 255) if key == "homing" else (220, 60, 50)
         pygame.draw.circle(canvas, tip, (sx, sy), 3)
-        effects.smoke_trail(p.x - math.cos(angle) * 8, p.y)
+        effects.trail(trail_of(key), p.x - math.cos(angle) * 8, p.y, p.vx, p.vy)
 
     def _draw_object(self, canvas: pygame.Surface, camera: Camera, obj: MapObject) -> None:
         sx, sy = camera.to_screen(obj.x, obj.y)
