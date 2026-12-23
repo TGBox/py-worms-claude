@@ -111,6 +111,9 @@ class WorldRenderer:
         """
         self.time += dt
         self.animator.update(dt)
+        for x, y, amount in self.animator.dust:
+            effects.dust(x, y, amount)
+        self.animator.dust.clear()
         world = self.match.world
         self.view_width, self.view_height = canvas.get_size()
         canvas.blit(self._sky_for(canvas.get_size()), (0, 0))
