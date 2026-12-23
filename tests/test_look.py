@@ -242,9 +242,11 @@ def test_list_menus_keep_their_logic_in_the_new_look() -> None:
     scene = LanMenuScene()
     scene.update(1 / 30, (0, 0))
     scene.draw(canvas)
-    assert scene.item_rects and all(rect.left < 100 for _, rect in scene.item_rects)
-    _index, rect = scene.item_rects[1]
-    scene.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=rect.center, rel=(0, 0)))
+    rows = scene.form.widgets
+    assert rows and all(row.rect.left < 100 for row in rows)
+    scene.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=rows[1].rect.center, rel=(0, 0)))
+    assert scene.selected == 1  # the old list API still works
+    assert scene.items()[1].label() == "Spiel eröffnen"
     scene.listener.close()
 
 
