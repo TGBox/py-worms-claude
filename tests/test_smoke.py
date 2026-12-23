@@ -177,7 +177,7 @@ def test_human_turn_inputs_on_every_map(map_name: str) -> None:
     post(pygame.KEYDOWN, key=pygame.K_SPACE)
     for _ in range(30):
         game.step(DT)
-    assert any(e.kind == "flash" for e in scene.effects.timed) or match.turn_number >= 3
+    assert any(e.kind == "fireball" for e in scene.effects.timed) or match.turn_number >= 3
 
 
 def test_ai_versus_ai_match_runs_to_the_end() -> None:
@@ -194,7 +194,11 @@ def test_ai_versus_ai_match_runs_to_the_end() -> None:
             break
     assert match.phase == Phase.GAME_OVER
     game.draw()
-    post(pygame.KEYDOWN, key=pygame.K_RETURN)
+    post(pygame.KEYDOWN, key=pygame.K_RETURN)  # the result cards ...
+    game.step(DT)
+    game.step(DT)
+    assert type(game.scene).__name__ == "ResultScene"
+    post(pygame.KEYDOWN, key=pygame.K_ESCAPE)  # ... and back to the menu
     game.step(DT)
     game.step(DT)
     assert isinstance(game.scene, MainMenuScene)
