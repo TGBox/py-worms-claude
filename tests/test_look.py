@@ -688,3 +688,115 @@ def test_animations_do_not_change_the_simulation() -> None:
                 scene.draw(canvas)
         results.append(state_crc(scene.match))
     assert results[0] == results[1]
+
+
+def test_effect_levels_do_not_change_the_simulation() -> None:
+    """Hit stop only delays frames: at the same tick the world is identical (phase 19)."""
+    from src.core.constants import SIM_DT
+    from src.core.record import state_crc
+
+    pygame.init()
+    canvas = pygame.Surface((1280, 720))
+    results = []
+    for level in (0.0, 0.4, 1.0):
+        scene = match_scene(seed=23)
+        scene.effects.level = level
+        while scene.match.tick < 600:  # at most one tick per update of SIM_DT
+            scene.update(SIM_DT, (0, 0))
+            scene.draw(canvas)
+        results.append(state_crc(scene.match))
+    assert len(set(results)) == 1
+
+
+# ------------------------------------------------------------------ explosions and projectiles (phase 19)
+def test_particle_pool_keeps_its_limits_and_effects_off_means_no_particles() -> None:
+    from src.core.events import Explosion, Tracer
+    from src.render.effects import MAX_PARTICLES, MAX_SMOKE, Effects
+
+    pygame.init()
+    effects = Effects(seed=3)
+    for i in range(40):
+        effects.spawn(Explosion(100 + i * 10, 300, 100, 60))
+        effects.spawn(Tracer(0, 0, 50, 50))
+    assert len(effects.particles) <= MAX_PARTICLES and len(effects.smoke) <= MAX_SMOKE
+    kinds = {e.kind for e in effects.timed}
+    assert {"fireball", "shock"} <= kinds and any(p.streak for p in effects.particles)
+    off = Effects(seed=3, level=0.0)
+    off.spawn(Explosion(100, 300, 60, 60))
+    for kind in ("smoke", "spark", "glitter", "fire"):
+        off.trail(kind, 10, 10)
+    off.dust(10, 10, 5)
+    assert not off.particles and not off.smoke and off.shake == 0
+
+
+def test_soft_circles_are_cached_per_size_step_and_smoke_drifts_with_the_wind() -> None:
+    from src.core.events import Explosion
+    from src.core.terrain import Terrain
+    from src.render import effects as fx
+
+    pygame.init()
+    first = fx.soft_circle(20.4, (90, 90, 90))
+    assert fx.soft_circle(20.9, (90, 90, 90)) is first
+    effects = fx.Effects(seed=4)
+    effects.spawn(Explosion(500, 300, 50, 50))
+    start = sum(c.x for c in effects.smoke) / len(effects.smoke)
+    terrain = Terrain(1000, 600)
+    for _ in range(60):
+        effects.update(1 / 30, terrain, 590, wind=1.0)
+    drift = sum(c.x for c in effects.smoke) / len(effects.smoke)
+    assert drift > start + 20
+
+
+def test_big_explosions_shake_more_and_freeze_only_at_full_effects() -> None:
+    from src.core.events import Explosion
+    from src.render.effects import BIG_EXPLOSION, Effects
+
+    small, big, reduced = Effects(1), Effects(1), Effects(1, level=0.4)
+    small.spawn(Explosion(0, 0, 15, 15))
+    big.spawn(Explosion(0, 0, BIG_EXPLOSION + 30, 40))
+    reduced.spawn(Explosion(0, 0, BIG_EXPLOSION + 30, 40))
+    assert big.shake > small.shake and big.hit_stop > 0
+    assert reduced.hit_stop == 0 and reduced.shake < big.shake
+
+
+def test_explosions_leave_burn_marks_in_the_picture_only() -> None:
+    scene, canvas = animator_scene()
+    world = scene.match.world
+    worm = world.worms[1]
+    grid = bytes(world.terrain.data)
+    world.explode(worm.x, worm.y + 10, 30, 0, source="bazooka")
+    grid_after = bytes(world.terrain.data)
+    view = scene.renderer.terrain_view
+    texture = bytes(view._texture)
+    scene.update(1 / 30, (0, 0))
+    scene.draw(canvas)
+    assert bytes(world.terrain.data) == grid_after != grid  # burning does not touch the grid
+    assert bytes(view._texture) != texture and not scene.effects.scorches
+
+
+def test_every_projectile_has_a_valid_trail_and_mods_may_name_one() -> None:
+    from src.core.weapons import all_weapons
+    from src.core.weapons.params import check_params
+    from src.render.trails import TRAIL_KINDS, trail_of
+
+    for weapon in all_weapons():
+        assert trail_of(weapon.key) in TRAIL_KINDS
+    assert trail_of("bazooka") == "smoke" and trail_of("grenade") == "none"
+    assert trail_of("dynamite") == "spark" and trail_of("duck") == "glitter"
+    assert trail_of("molotov") == "fire" and trail_of("banana:child") == "none"
+    assert check_params("ballistic", {"trail": "glitter"}) == []
+    assert check_params("ballistic", {"trail": "regenbogen"})
+
+
+def test_bouncing_grenade_kicks_up_dust() -> None:
+    from src.core.entities import Projectile
+
+    scene, canvas = animator_scene()
+    renderer = scene.renderer
+    grenade = Projectile(x=600, y=300, vx=40, vy=200, radius=2, weapon_key="grenade", bounce=0.5)
+    renderer._fall_speeds = {id(grenade): 200.0}
+    grenade.vy = -80
+    speeds: dict[int, float] = {}
+    before = len(scene.effects.particles)
+    renderer._watch_bounce(scene.effects, grenade, speeds)
+    assert len(scene.effects.particles) > before and speeds[id(grenade)] == -80

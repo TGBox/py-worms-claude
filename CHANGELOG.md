@@ -2,7 +2,8 @@
 
 ## SemVer v2.3.0
 
-- 2026-12-23 (415d9df): feat(screens): Explosionen klein, groß, Rauch und Luftschlag-Hagel in der Galerie
+- 2026-12-23 (f0e6916): test(effects): Pool-Grenzen, Wind, Wackeln, Brandspuren, Flugspuren und Simulation
+- 2026-12-23 (2d256b1): feat(screens): Explosionen klein, groß, Rauch und Luftschlag-Hagel in der Galerie
 - 2026-12-23 (4ae98c0): feat(render): Flugspuren je Geschossart, Staub beim Abprallen, Brandspuren anwenden
 - 2026-12-23 (4390bb8): feat(terrain): Brandspuren um Explosionskrater, nur in der Textur
 - 2026-12-23 (0ffa584): feat(effects): Partikel-Pool, weiche Kreise, Feuerball, Druckwelle, Rauch mit Wind und Funken
