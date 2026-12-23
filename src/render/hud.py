@@ -36,7 +36,17 @@ class Hud:
         self.width, self.height = (round(view_size[0] / scale), round(view_size[1] / scale))
         self._layer: pygame.Surface | None = None
 
+    def resize(self, view_size: tuple[int, int]) -> None:
+        self.view_size = view_size
+        self.width, self.height = (
+            round(view_size[0] / self.scale),
+            round(view_size[1] / self.scale),
+        )
+        self._layer = None
+
     def draw(self, canvas: pygame.Surface, ai_thinking: bool) -> None:
+        if canvas.get_size() != self.view_size:
+            self.resize(canvas.get_size())
         if self.scale == 1.0:
             self._draw_all(canvas, ai_thinking)
             return

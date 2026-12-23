@@ -7,6 +7,7 @@ import random
 
 import pygame
 
+from src import display
 from src.core.ai import AIController
 from src.core.constants import SIM_DT
 from src.core.match import Match, Phase, TeamConfig
@@ -17,7 +18,7 @@ from src.render.effects import Effects
 from src.render.terrain_view import TerrainView
 from src.render.themes import theme
 from src.render.world_renderer import WorldRenderer
-from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH, TEAM_COLORS, TEAM_NAMES
+from src.settings import TEAM_COLORS, TEAM_NAMES
 
 THEMES = ("erde", "eis", "mond", "lava", "suess")
 MAX_MATCH_SECONDS = 240.0  # a match that drags on is replaced as well
@@ -48,8 +49,8 @@ class SpectatorMatch:
         self.match = Match.create(configs, loaded.terrain, seed, scheme)
         terrain = self.match.world.terrain
         view = TerrainView(terrain, None, seed, theme(scheme.terrain.theme))
-        self.renderer = WorldRenderer(self.match, view, (SCREEN_WIDTH, SCREEN_HEIGHT))
-        self.camera = Camera(SCREEN_WIDTH, SCREEN_HEIGHT, terrain.width, terrain.height)
+        self.renderer = WorldRenderer(self.match, view, display.size())
+        self.camera = Camera(*display.size(), terrain.width, terrain.height)
         self.camera.center_on(self.match.active_worm.x, self.match.active_worm.y)
         self.effects = Effects(seed, 0.4)  # "reduziert"
         self.ai = AIController(self.match)
@@ -84,6 +85,8 @@ class SpectatorMatch:
             self.step()
 
     def draw(self, canvas: pygame.Surface, dim: bool = True) -> None:
+        if canvas.get_size() != (self.camera.screen_width, self.camera.screen_height):
+            self.camera.resize(*canvas.get_size())
         self.renderer.draw(canvas, self.camera, self.effects, SIM_DT)
         if dim:
             shade = pygame.Surface(canvas.get_size(), pygame.SRCALPHA)

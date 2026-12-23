@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pygame
 
+from src import display
 from src.core.match import Match
 from src.core.persistence import user_dir
 from src.scenes.replay_scene import RoundPlayer
-from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
 
 FRAME_STEP = 2  # render every second simulation frame (30 fps)
 SCALE = 0.5
@@ -29,8 +29,9 @@ def export_round(snapshot: Match, commands: list, end_tick: int, path: Path | No
     start = max(player.match.tick, end_tick - int(MAX_SECONDS * 60))
     while player.match.tick < start:  # long rounds: only the last seconds
         player.step()
-    canvas = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
-    size = (int(SCREEN_WIDTH * SCALE), int(SCREEN_HEIGHT * SCALE))
+    width, height = display.size()
+    canvas = pygame.Surface((width, height))
+    size = (int(width * SCALE), int(height * SCALE))
     frames = []
     palette = None
     while not player.done:
