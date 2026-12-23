@@ -2,7 +2,8 @@
 
 ## SemVer v2.4.0
 
-- 2026-12-23 (fc7eb57): feat(ui): Listen-Bildschirme (LAN, Lobbys, Fernpartien, Tagesaufgabe, Karten-Menü) im Baukasten
+- 2026-12-23 (db89e81): feat(mods): Mods als Schalter mit Waffen und Fehlern darunter
+- 2026-12-23 (bc902ef): feat(ui): Listen-Bildschirme (LAN, Lobbys, Fernpartien, Tagesaufgabe, Karten-Menü) im Baukasten
 - 2026-12-23 (5ec1fe7): feat(schema): Schema-Editor im Baukasten mit Reitern, Schiebern, Schaltern und Waffentabelle
 - 2026-12-23 (5812ae4): feat(teams): Teamkarten und Team-Editor mit Vorschau im neuen Stil
 - 2026-12-23 (957ec55): feat(menu): Battle einrichten mit Teamkarten, Detail-Dialog, Kartenvorschau und Würfeln
