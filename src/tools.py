@@ -12,9 +12,13 @@ def lint_code() -> None:
 
 def build_native() -> None:
     """Build the Rust physics kernel and copy it next to src/core/native.py (ADR-0008)."""
+    import os
     import shutil
     from pathlib import Path
 
+    # Importing src.core.native loads an existing kernel, and Windows locks a loaded DLL:
+    # cargo could then not replace it ("Zugriff verweigert"). So never load it here.
+    os.environ["PY_WORMS_NATIVE"] = "0"
     from src.core.native import library_name
 
     root = Path(__file__).resolve().parent.parent
