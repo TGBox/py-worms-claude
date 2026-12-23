@@ -66,7 +66,12 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
 - Kamera folgt Würmern und Geschossen, virtuelle Auflösung 1280×720 mit Letterboxing
 - **Drei Sprungarten**: Vorwärtssprung, Hochsprung und Rückwärtssalto
 - **Lebendige Würmer**: prozedurale Kriech-Animation aus Körpersegmenten, Blinzeln, Atmen,
-  Gesichtsausdrücke (ängstlich bei naher Gefahr, verletzt, jubelnd), Waffe in der Hand beim Zielen
+  Umschauen, Quetschen und Dehnen bei Sprung und Landung, Staubwölkchen, Schreck beim Fallen,
+  weißer Treffer-Blitz und Sterne nach Fallschaden, Gesichtsausdrücke (ängstlich, verletzt,
+  jubelnd), Langeweile mit Gähnen und Sonnenbrille nach 8 s ohne Eingabe
+- **Waffe in der Hand**: gemaltes Icon, das dem Zielwinkel folgt, Ziehen und Wegstecken,
+  Rückstoß und Mündungsfeuer. Ertrinkende Würmer strampeln mit Luftblasen, Tote verschwinden
+  in einer Rauchwolke, bevor der Grabstein fällt
 - **Wurm-Kollision** (im Schema): Würmer gehen durcheinander hindurch, blockieren sich oder werden
   überkrochen (Standard). Wer auf einem Wurm landet, rutscht ab
 - KI läuft und springt zu besseren Schusspositionen
