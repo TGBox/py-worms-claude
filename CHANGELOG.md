@@ -2,111 +2,112 @@
 
 ## SemVer v2.6.1
 
-- 2026-12-23 (86eea59): feat: add new icon file
+- 2026-12-23 (6d2c8dc): build(git): Skript und pre-push-Hook, die unsignierte Commits vor dem Push neu signieren
+- 2026-12-23 (fd509ce): feat: add new icon file
 
 ## SemVer v2.6.0
 
-- 2026-12-23 (20d73b5): chore(release): v2.6.0
+- 2026-12-23 (7878aa8): chore(release): v2.6.0
 
 ## SemVer v2.5.0
 
-- 2026-12-23 (11628db): docs: Entscheidungslog Phase 21, ADR-0019 Bildformat, README
-- 2026-12-23 (ffc3078): test(smoke): Spielende fÃ¼hrt Ã¼ber den Ergebnisbildschirm ins MenÃ¼
-- 2026-12-23 (b421cc8): test(ergebnis): Ergebniswerte, Revanche und Galerie-Szene 16b_ergebnis
-- 2026-12-23 (6e1b256): feat(lan): Revanche durch den Gastgeber in einer neuen Lobby mit denselben Teams
-- 2026-12-23 (f0b9d89): feat(ergebnis): Ergebnisbildschirm mit Teamkarten, Wurm der Partie, Erfolgen und Revanche
-- 2026-12-23 (e9eeb69): feat(stats): Schaden je Wurm und Waffe, Ertrunkene und Eigentore pro Team fÃ¼r die Ergebniskarten
-- 2026-12-23 (ef69dd3): feat(pause): PausenmenÃ¼ als Panel Ã¼ber der unscharfen Welt, Schnelloptionen und RÃ¼ckfrage beim Verlassen
-- 2026-12-23 (ef5417a): feat(hud): Zugzeit-Ring, Teamleisten mit Wurmpunkten, Wind mit Partikeln, Siegerbanner, Hilfe nur am Anfang
-- 2026-12-23 (9f377e3): feat(optionen): Anzeige-Einstellungen im OptionsmenÃ¼, Galerie mit --format, Tests
-- 2026-12-23 (4ea5c76): feat(display): Kamera, HUD, MenÃ¼s, Editor und GIF passen sich der Leinwandbreite an
-- 2026-12-23 (259a59e): feat(display): Bildformat, FenstergrÃ¶ÃŸe und Vollbild als Optionen, Leinwand folgt dem Breitbild
-- 2026-12-23 (b248b0a): fix(native): build-native lÃ¤dt den alten Kernel nicht mehr und gibt veraltete DLLs frei
-- 2026-12-23 (5ba2f65): chore(release): v2.5.0
+- 2026-12-23 (60ef755): docs: Entscheidungslog Phase 21, ADR-0019 Bildformat, README
+- 2026-12-23 (b3a351e): test(smoke): Spielende führt über den Ergebnisbildschirm ins Menü
+- 2026-12-23 (9f4df15): test(ergebnis): Ergebniswerte, Revanche und Galerie-Szene 16b_ergebnis
+- 2026-12-23 (082e8db): feat(lan): Revanche durch den Gastgeber in einer neuen Lobby mit denselben Teams
+- 2026-12-23 (cc2b2bf): feat(ergebnis): Ergebnisbildschirm mit Teamkarten, Wurm der Partie, Erfolgen und Revanche
+- 2026-12-23 (84a91f5): feat(stats): Schaden je Wurm und Waffe, Ertrunkene und Eigentore pro Team für die Ergebniskarten
+- 2026-12-23 (0b4dbbb): feat(pause): Pausenmenü als Panel über der unscharfen Welt, Schnelloptionen und Rückfrage beim Verlassen
+- 2026-12-23 (9eacb08): feat(hud): Zugzeit-Ring, Teamleisten mit Wurmpunkten, Wind mit Partikeln, Siegerbanner, Hilfe nur am Anfang
+- 2026-12-23 (072d7c4): feat(optionen): Anzeige-Einstellungen im Optionsmenü, Galerie mit --format, Tests
+- 2026-12-23 (ea3a765): feat(display): Kamera, HUD, Menüs, Editor und GIF passen sich der Leinwandbreite an
+- 2026-12-23 (30f17ea): feat(display): Bildformat, Fenstergröße und Vollbild als Optionen, Leinwand folgt dem Breitbild
+- 2026-12-23 (2b44b6a): fix(native): build-native lädt den alten Kernel nicht mehr und gibt veraltete DLLs frei
+- 2026-12-23 (54a0288): chore(release): v2.5.0
 
 ## SemVer v2.4.0
 
-- 2026-12-23 (9572f80): docs: Entscheidungslog Phase 20, ADR-0017 ergÃ¤nzt, Breitbild-Phase vorgemerkt
-- 2026-12-23 (bbb07ea): test(menus): Listen-Test auf die Baukasten-Zeilen umgestellt
-- 2026-12-23 (f7da32a): feat(screens): Team-Dialog, Waffentabelle, Tastenbelegung und Tutorial in der Galerie
-- 2026-12-23 (0dd59cc): test(menus): Bedienbarkeit aller Bildschirme, gleiche TeamConfigs, Teams per Karte und Dialog
-- 2026-12-23 (2d114a9): fix(native): HauptmenÃ¼ nennt den Grund, wenn der Rust-Kern fehlt oder veraltet ist
-- 2026-12-23 (39261fc): feat(editor): Werkzeugleiste und Statusleiste des Karten-Editors im neuen Stil
-- 2026-12-23 (a35b9e6): feat(tasten): Tastenbelegung als Tabelle mit Gruppen und markierten Doppelbelegungen
-- 2026-12-23 (28c6f16): feat(kampagne): Kapitelpfade mit Medaillen und Briefing-Panel, Tutorial und Ergebnis im Baukasten
-- 2026-12-23 (0fef28f): feat(mods): Mods als Schalter mit Waffen und Fehlern darunter
-- 2026-12-23 (bc902ef): feat(ui): Listen-Bildschirme (LAN, Lobbys, Fernpartien, Tagesaufgabe, Karten-MenÃ¼) im Baukasten
-- 2026-12-23 (5ec1fe7): feat(schema): Schema-Editor im Baukasten mit Reitern, Schiebern, Schaltern und Waffentabelle
-- 2026-12-23 (5812ae4): feat(teams): Teamkarten und Team-Editor mit Vorschau im neuen Stil
-- 2026-12-23 (957ec55): feat(menu): Battle einrichten mit Teamkarten, Detail-Dialog, Kartenvorschau und WÃ¼rfeln
-- 2026-12-23 (2ed26c8): feat(ui): Karten, Fluss-Layout, zweite Spalte, Dialoge und Team-PortrÃ¤ts im Baukasten
-- 2026-12-23 (ab89023): chore(release): v2.4.0
+- 2026-12-23 (3d88b6c): docs: Entscheidungslog Phase 20, ADR-0017 ergänzt, Breitbild-Phase vorgemerkt
+- 2026-12-23 (3744df8): test(menus): Listen-Test auf die Baukasten-Zeilen umgestellt
+- 2026-12-23 (c97a7a7): feat(screens): Team-Dialog, Waffentabelle, Tastenbelegung und Tutorial in der Galerie
+- 2026-12-23 (8a4402b): test(menus): Bedienbarkeit aller Bildschirme, gleiche TeamConfigs, Teams per Karte und Dialog
+- 2026-12-23 (89dbeb7): fix(native): Hauptmenü nennt den Grund, wenn der Rust-Kern fehlt oder veraltet ist
+- 2026-12-23 (afc7275): feat(editor): Werkzeugleiste und Statusleiste des Karten-Editors im neuen Stil
+- 2026-12-23 (0bb0707): feat(tasten): Tastenbelegung als Tabelle mit Gruppen und markierten Doppelbelegungen
+- 2026-12-23 (5c01b0c): feat(kampagne): Kapitelpfade mit Medaillen und Briefing-Panel, Tutorial und Ergebnis im Baukasten
+- 2026-12-23 (1f48f45): feat(mods): Mods als Schalter mit Waffen und Fehlern darunter
+- 2026-12-23 (487d373): feat(ui): Listen-Bildschirme (LAN, Lobbys, Fernpartien, Tagesaufgabe, Karten-Menü) im Baukasten
+- 2026-12-23 (cc874f4): feat(schema): Schema-Editor im Baukasten mit Reitern, Schiebern, Schaltern und Waffentabelle
+- 2026-12-23 (17b4990): feat(teams): Teamkarten und Team-Editor mit Vorschau im neuen Stil
+- 2026-12-23 (1b87f99): feat(menu): Battle einrichten mit Teamkarten, Detail-Dialog, Kartenvorschau und Würfeln
+- 2026-12-23 (391cd63): feat(ui): Karten, Fluss-Layout, zweite Spalte, Dialoge und Team-Porträts im Baukasten
+- 2026-12-23 (a3104e0): chore(release): v2.4.0
 
 ## SemVer v2.3.0
 
-- 2026-12-23 (1ff4d18): docs: Entscheidungslog Phase 19 und README zu Explosionen
-- 2026-12-23 (a542be9): test(effects): Pool-Grenzen, Wind, Wackeln, Brandspuren, Flugspuren und Simulation
-- 2026-12-23 (2d256b1): feat(screens): Explosionen klein, groÃŸ, Rauch und Luftschlag-Hagel in der Galerie
-- 2026-12-23 (4ae98c0): feat(render): Flugspuren je Geschossart, Staub beim Abprallen, Brandspuren anwenden
-- 2026-12-23 (4390bb8): feat(terrain): Brandspuren um Explosionskrater, nur in der Textur
-- 2026-12-23 (0ffa584): feat(effects): Partikel-Pool, weiche Kreise, Feuerball, Druckwelle, Rauch mit Wind und Funken
-- 2026-12-23 (4722b52): chore(release): v2.3.0
+- 2026-12-23 (a7ddbb7): docs: Entscheidungslog Phase 19 und README zu Explosionen
+- 2026-12-23 (ebf305c): test(effects): Pool-Grenzen, Wind, Wackeln, Brandspuren, Flugspuren und Simulation
+- 2026-12-23 (a46b0b6): feat(screens): Explosionen klein, groß, Rauch und Luftschlag-Hagel in der Galerie
+- 2026-12-23 (ab9cab3): feat(render): Flugspuren je Geschossart, Staub beim Abprallen, Brandspuren anwenden
+- 2026-12-23 (fbdf28a): feat(terrain): Brandspuren um Explosionskrater, nur in der Textur
+- 2026-12-23 (e7e5f47): feat(effects): Partikel-Pool, weiche Kreise, Feuerball, Druckwelle, Rauch mit Wind und Funken
+- 2026-12-23 (32f6ce8): chore(release): v2.3.0
 
 ## SemVer v2.2.0
 
-- 2026-12-23 (3bfd4fa): docs: Entscheidungslog Phase 18 und README zu Animationen
-- 2026-12-23 (9b56e60): feat(screens): Galerie zeichnet Matches jedes Bild und zeigt alle Waffen in der Hand
-- 2026-12-23 (8ffc066): fix(animation): kleine GegenstÃ¤nde kleiner und vor dem Wurm halten
-- 2026-12-23 (31b6608): test(animation): Posen, Ãœberblenden, Waffe in der Hand und Effekte prÃ¼fen
-- 2026-12-23 (461146e): feat(animation): WormAnim mit Ãœberblenden, Squash-Feder, Schreck, Sternen und Langeweile
-- 2026-12-23 (8a99fc3): feat(effects): Ertrinken mit Blasen, Rauchwolke und fallender Grabstein, Staubwolken
-- 2026-12-22 (cec0dcb): chore(release): v2.2.0
+- 2026-12-23 (e14806c): docs: Entscheidungslog Phase 18 und README zu Animationen
+- 2026-12-23 (f924f76): feat(screens): Galerie zeichnet Matches jedes Bild und zeigt alle Waffen in der Hand
+- 2026-12-23 (f820403): fix(animation): kleine Gegenstände kleiner und vor dem Wurm halten
+- 2026-12-23 (71333f0): test(animation): Posen, Überblenden, Waffe in der Hand und Effekte prüfen
+- 2026-12-23 (0db2a0c): feat(animation): WormAnim mit Überblenden, Squash-Feder, Schreck, Sternen und Langeweile
+- 2026-12-23 (d082715): feat(effects): Ertrinken mit Blasen, Rauchwolke und fallender Grabstein, Staubwolken
+- 2026-12-22 (f61de42): chore(release): v2.2.0
 
 ## SemVer v2.1.0
 
-- 2026-12-22 (473919f): docs(plan): record phase 17 decisions
-- 2026-12-22 (c230aff): docs(readme): mouse controls, quick bar and weapon menu keys
-- 2026-12-22 (fe3f762): docs(adr): add ADR-0018 mouse aiming through the existing commands
-- 2026-12-22 (dcb587b): fix(match): hide the quick bar while paused
-- 2026-12-22 (723f32d): test(lan): mouse-aimed turns stay in sync between host and client
-- 2026-12-22 (1f890da): test(match): quick bar order, wheel, X, click, pinning and saved favourites
-- 2026-12-22 (f0042f9): feat(match): wheel walks the quick bar, X takes the previous weapon, F pins, H hides the help
-- 2026-12-22 (7c9c4e8): feat(render): quick bar with pinned and recent weapons above the weapon panel
-- 2026-12-22 (eb91ea6): feat(teams): keep pinned weapons in the team profile
-- 2026-12-22 (51dbb23): test(render): weapon menu filter, info texts, gliding and mouse selection
-- 2026-12-22 (eaef152): feat(match): 0 shows all weapons, the wheel scrolls the menu, the menu glides in and out
-- 2026-12-22 (7653a23): feat(render): rebuild the weapon menu with full category names, info panel, filter and glide
-- 2026-12-22 (6671b96): test(weapons): every built-in weapon has a description
-- 2026-12-22 (382330d): feat(mods): mod weapons may bring a description
-- 2026-12-22 (20f0d69): feat(weapons): one German sentence per weapon for the weapon menu
-- 2026-12-22 (fe87dd6): test(match): mouse aim, input switching, edge scrolling, replay and turn file size
-- 2026-12-22 (f511daa): feat(render): sharp crosshair in team colour with angle, charge ring and fuse badge
-- 2026-12-22 (23f8ced): feat(match): aim with the mouse through face/aim commands, charge with the left button, scroll at the edge
-- 2026-12-22 (5c40b4b): feat(audio): rising beep while charging
-- 2026-12-22 (40d7148): feat(options): add mouse aim and edge scrolling to the options
-- 2026-12-22 (4bacb76): chore(release): v2.1.0
+- 2026-12-22 (2d52164): docs(plan): record phase 17 decisions
+- 2026-12-22 (b9d1c8b): docs(readme): mouse controls, quick bar and weapon menu keys
+- 2026-12-22 (1fc0036): docs(adr): add ADR-0018 mouse aiming through the existing commands
+- 2026-12-22 (1a9a771): fix(match): hide the quick bar while paused
+- 2026-12-22 (5ca59c4): test(lan): mouse-aimed turns stay in sync between host and client
+- 2026-12-22 (748752d): test(match): quick bar order, wheel, X, click, pinning and saved favourites
+- 2026-12-22 (8d2dc44): feat(match): wheel walks the quick bar, X takes the previous weapon, F pins, H hides the help
+- 2026-12-22 (2c05d95): feat(render): quick bar with pinned and recent weapons above the weapon panel
+- 2026-12-22 (81d7cce): feat(teams): keep pinned weapons in the team profile
+- 2026-12-22 (26c4478): test(render): weapon menu filter, info texts, gliding and mouse selection
+- 2026-12-22 (ab8e2cc): feat(match): 0 shows all weapons, the wheel scrolls the menu, the menu glides in and out
+- 2026-12-22 (273eeb4): feat(render): rebuild the weapon menu with full category names, info panel, filter and glide
+- 2026-12-22 (5061092): test(weapons): every built-in weapon has a description
+- 2026-12-22 (f11ee12): feat(mods): mod weapons may bring a description
+- 2026-12-22 (8e48122): feat(weapons): one German sentence per weapon for the weapon menu
+- 2026-12-22 (a961759): test(match): mouse aim, input switching, edge scrolling, replay and turn file size
+- 2026-12-22 (fe6bc5e): feat(render): sharp crosshair in team colour with angle, charge ring and fuse badge
+- 2026-12-22 (2a0b423): feat(match): aim with the mouse through face/aim commands, charge with the left button, scroll at the edge
+- 2026-12-22 (d01b61d): feat(audio): rising beep while charging
+- 2026-12-22 (aa4958d): feat(options): add mouse aim and edge scrolling to the options
+- 2026-12-22 (0f577f2): chore(release): v2.1.0
 
 ## SemVer v2.0.0
 
-- 2026-12-22 (04945a1): docs(plan): record phase 16 decisions
-- 2026-12-22 (b0a2311): docs(readme): describe zoom keys, new menus and the screenshot gallery
-- 2026-12-22 (d84bcc9): docs(adr): add ADR-0017 own UI toolkit in the main menu style
-- 2026-12-22 (ac33b14): docs(adr): add ADR-0016 camera zoom over a scaled world layer
-- 2026-12-22 (a61c354): fix(ui): blur only the main menu battle for the backdrop, softer in two steps
-- 2026-12-22 (21df216): test(ui): focus navigation, widgets, options screen, list menus and transitions
-- 2026-12-22 (1cdc4dc): feat(options): rebuild the options screen with tabs, switches and sliders from the toolkit
-- 2026-12-22 (34df02e): feat(ui): fade between screens, go dark before a match, use the main menu battle as backdrop
-- 2026-12-22 (a4f1273): feat(ui): draw all list menus in the main menu style
-- 2026-12-22 (7473514): feat(ui): add UiScene with side panel, title, tabs and footer
-- 2026-12-22 (740886f): feat(ui): add widgets and a form with geometric focus navigation
-- 2026-12-22 (3f88ed7): feat(ui): add theme, menu backdrop and gliding reticle cursor
-- 2026-12-22 (62ada01): test(render): camera mapping, zoom controls and unchanged simulation at every zoom
-- 2026-12-22 (056384d): feat(bench): measure at a fixed camera zoom (--zoom)
-- 2026-12-22 (4e77b2b): feat(match): zoom with option, Ctrl+wheel, Page Up/Down and Z overview; kill-cam zooms in
-- 2026-12-22 (c31fdea): feat(render): draw names, health and bubbles sharp on top of the scaled world
-- 2026-12-22 (cde99d4): feat(render): give the camera a zoom with world layer and canvas coordinates
-- 2026-12-22 (7a34dcb): feat(screens): render a gallery of fixed scenes without a window (uv run screens)
-- 2026-12-22 (83bcffb): docs: add implementation plan 2.0 -> 2.6 (phases 16-21, look and controls)
+- 2026-12-22 (275a210): docs(plan): record phase 16 decisions
+- 2026-12-22 (90e0aad): docs(readme): describe zoom keys, new menus and the screenshot gallery
+- 2026-12-22 (30a50bd): docs(adr): add ADR-0017 own UI toolkit in the main menu style
+- 2026-12-22 (21f0f06): docs(adr): add ADR-0016 camera zoom over a scaled world layer
+- 2026-12-22 (5c5417e): fix(ui): blur only the main menu battle for the backdrop, softer in two steps
+- 2026-12-22 (99de4b0): test(ui): focus navigation, widgets, options screen, list menus and transitions
+- 2026-12-22 (bdff9f1): feat(options): rebuild the options screen with tabs, switches and sliders from the toolkit
+- 2026-12-22 (e397921): feat(ui): fade between screens, go dark before a match, use the main menu battle as backdrop
+- 2026-12-22 (c578596): feat(ui): draw all list menus in the main menu style
+- 2026-12-22 (56aaca9): feat(ui): add UiScene with side panel, title, tabs and footer
+- 2026-12-22 (f47b0e5): feat(ui): add widgets and a form with geometric focus navigation
+- 2026-12-22 (f87a4d0): feat(ui): add theme, menu backdrop and gliding reticle cursor
+- 2026-12-22 (4797129): test(render): camera mapping, zoom controls and unchanged simulation at every zoom
+- 2026-12-22 (0f7ebc4): feat(bench): measure at a fixed camera zoom (--zoom)
+- 2026-12-22 (07246e7): feat(match): zoom with option, Ctrl+wheel, Page Up/Down and Z overview; kill-cam zooms in
+- 2026-12-22 (f37edaa): feat(render): draw names, health and bubbles sharp on top of the scaled world
+- 2026-12-22 (cd271bd): feat(render): give the camera a zoom with world layer and canvas coordinates
+- 2026-12-22 (cb85994): feat(screens): render a gallery of fixed scenes without a window (uv run screens)
+- 2026-12-22 (0774ef7): docs: add implementation plan 2.0 -> 2.6 (phases 16-21, look and controls)
 - 2026-12-21 (46db106): Merge branch 'implementation-auto-run' (#12)
 - 2026-12-21 (3a6fcd2): chore(release): v2.0.0
 
@@ -152,7 +153,7 @@
 - 2026-12-21 (6139a82): perf(core): find loose chunks depth first with reused buffers and cached seed rings
 - 2026-12-21 (5ff029a): feat(ai): expert AI aims at spots that cut the ground under enemies loose
 - 2026-12-21 (7543470): fix(schemes): list the new collapse option and party rule in Standard
-- 2026-12-21 (1ec1cf0): feat(rules): add party rule BrÃ¶selboden (loose chunks fall for one round)
+- 2026-12-21 (1ec1cf0): feat(rules): add party rule Bröselboden (loose chunks fall for one round)
 - 2026-12-21 (6f556e5): feat(schemes): add scheme Erdrutsch with full terrain collapse
 - 2026-12-21 (1c16025): feat(audio): rumble when a chunk lands
 - 2026-12-21 (fb35c7e): feat(render): draw falling chunks and keep their texture where they land

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# pre-push: never push unsigned commits of a feature branch (they show as "Unverified").
+#
+# Claude commits in a VM without your signing key. Before a push this hook looks at every
+# commit of the pushed branch since origin/master. If one has no signature and the branch is
+# checked out and clean, it signs the whole branch again (scripts/sign-branch.ps1 does the
+# same) and stops the push: push again with  git push --force-with-lease
+#
+# Skip once:  SIGN_SKIP=1 git push
+# Installed by copying this file to .git/hooks/pre-push.
+
+[ "${SIGN_SKIP:-0}" = "1" ] && exit 0
+
+zero=0000000000000000000000000000000000000000
+base=origin/master
+current=$(git symbolic-ref --quiet --short HEAD || echo "")
+status=0
+
+unsigned_count() {
+    local count=0 sha
+    for sha in $(git rev-list "$1"); do
+        git cat-file commit "$sha" | grep -q '^gpgsig' || count=$((count + 1))
+    done
+    echo "$count"
+}
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ "$local_sha" = "$zero" ] && continue                 # deleting a remote branch
+    case "$local_ref" in refs/heads/*) ;; *) continue ;; esac   # tags and others
+    branch=${local_ref#refs/heads/}
+    case "$branch" in master|main) continue ;; esac
+    git rev-parse --verify --quiet "$base" >/dev/null || continue
+    missing=$(unsigned_count "$base..$local_sha")
+    [ "$missing" -eq 0 ] && continue
+
+    echo "pre-push: $branch hat $missing unsignierte Commits seit $base."
+    if [ "$branch" != "$current" ]; then
+        echo "pre-push: Bitte $branch auschecken und erneut pushen (oder SIGN_SKIP=1 git push)."
+        status=1
+        continue
+    fi
+    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+        echo "pre-push: Erst die Änderungen committen oder stashen, dann erneut pushen."
+        status=1
+        continue
+    fi
+    if [ -n "$(git rev-list --merges "$base..$local_sha")" ]; then
+        echo "pre-push: Merge-Commits im Branch, automatisches Neusignieren geht nicht."
+        status=1
+        continue
+    fi
+    if ! git config user.signingkey >/dev/null; then
+        echo "pre-push: user.signingkey ist nicht gesetzt."
+        status=1
+        continue
+    fi
+    no_hooks="$(git rev-parse --git-dir)/keine-hooks"
+    if git -c core.hooksPath="$no_hooks" rebase --force-rebase --gpg-sign "$base" >/dev/null 2>&1; then
+        echo "pre-push: $branch neu signiert. Jetzt erneut pushen:  git push --force-with-lease"
+    else
+        git rebase --abort >/dev/null 2>&1
+        echo "pre-push: Neusignieren fehlgeschlagen, Branch unverändert."
+    fi
+    status=1
+done
+exit $status
