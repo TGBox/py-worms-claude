@@ -66,14 +66,29 @@ def _aimed(charge_frames: int = 0, flight_frames: int = 0):  # type: ignore[no-u
     return scene
 
 
-def _explosion():  # type: ignore[no-untyped-def]
+def _explosion(radius: float = 50, frames: int = 4):  # type: ignore[no-untyped-def]
     scene = _match()
     match = scene.match
     enemy = next(w for w in match.world.worms if w.team_index == 1)
     scene.camera.center_on(enemy.x, enemy.y)
     scene.free_camera = 5.0
-    match.world.explode(enemy.x - 20, enemy.y + 6, 50, 50, source="bazooka")
-    run(scene, 4)
+    match.world.explode(enemy.x - 20, enemy.y + 6, radius, round(radius), source="bazooka")
+    run(scene, frames)
+    return scene
+
+
+def _hail():  # type: ignore[no-untyped-def]
+    """Five air strike explosions in a row, a few frames apart (plan 3, phase 19)."""
+    scene = _match()
+    world = scene.match.world
+    enemy = next(w for w in world.worms if w.team_index == 1)
+    scene.camera.center_on(enemy.x, enemy.y)
+    scene.free_camera = 5.0
+    for i in range(5):
+        x = enemy.x - 120 + 60 * i
+        y = next((y for y in range(world.terrain.height) if world.terrain.is_solid(x, y)), 0)
+        world.explode(x, y, 30, 30, source="airstrike")
+        run(scene, 3)
     return scene
 
 
@@ -191,6 +206,10 @@ def scenes() -> dict[str, Callable[[], object]]:
         "11_laden": lambda: _aimed(charge_frames=14),
         "12_flug": lambda: _aimed(charge_frames=14, flight_frames=22),
         "13_explosion": _explosion,
+        "13b_explosion_klein": lambda: _explosion(18, 3),
+        "13c_explosion_gross": lambda: _explosion(100, 5),
+        "13d_luftschlag": _hail,
+        "13e_rauch": lambda: _explosion(50, 30),
         "14_waffenmenue": _weapon_menu,
         "15_pause": _paused,
         "16_spielende": _game_over,
