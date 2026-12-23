@@ -531,6 +531,60 @@ aus 17.
 - Icon-Zwischenspeicher begrenzt.
 - Determinismus unverändert.
 
+**Status: umgesetzt (2026-12-23).** Entscheidungslog:
+
+- **18.1 `WormAnim`:**
+  - Pro Wurm ein kleiner Zustand im `WormAnimator`. Er enthält die Pose, die zuletzt gezeichnete
+    Wirbelsäule (für 0,1 s Überblenden), eine gedämpfte Feder für Quetschen und Dehnen, die
+    Falldauer, Sterne, die Waffe in der Hand mit Ziehen und Rückstoß.
+  - Die Feder staucht um die Bauchlinie, der Wurm bleibt also auf dem Boden. Absprung dehnt,
+    Landung und Treffer stauchen, je nach Fallgeschwindigkeit bzw. Schaden.
+  - Alles bleibt Darstellung. Ein Test vergleicht die Prüfsumme einer Partie mit und ohne
+    Zeichnen.
+- **18.2 Posen:**
+  - Umschauen alle 4–8 s, Kopfnicken in der Kriechwelle, Staubwölkchen alle zwei Kriechwellen
+    und bei harten Landungen.
+  - Schreck-Gesicht (große Augen, „o“-Mund, stärkeres Zappeln) nach 0,4 s Fall.
+  - Treffer: 0,06 s weiß, dazu die Stauchung. Bei Fallschaden kreisen 1,2 s lang Sterne um den
+    Kopf.
+  - Staub geht über eine Liste im Animator, die `WorldRenderer` jedes Bild an `Effects.dust`
+    weitergibt. So kennt der Animator die Effekte nicht.
+  - Abweichung: Kopfkratzen, Bewegungsspur beim Salto und Federn nach langem Fall fehlen. Sie
+    wären bei 1,5× Zoom kaum zu erkennen.
+- **18.3 Ertrinken und Tod:**
+  - Der versinkende Wurm strampelt 2 s lang, erst heftig, dann schwächer, mit großen Augen. Dazu
+    steigen Luftblasen als Ringe auf.
+  - Tod: Rauchring und graue Wölkchen, dann fällt der Grabstein 26 px herab. Beides hängt an
+    `WormDrowned` und `WormDied`, ohne neues Kernereignis.
+  - Abweichung: Rauch statt Aufblähen mit Konfetti, damit sich der Tod klar vom Jubel
+    (Konfetti) unterscheidet.
+- **18.4 Waffe in der Hand:**
+  - Gewehre und Werfer (elf Icons mit gemalter Neigung) zeigen das gemalte Icon in 26 px. Es wird
+    um den Zielwinkel minus die gemalte Neigung gedreht und je Blickrichtung gespiegelt.
+  - Zwischengespeichert wird je Waffe, 64 Winkelstufen und Seite. Der Speicher wird ab
+    4096 Einträgen geleert.
+  - Alles andere (Granaten, Tiere, Werkzeuge, Luftschläge) hält der Wurm aufrecht in 15 px vor
+    sich.
+  - Abweichung: 26 statt 30 px. Mit 30 px verdeckten nicht neigbare Icons den ganzen Wurm.
+  - Die Vektorform bleibt der Ersatz für Mod-Waffen ohne Icon.
+  - Ziehen und Wegstecken 0,15 s (die Waffe wächst aus dem Körper), auch bei jedem
+    Waffenwechsel. Rückstoß 3 px für Waffe und Oberkörper auf `WeaponFired`, Mündungsfeuer bei
+    Gewehren.
+  - Abweichung: Werkzeuge zeigt der Wurm als ausgewählte Waffe in der Hand, nicht während der
+    Benutzung. Seil und Bungee haben dann eigene Darstellungen.
+- **18.5 Langeweile:**
+  - Pose `bored`, wenn im Zug 8 s lang nichts passiert. Gezählt wird jeder Befehl, Bewegung,
+    Waffenwechsel und Phasenwechsel.
+  - Halb geschlossene Augen und Gähnen alle 3 s. Nach weiteren 4 s setzt der Wurm die
+    Sonnenbrille auf.
+- **Galerie:**
+  - Matches werden jetzt in jedem Bild gezeichnet, sonst stünden die Animationen still.
+  - Neues Blatt `17_waffen_in_der_hand` zeigt alle 54 Waffen in der Hand, doppelt groß.
+- **Abnahme:**
+  - `bench` 4 × 4 mit Grafik: Grafik p95 1,52 ms (vorher 1,50 ms, gleiche Maschine).
+  - Gedränge 8 × 8: 1,99 ms.
+  - Alle Posen erscheinen im erweiterten Posen-Test.
+
 ---
 
 ### Phase 19 – Explosionen und Geschosse (v2.4) · M
