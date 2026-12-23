@@ -26,6 +26,8 @@ class Widget:
     enabled: bool = True
     focusable: bool = True
     height: int = THEME.row
+    span: int = 0  # 0 = the whole row; otherwise widgets flow side by side (cards, buttons)
+    side: int = 0  # 1 = in the form's second column (see `Form.second`)
     rect: pygame.Rect = field(default_factory=lambda: pygame.Rect(0, 0, 0, 0))
 
     changeable = False  # shows ‹ › around the value when focused
@@ -55,7 +57,11 @@ class Widget:
         if focused and self.enabled:
             pygame.draw.rect(canvas, theme.field, rect, 0, theme.radius)
         label = fonts.styled(self.label, theme.item_face, 24, self.text_color(theme, focused))
-        canvas.blit(label, label.get_rect(midleft=(theme.left, rect.centery)))
+        left = rect.left + (16 if self.span else 40)
+        if self.span and not self.value():  # small buttons: centred label
+            canvas.blit(label, label.get_rect(center=rect.center))
+        else:
+            canvas.blit(label, label.get_rect(midleft=(left, rect.centery)))
         self.draw_value(canvas, theme, focused)
 
     def draw_value(self, canvas: pygame.Surface, theme: Theme, focused: bool) -> None:
@@ -84,7 +90,7 @@ class Heading(Widget):
 
     def draw(self, canvas: pygame.Surface, theme: Theme, focused: bool) -> None:
         label = fonts.styled(self.label, "menu-medium", 17, theme.heading)
-        canvas.blit(label, label.get_rect(bottomleft=(theme.left, self.rect.bottom - 6)))
+        canvas.blit(label, label.get_rect(bottomleft=(self.rect.left + 40, self.rect.bottom - 6)))
 
 
 @dataclass(eq=False)
@@ -96,7 +102,64 @@ class Note(Widget):
 
     def draw(self, canvas: pygame.Surface, theme: Theme, focused: bool) -> None:
         label = fonts.styled(self.label, theme.body_face, 18, theme.muted)
-        canvas.blit(label, label.get_rect(midleft=(theme.left, self.rect.centery)))
+        canvas.blit(label, label.get_rect(midleft=(self.rect.left + 40, self.rect.centery)))
+
+
+@dataclass(eq=False)
+class Value(Widget):
+    """A name and a value that cannot be changed (statistics, information)."""
+
+    focusable: bool = False
+    text: str = ""
+    height: int = 34
+
+    def value(self) -> str:
+        return self.text
+
+
+@dataclass(eq=False)
+class Swatch(Widget):
+    """Choice of a colour, shown as a coloured field instead of a word."""
+
+    colors: Sequence[tuple[int, int, int]] = ()
+    get: Callable[[], tuple[int, int, int]] = lambda: (0, 0, 0)
+    set: Callable[[tuple[int, int, int]], None] = lambda _v: None
+
+    changeable = True
+
+    def on_key(self, action: str) -> bool:
+        if not self.enabled or not self.colors or action == "confirm":
+            return action == "confirm"
+        current = tuple(self.get())
+        index = self.colors.index(current) if current in self.colors else 0
+        step = -1 if action == "left" else 1
+        self.set(self.colors[(index + step) % len(self.colors)])
+        return True
+
+    def on_click(self, pos: tuple[int, int], button: int) -> bool:
+        return self.on_key("right" if button == 1 else "left")
+
+    def draw_value(self, canvas: pygame.Surface, theme: Theme, focused: bool) -> None:
+        field = pygame.Rect(0, 0, 64, 24)
+        field.midright = (self.rect.right - (44 if focused else 16), self.rect.centery)
+        pygame.draw.rect(canvas, self.get(), field, 0, 6)
+        pygame.draw.rect(canvas, theme.field_edge, field, 2, 6)
+        if focused:
+            for text, x in (("‹", field.left - 10), ("›", self.rect.right - 16)):
+                arrow = fonts.styled(text, theme.item_face, 26, theme.accent)
+                canvas.blit(arrow, arrow.get_rect(midright=(x, self.rect.centery - 1)))
+
+
+@dataclass(eq=False)
+class Picture(Widget):
+    """Space for a drawing (map preview, worm preview); `paint` draws into the rect."""
+
+    focusable: bool = False
+    height: int = 160
+    paint: Callable[[pygame.Surface, pygame.Rect], None] = lambda _c, _r: None
+
+    def draw(self, canvas: pygame.Surface, theme: Theme, focused: bool) -> None:
+        self.paint(canvas, self.rect)
 
 
 @dataclass(eq=False)
@@ -263,6 +326,75 @@ class TextInput(Widget):
         return f"{self.editing}_" if self.editing is not None else (self.get() or "…")
 
 
+@dataclass(eq=False)
+class Card(Widget):
+    """A tile in a row of tiles: a colour strip, a title and a few short lines (plan 3, B.6)."""
+
+    span: int = 180
+    height: int = 104
+    color: tuple[int, int, int] = (120, 130, 150)
+    lines: Callable[[], list[str]] = list
+    action: Callable[[], None] = lambda: None
+    adder: bool = False  # the dashed "+ Team" tile
+    picture: Callable[[pygame.Surface, pygame.Rect], None] | None = None  # small drawing
+
+    def on_key(self, action: str) -> bool:
+        if action == "confirm" and self.enabled:
+            self.action()
+            return True
+        return False
+
+    def on_click(self, pos: tuple[int, int], button: int) -> bool:
+        return self.on_key("confirm") if button == 1 else False
+
+    def draw(self, canvas: pygame.Surface, theme: Theme, focused: bool) -> None:
+        rect = self.rect.inflate(-8, -8)
+        if self.adder:
+            edge = theme.accent if focused else theme.field_edge
+            pygame.draw.rect(canvas, theme.field if focused else theme.panel, rect, 0, theme.radius)
+            _dashed_rect(canvas, edge, rect)
+            label = fonts.styled(
+                self.label, theme.item_face, 24, theme.focus if focused else theme.muted
+            )
+            canvas.blit(label, label.get_rect(center=rect.center))
+            return
+        pygame.draw.rect(canvas, theme.field if focused else theme.panel, rect, 0, theme.radius)
+        strip = pygame.Rect(rect.left, rect.top, 6, rect.height)
+        pygame.draw.rect(canvas, self.color, strip, 0, theme.radius)
+        if focused:
+            pygame.draw.rect(canvas, theme.accent, rect, 2, theme.radius)
+        x = rect.left + 16
+        if self.picture is not None:
+            area = pygame.Rect(rect.right - 44, rect.top + 8, 36, 36)
+            self.picture(canvas, area)
+        title = fonts.styled(
+            self.label, theme.item_face, 22, theme.focus if focused else theme.text
+        )
+        if title.get_width() > rect.width - 64:
+            title = fonts.styled(
+                self.label, theme.body_face, 18, theme.focus if focused else theme.text
+            )
+        canvas.blit(title, (x, rect.top + 8))
+        y = rect.top + 14 + title.get_height()
+        for line in self.lines():
+            text = fonts.styled(line, theme.body_face, 16, theme.muted)
+            canvas.blit(text, (x, y))
+            y += text.get_height() + 1
+
+
+def _dashed_rect(canvas: pygame.Surface, color: tuple[int, int, int], rect: pygame.Rect) -> None:
+    for x in range(rect.left + 6, rect.right - 6, 12):
+        pygame.draw.line(canvas, color, (x, rect.top), (min(x + 6, rect.right), rect.top), 2)
+        pygame.draw.line(
+            canvas, color, (x, rect.bottom - 1), (min(x + 6, rect.right), rect.bottom - 1), 2
+        )
+    for y in range(rect.top + 6, rect.bottom - 6, 12):
+        pygame.draw.line(canvas, color, (rect.left, y), (rect.left, min(y + 6, rect.bottom)), 2)
+        pygame.draw.line(
+            canvas, color, (rect.right - 1, y), (rect.right - 1, min(y + 6, rect.bottom)), 2
+        )
+
+
 # ---------------------------------------------------------------------- form
 class Form:
     """A column of widgets with focus, layout, scrolling and input dispatch."""
@@ -273,15 +405,20 @@ class Form:
         self.focus = 0
         self.scroll = 0
         self.area = pygame.Rect(0, 0, 0, 0)
+        self.second: tuple[int, int] | None = None  # x and width of a second column
         self._dragging: Widget | None = None
 
     # ---------------------------------------------------------------- content
     def set(self, widgets: list[Widget]) -> None:
         """Replace the widgets; the focus stays on the widget with the same key."""
         key = self.focused.key if self.focused is not None else ""
+        typing = self.editing.editing if self.editing is not None else None
         self.widgets = widgets
         same = [i for i, w in enumerate(widgets) if key and w.key == key and w.focusable]
         self.focus = same[0] if same else self._first_focusable()
+        widget = self.focused
+        if typing is not None and isinstance(widget, TextInput):
+            widget.editing = typing  # rebuilding a screen does not end typing
 
     def _first_focusable(self) -> int:
         return next((i for i, w in enumerate(self.widgets) if w.focusable and w.enabled), 0)
@@ -306,22 +443,46 @@ class Form:
 
     # ---------------------------------------------------------------- layout
     def layout(self, area: pygame.Rect) -> None:
-        """Place the widgets in `area`, scrolled so that the focused one is visible."""
+        """Place the widgets in `area`, scrolled so that the focused one is visible.
+
+        Widgets with a `span` flow side by side until the column is full (cards, buttons).
+        """
         self.area = area
         theme = self.theme
-        heights = [w.height for w in self.widgets]
-        focus_top = sum(heights[: self.focus])
-        focus_bottom = focus_top + (heights[self.focus] if heights else 0)
+        columns = [(theme.left - 40, theme.left + theme.column)]
+        if self.second is not None:
+            columns.append((self.second[0], self.second[0] + self.second[1]))
+        cursors = [[left, 0, 0] for left, _ in columns]  # x, y, height of the current row
+        places: list[tuple[int, int, int]] = []  # x, y relative to the top, width
+        for widget in self.widgets:
+            side = min(widget.side, len(columns) - 1)
+            left, right = columns[side]
+            cursor = cursors[side]
+            x, y, row = cursor
+            if widget.span:
+                if x + widget.span > right and x > left:
+                    x, y, row = left, y + row, 0
+                places.append((x, y, widget.span))
+                x += widget.span
+                row = max(row, widget.height)
+            else:
+                if x > left:
+                    x, y, row = left, y + row, 0
+                places.append((left, y, right - left))
+                y += widget.height
+            cursor[:] = [x, y, row]
+        total = max(y + row for _x, y, row in cursors)
         offset = self.scroll
-        if focus_top < offset:
-            offset = focus_top
-        elif focus_bottom > offset + area.height:
-            offset = focus_bottom - area.height
-        self.scroll = max(0, min(offset, max(0, sum(heights) - area.height)))
-        y = area.top - self.scroll
-        for widget, height in zip(self.widgets, heights, strict=True):
-            widget.rect = pygame.Rect(theme.left - 40, y, theme.column + 40, height)
-            y += height
+        if places and 0 <= self.focus < len(places):
+            top = places[self.focus][1]
+            bottom = top + self.widgets[self.focus].height
+            if top < offset:
+                offset = top
+            elif bottom > offset + area.height:
+                offset = bottom - area.height
+        self.scroll = max(0, min(offset, max(0, total - area.height)))
+        for widget, (wx, wy, width) in zip(self.widgets, places, strict=True):
+            widget.rect = pygame.Rect(wx, area.top + wy - self.scroll, width, widget.height)
 
     def visible(self, widget: Widget) -> bool:
         return widget.rect.bottom > self.area.top and widget.rect.top < self.area.bottom
@@ -332,7 +493,7 @@ class Form:
 
     @property
     def scrolled_down(self) -> bool:
-        return bool(self.widgets) and self.widgets[-1].rect.bottom > self.area.bottom
+        return bool(self.widgets) and max(w.rect.bottom for w in self.widgets) > self.area.bottom
 
     # ---------------------------------------------------------------- navigation
     def move(self, direction: str) -> bool:
@@ -413,7 +574,7 @@ class Form:
 
     def draw(self, canvas: pygame.Surface) -> None:
         clip = canvas.get_clip()
-        canvas.set_clip(self.area.inflate(80, 0))
+        canvas.set_clip(pygame.Rect(0, self.area.top, canvas.get_width(), self.area.height))
         for index, widget in enumerate(self.widgets):
             if self.visible(widget):
                 widget.draw(canvas, self.theme, index == self.focus and widget.focusable)
