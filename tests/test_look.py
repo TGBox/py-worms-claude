@@ -791,7 +791,7 @@ def test_every_projectile_has_a_valid_trail_and_mods_may_name_one() -> None:
 def test_bouncing_grenade_kicks_up_dust() -> None:
     from src.core.entities import Projectile
 
-    scene, canvas = animator_scene()
+    scene, _canvas = animator_scene()
     renderer = scene.renderer
     grenade = Projectile(x=600, y=300, vx=40, vy=200, radius=2, weapon_key="grenade", bounce=0.5)
     renderer._fall_speeds = {id(grenade): 200.0}
@@ -800,3 +800,160 @@ def test_bouncing_grenade_kicks_up_dust() -> None:
     before = len(scene.effects.particles)
     renderer._watch_bounce(scene.effects, grenade, speeds)
     assert len(scene.effects.particles) > before and speeds[id(grenade)] == -80
+
+
+# ------------------------------------------------------------------ menus in the new style (phase 20)
+def all_scene_classes():  # type: ignore[no-untyped-def]
+    import importlib
+    import pkgutil
+
+    import src.scenes as package
+    from src.scenes.base import Scene
+
+    for module in pkgutil.iter_modules(package.__path__):
+        importlib.import_module(f"src.scenes.{module.name}")
+    found, todo = set(), [Scene]
+    while todo:
+        for sub in todo.pop().__subclasses__():
+            if sub not in found:
+                found.add(sub)
+                todo.append(sub)
+    return found
+
+
+def test_no_screen_uses_the_old_list_any_more() -> None:
+    from src.scenes.menu import MainMenuScene
+    from src.scenes.ui import ListMenuScene
+
+    old = {cls.__name__ for cls in all_scene_classes() if issubclass(cls, ListMenuScene)}
+    assert old <= {"ListMenuScene", "TabbedMenuScene", MainMenuScene.__name__}
+
+
+def screens_without_arguments():  # type: ignore[no-untyped-def]
+    from src.scenes.keybind_scene import KeyBindScene
+    from src.scenes.lan_scene import LanMenuScene
+    from src.scenes.menu import BattleSetupScene
+    from src.scenes.mission_scenes import CampaignScene, TutorialMenuScene
+    from src.scenes.mods_scene import ModsScene
+    from src.scenes.options_scene import OptionsScene
+    from src.scenes.remote_scene import RemoteMenuScene
+    from src.scenes.scheme_editor import SchemeEditorScene
+    from src.scenes.team_editor import TeamsScene
+
+    return [
+        BattleSetupScene,
+        OptionsScene,
+        TeamsScene,
+        SchemeEditorScene,
+        LanMenuScene,
+        RemoteMenuScene,
+        ModsScene,
+        CampaignScene,
+        TutorialMenuScene,
+        KeyBindScene,
+    ]
+
+
+def test_every_screen_reaches_each_control_by_keys_and_by_mouse() -> None:
+    from src.ui.scene import UiScene
+
+    pygame.init()
+    canvas = pygame.Surface((1280, 720))
+    for make in screens_without_arguments():
+        scene = make()
+        assert isinstance(scene, UiScene), make.__name__
+        tabs = range(len(scene.tabs)) if scene.tabs else [None]
+        for tab in tabs:
+            if tab is not None:
+                scene.switch_tab(tab)
+            scene.update(1 / 30, (0, 0))
+            scene.draw(canvas)
+            form = scene.form
+            wanted = {i for i, w in enumerate(form.widgets) if w.focusable and w.enabled}
+            seen, todo = {form.focus}, [form.focus]
+            while todo:  # every control is reachable from the first by arrow keys
+                start = todo.pop()
+                for direction in ("up", "down", "left", "right"):
+                    form.focus = start
+                    form.move(direction)
+                    if form.focus not in seen:
+                        seen.add(form.focus)
+                        todo.append(form.focus)
+            assert wanted <= seen, (make.__name__, tab, wanted - seen)
+            for index in sorted(wanted):  # the mouse finds every visible control
+                widget = form.widgets[index]
+                form.focus = index
+                scene.draw(canvas)
+                if form.visible(widget):
+                    form.focus = -1
+                    form.hover(widget.rect.center)
+                    assert form.focus == index, (make.__name__, widget.key)
+        listener = getattr(scene, "listener", None)
+        if listener is not None:
+            listener.close()
+
+
+def test_battle_setup_builds_the_same_team_configs_as_before() -> None:
+    from src.core.match import TeamConfig
+    from src.core.teams import Handicap
+    from src.scenes.menu import BattleSetupScene, SetupState, Slot
+
+    BattleSetupScene.state = SetupState(team_count=3)
+    setup = BattleSetupScene()
+    teams = setup.teams
+    setup.state.slots[:3] = [
+        Slot(teams[0].id, "mensch", 125, 75, False),
+        Slot(teams[1].id, "schwer", 50, 100, True),
+        Slot(teams[2].id, "anfaenger", 100, 150, False),
+    ]
+    expected = []
+    for slot, team in zip(setup.state.slots[:3], teams[:3], strict=True):
+        is_ai = slot.control != "mensch"
+        extra = {team.superweapon: 1} if slot.bonus and team.superweapon else {}
+        expected.append(
+            TeamConfig(
+                team.name,
+                team.color,
+                is_ai,
+                difficulty=slot.control if is_ai else team.difficulty,
+                personality=team.personality,
+                handicap=Handicap(slot.hp, slot.time, extra),
+                profile=team,
+            )
+        )
+    assert [setup.config(i) for i in range(3)] == expected
+
+
+def test_battle_setup_adds_and_removes_teams_with_cards_and_dialog() -> None:
+    from src.scenes.menu import MAX_TEAMS, BattleSetupScene, SetupState
+
+    pygame.init()
+    canvas = pygame.Surface((1280, 720))
+    BattleSetupScene.state = SetupState()
+    setup = BattleSetupScene()
+    setup.draw(canvas)
+    while setup.state.team_count < MAX_TEAMS:
+        assert setup.form.focus_key("add")
+        setup.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0))
+    assert not setup.form.focus_key("add")  # full: no "+ Team" card
+    ids = [setup.state.slots[i].team_id for i in range(MAX_TEAMS)]
+    assert len(set(ids)) == MAX_TEAMS  # every team only once
+    setup.draw(canvas)
+    card = next(w for w in setup.form.widgets if w.key == "team1")
+    setup.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=card.rect.center, button=1))
+    assert setup.dialog is not None
+    setup.draw(canvas)
+    assert setup.dialog.focus_key("remove")
+    setup.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0))
+    assert setup.dialog is None and setup.state.team_count == MAX_TEAMS - 1
+    assert setup.state.slots[MAX_TEAMS - 1].team_id == ids[1]  # parked at the end
+
+
+def test_main_menu_says_why_the_rust_kernel_is_not_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.core import native
+
+    monkeypatch.setattr(native, "kernel", None)
+    monkeypatch.setattr(native, "problem", "veraltet: uv run build-native")
+    assert native.backend_detail() == "Python (Rust-Kern veraltet: uv run build-native)"
+    monkeypatch.setattr(native, "problem", "")
+    assert native.backend_detail() == "Python"
