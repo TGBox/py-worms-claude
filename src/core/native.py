@@ -142,24 +142,37 @@ def _bind(lib: ctypes.CDLL) -> None:
         function.argtypes = argtypes
 
 
+problem = ""  # why the Python reference runs instead of the kernel (shown in the main menu)
+
+
 def load() -> ctypes.CDLL | None:
-    """Load and initialise the kernel; None when unavailable or disabled."""
+    """Load and initialise the kernel; None when unavailable or disabled (see `problem`)."""
+    global problem
     if os.environ.get(DISABLE_ENV, "1") == "0":
+        problem = "abgeschaltet"
         return None
+    problem = "nicht gebaut: uv run build-native"
     for path in candidate_paths():
         if not path.is_file():
             continue
         try:
             lib = ctypes.CDLL(str(path))
+        except OSError:
+            problem = "lässt sich nicht laden"
+            continue
+        try:
             _bind(lib)
-        except (OSError, AttributeError):
+        except AttributeError:  # built before functions of a newer kernel version existed
+            problem = "veraltet: uv run build-native"
             continue
         if lib.wk_version() != KERNEL_VERSION:
+            problem = "veraltet: uv run build-native"
             continue
         flat = [value for point in CIRCLE_POINTS for value in point]
         points = (_double * len(flat))(*flat)
         if lib.wk_init(points, len(CIRCLE_POINTS), float(WORM_RADIUS), PROJECTILE_MAX_AGE) != 1:
             continue
+        problem = ""
         return lib
     return None
 
@@ -170,6 +183,13 @@ _loaded = kernel
 
 def backend_name() -> str:
     return "Rust" if kernel is not None else "Python"
+
+
+def backend_detail() -> str:
+    """Name plus, for Python, why the Rust kernel is not used ("Python (Rust-Kern veraltet …)")."""
+    if kernel is not None or not problem:
+        return backend_name()
+    return f"Python (Rust-Kern {problem})"
 
 
 @contextmanager
