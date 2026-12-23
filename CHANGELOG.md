@@ -1,48 +1,52 @@
 # Changelog
 
+## SemVer v2.6.1
+
+- 2026-12-23 (86eea59): feat: add new icon file
+
 ## SemVer v2.6.0
 
-- 2026-12-23 (8920870): chore(release): v2.6.0
+- 2026-12-23 (20d73b5): chore(release): v2.6.0
 
 ## SemVer v2.5.0
 
 - 2026-12-23 (11628db): docs: Entscheidungslog Phase 21, ADR-0019 Bildformat, README
-- 2026-12-23 (ffc3078): test(smoke): Spielende führt über den Ergebnisbildschirm ins Menü
+- 2026-12-23 (ffc3078): test(smoke): Spielende fÃ¼hrt Ã¼ber den Ergebnisbildschirm ins MenÃ¼
 - 2026-12-23 (b421cc8): test(ergebnis): Ergebniswerte, Revanche und Galerie-Szene 16b_ergebnis
 - 2026-12-23 (6e1b256): feat(lan): Revanche durch den Gastgeber in einer neuen Lobby mit denselben Teams
 - 2026-12-23 (f0b9d89): feat(ergebnis): Ergebnisbildschirm mit Teamkarten, Wurm der Partie, Erfolgen und Revanche
-- 2026-12-23 (e9eeb69): feat(stats): Schaden je Wurm und Waffe, Ertrunkene und Eigentore pro Team für die Ergebniskarten
-- 2026-12-23 (ef69dd3): feat(pause): Pausenmenü als Panel über der unscharfen Welt, Schnelloptionen und Rückfrage beim Verlassen
+- 2026-12-23 (e9eeb69): feat(stats): Schaden je Wurm und Waffe, Ertrunkene und Eigentore pro Team fÃ¼r die Ergebniskarten
+- 2026-12-23 (ef69dd3): feat(pause): PausenmenÃ¼ als Panel Ã¼ber der unscharfen Welt, Schnelloptionen und RÃ¼ckfrage beim Verlassen
 - 2026-12-23 (ef5417a): feat(hud): Zugzeit-Ring, Teamleisten mit Wurmpunkten, Wind mit Partikeln, Siegerbanner, Hilfe nur am Anfang
-- 2026-12-23 (9f377e3): feat(optionen): Anzeige-Einstellungen im Optionsmenü, Galerie mit --format, Tests
-- 2026-12-23 (4ea5c76): feat(display): Kamera, HUD, Menüs, Editor und GIF passen sich der Leinwandbreite an
-- 2026-12-23 (259a59e): feat(display): Bildformat, Fenstergröße und Vollbild als Optionen, Leinwand folgt dem Breitbild
-- 2026-12-23 (b248b0a): fix(native): build-native lädt den alten Kernel nicht mehr und gibt veraltete DLLs frei
+- 2026-12-23 (9f377e3): feat(optionen): Anzeige-Einstellungen im OptionsmenÃ¼, Galerie mit --format, Tests
+- 2026-12-23 (4ea5c76): feat(display): Kamera, HUD, MenÃ¼s, Editor und GIF passen sich der Leinwandbreite an
+- 2026-12-23 (259a59e): feat(display): Bildformat, FenstergrÃ¶ÃŸe und Vollbild als Optionen, Leinwand folgt dem Breitbild
+- 2026-12-23 (b248b0a): fix(native): build-native lÃ¤dt den alten Kernel nicht mehr und gibt veraltete DLLs frei
 - 2026-12-23 (5ba2f65): chore(release): v2.5.0
 
 ## SemVer v2.4.0
 
-- 2026-12-23 (9572f80): docs: Entscheidungslog Phase 20, ADR-0017 ergänzt, Breitbild-Phase vorgemerkt
+- 2026-12-23 (9572f80): docs: Entscheidungslog Phase 20, ADR-0017 ergÃ¤nzt, Breitbild-Phase vorgemerkt
 - 2026-12-23 (bbb07ea): test(menus): Listen-Test auf die Baukasten-Zeilen umgestellt
 - 2026-12-23 (f7da32a): feat(screens): Team-Dialog, Waffentabelle, Tastenbelegung und Tutorial in der Galerie
 - 2026-12-23 (0dd59cc): test(menus): Bedienbarkeit aller Bildschirme, gleiche TeamConfigs, Teams per Karte und Dialog
-- 2026-12-23 (2d114a9): fix(native): Hauptmenü nennt den Grund, wenn der Rust-Kern fehlt oder veraltet ist
+- 2026-12-23 (2d114a9): fix(native): HauptmenÃ¼ nennt den Grund, wenn der Rust-Kern fehlt oder veraltet ist
 - 2026-12-23 (39261fc): feat(editor): Werkzeugleiste und Statusleiste des Karten-Editors im neuen Stil
 - 2026-12-23 (a35b9e6): feat(tasten): Tastenbelegung als Tabelle mit Gruppen und markierten Doppelbelegungen
 - 2026-12-23 (28c6f16): feat(kampagne): Kapitelpfade mit Medaillen und Briefing-Panel, Tutorial und Ergebnis im Baukasten
 - 2026-12-23 (0fef28f): feat(mods): Mods als Schalter mit Waffen und Fehlern darunter
-- 2026-12-23 (bc902ef): feat(ui): Listen-Bildschirme (LAN, Lobbys, Fernpartien, Tagesaufgabe, Karten-Menü) im Baukasten
+- 2026-12-23 (bc902ef): feat(ui): Listen-Bildschirme (LAN, Lobbys, Fernpartien, Tagesaufgabe, Karten-MenÃ¼) im Baukasten
 - 2026-12-23 (5ec1fe7): feat(schema): Schema-Editor im Baukasten mit Reitern, Schiebern, Schaltern und Waffentabelle
 - 2026-12-23 (5812ae4): feat(teams): Teamkarten und Team-Editor mit Vorschau im neuen Stil
-- 2026-12-23 (957ec55): feat(menu): Battle einrichten mit Teamkarten, Detail-Dialog, Kartenvorschau und Würfeln
-- 2026-12-23 (2ed26c8): feat(ui): Karten, Fluss-Layout, zweite Spalte, Dialoge und Team-Porträts im Baukasten
+- 2026-12-23 (957ec55): feat(menu): Battle einrichten mit Teamkarten, Detail-Dialog, Kartenvorschau und WÃ¼rfeln
+- 2026-12-23 (2ed26c8): feat(ui): Karten, Fluss-Layout, zweite Spalte, Dialoge und Team-PortrÃ¤ts im Baukasten
 - 2026-12-23 (ab89023): chore(release): v2.4.0
 
 ## SemVer v2.3.0
 
 - 2026-12-23 (1ff4d18): docs: Entscheidungslog Phase 19 und README zu Explosionen
 - 2026-12-23 (a542be9): test(effects): Pool-Grenzen, Wind, Wackeln, Brandspuren, Flugspuren und Simulation
-- 2026-12-23 (2d256b1): feat(screens): Explosionen klein, groß, Rauch und Luftschlag-Hagel in der Galerie
+- 2026-12-23 (2d256b1): feat(screens): Explosionen klein, groÃŸ, Rauch und Luftschlag-Hagel in der Galerie
 - 2026-12-23 (4ae98c0): feat(render): Flugspuren je Geschossart, Staub beim Abprallen, Brandspuren anwenden
 - 2026-12-23 (4390bb8): feat(terrain): Brandspuren um Explosionskrater, nur in der Textur
 - 2026-12-23 (0ffa584): feat(effects): Partikel-Pool, weiche Kreise, Feuerball, Druckwelle, Rauch mit Wind und Funken
@@ -52,9 +56,9 @@
 
 - 2026-12-23 (3bfd4fa): docs: Entscheidungslog Phase 18 und README zu Animationen
 - 2026-12-23 (9b56e60): feat(screens): Galerie zeichnet Matches jedes Bild und zeigt alle Waffen in der Hand
-- 2026-12-23 (8ffc066): fix(animation): kleine Gegenstände kleiner und vor dem Wurm halten
-- 2026-12-23 (31b6608): test(animation): Posen, Überblenden, Waffe in der Hand und Effekte prüfen
-- 2026-12-23 (461146e): feat(animation): WormAnim mit Überblenden, Squash-Feder, Schreck, Sternen und Langeweile
+- 2026-12-23 (8ffc066): fix(animation): kleine GegenstÃ¤nde kleiner und vor dem Wurm halten
+- 2026-12-23 (31b6608): test(animation): Posen, Ãœberblenden, Waffe in der Hand und Effekte prÃ¼fen
+- 2026-12-23 (461146e): feat(animation): WormAnim mit Ãœberblenden, Squash-Feder, Schreck, Sternen und Langeweile
 - 2026-12-23 (8a99fc3): feat(effects): Ertrinken mit Blasen, Rauchwolke und fallender Grabstein, Staubwolken
 - 2026-12-22 (cec0dcb): chore(release): v2.2.0
 
@@ -148,7 +152,7 @@
 - 2026-12-21 (6139a82): perf(core): find loose chunks depth first with reused buffers and cached seed rings
 - 2026-12-21 (5ff029a): feat(ai): expert AI aims at spots that cut the ground under enemies loose
 - 2026-12-21 (7543470): fix(schemes): list the new collapse option and party rule in Standard
-- 2026-12-21 (1ec1cf0): feat(rules): add party rule Bröselboden (loose chunks fall for one round)
+- 2026-12-21 (1ec1cf0): feat(rules): add party rule BrÃ¶selboden (loose chunks fall for one round)
 - 2026-12-21 (6f556e5): feat(schemes): add scheme Erdrutsch with full terrain collapse
 - 2026-12-21 (1c16025): feat(audio): rumble when a chunk lands
 - 2026-12-21 (fb35c7e): feat(render): draw falling chunks and keep their texture where they land
