@@ -1,8 +1,12 @@
 # Changelog
 
+## SemVer v2.3.0
+
+- 2026-12-23 (ec8ab85): chore(release): v2.3.0
+
 ## SemVer v2.2.0
 
-- 2026-12-23 (e5d8163): docs: Entscheidungslog Phase 18 und README zu Animationen
+- 2026-12-23 (3bfd4fa): docs: Entscheidungslog Phase 18 und README zu Animationen
 - 2026-12-23 (9b56e60): feat(screens): Galerie zeichnet Matches jedes Bild und zeigt alle Waffen in der Hand
 - 2026-12-23 (8ffc066): fix(animation): kleine Gegenstände kleiner und vor dem Wurm halten
 - 2026-12-23 (31b6608): test(animation): Posen, Überblenden, Waffe in der Hand und Effekte prüfen
