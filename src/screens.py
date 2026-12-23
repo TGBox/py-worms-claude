@@ -39,11 +39,11 @@ def _match(worms: int = 3, seed: int = SEED, teams: int = 2):  # type: ignore[no
 def run(scene, frames: int) -> None:  # type: ignore[no-untyped-def]
     import pygame
 
-    from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
+    from src import display
 
     # Matches are drawn every frame as in the game: the animations (drawing the weapon,
     # squash, effects) advance while drawing.
-    canvas = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT)) if hasattr(scene, "renderer") else None
+    canvas = pygame.Surface(display.size()) if hasattr(scene, "renderer") else None
     for _ in range(frames):
         scene.update(DT, (0, 0))
         if canvas is not None:
@@ -240,26 +240,27 @@ def scenes() -> dict[str, Callable[[], object]]:
     }
 
 
-def render(names: list[str] | None, out: Path) -> list[Path]:
+def render(names: list[str] | None, out: Path, aspect: str = "16:9") -> list[Path]:
     import pygame
 
     from src.core import persistence
 
     if not os.environ.get(persistence.DATA_DIR_ENV):  # never touch the player's own data
         os.environ[persistence.DATA_DIR_ENV] = tempfile.mkdtemp(prefix="py-worms-screens-")
-    from src import options
-    from src.settings import SCREEN_HEIGHT, SCREEN_WIDTH
+    from src import display, options
 
     options.reset_cache()
+    size = display.canvas_size((1280, 720), aspect)  # 21:9 etc.: the wide-screen gallery
+    display.set_size(size)
     pygame.init()
-    pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+    pygame.display.set_mode(size)
     out.mkdir(parents=True, exist_ok=True)
     written = []
     for name, factory in scenes().items():
         if names and not any(part in name for part in names):
             continue
         scene = factory()
-        canvas = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+        canvas = pygame.Surface(size)
         scene.draw(canvas)  # type: ignore[attr-defined]
         listener = getattr(scene, "listener", None)
         if listener is not None:
@@ -303,9 +304,10 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--label", default="aktuell", help="Unterordner, z. B. vorher/nachher")
     parser.add_argument("--out", default="build/screens")
     parser.add_argument("--sheet", action="store_true", help="zusätzlich eine Übersichtsseite")
+    parser.add_argument("--format", default="16:9", help="Bildformat: 16:9, 16:10, 21:9, 32:9")
     parser.add_argument("names", nargs="*", help="nur Szenen, deren Name das enthält")
     args = parser.parse_args(argv)
-    written = render(args.names, Path(args.out) / args.label)
+    written = render(args.names, Path(args.out) / args.label, args.format)
     for path in written:
         print(path)
     if args.sheet and written:

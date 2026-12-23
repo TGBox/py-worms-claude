@@ -959,3 +959,58 @@ def test_main_menu_says_why_the_rust_kernel_is_not_used(monkeypatch: pytest.Monk
     assert native.backend_detail() == "Python (Rust-Kern veraltet: uv run build-native)"
     monkeypatch.setattr(native, "problem", "")
     assert native.backend_detail() == "Python"
+
+
+# ------------------------------------------------------------------ resolution (phase 21)
+def test_canvas_follows_the_aspect_ratio_and_stays_720_high() -> None:
+    from src import display
+
+    assert display.canvas_size((1920, 1080), "auto") == (1280, 720)
+    assert display.canvas_size((3440, 1440), "auto") == (1720, 720)
+    assert display.canvas_size((2560, 1080), "21:9") == (1706, 720)
+    assert display.canvas_size((1280, 720), "32:9") == (2560, 720)
+    assert display.canvas_size((800, 800), "auto") == (display.MIN_WIDTH, 720)  # never narrower
+    assert display.parse_window("3440x1440") == (3440, 1440)
+    assert display.parse_window("kaputt") == (1280, 720)
+
+
+def test_changing_the_aspect_ratio_resizes_canvas_camera_and_hud() -> None:
+    from src import display
+    from src.main import Game
+    from src.options import get_options
+
+    game = Game(match_scene(seed=3))
+    scene = game.scene
+    game.step(1 / 30)
+    assert game.canvas.get_size() == (1280, 720)
+    options = get_options()
+    options.aspect = "21:9"
+    display.request_apply()
+    game.step(1 / 30)
+    assert game.canvas.get_size() == (1706, 720) and display.size() == (1706, 720)
+    assert (scene.camera.screen_width, scene.camera.screen_height) == (1706, 720)
+    assert scene.camera.view_width == round(1706 / scene.camera.zoom)  # more battlefield
+    assert scene.hud.view_size == (1706, 720)
+    for _ in range(5):
+        game.step(1 / 30)
+    options.aspect = "auto"
+    display.request_apply()
+    game.step(1 / 30)
+    assert game.canvas.get_size() == (1280, 720)
+
+
+def test_options_screen_offers_resolution_aspect_and_full_screen() -> None:
+    from src import display
+    from src.scenes.options_scene import OptionsScene
+
+    pygame.init()
+    scene = OptionsScene()
+    scene.draw(pygame.Surface((1280, 720)))
+    assert scene.form.focus_key("aspect") and scene.form.focus_key("window")
+    assert scene.form.focus_key("fullscreen")
+    display.dirty = False
+    scene.form.focus_key("aspect")
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT, mod=0))
+    assert scene.options.aspect == "16:9" and display.dirty
+    display.dirty = False
+    scene.options.aspect = "auto"

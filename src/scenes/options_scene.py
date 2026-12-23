@@ -1,5 +1,6 @@
 """Options screen (plan 3, 16.7): tabs for graphics, sound, controls and accessibility."""
 
+from src import display
 from src.options import get_options, save_options
 from src.ui.fields import field_widget
 from src.ui.scene import UiScene
@@ -17,6 +18,9 @@ HINTS = {
     "aim_line": "Gepunktete Linie in Zielrichtung",
     "mouse_aim": "Maus bewegen zielt, linke Maustaste halten lädt. Die Tasten gehen weiterhin",
     "edge_scroll": "Steht die Maus am Bildrand, schiebt sich die Kamera dorthin",
+    "aspect": "Breitbild: „automatisch“ nutzt das ganze Fenster, ohne schwarze Ränder",
+    "window": "Größe des Fensters (ohne Vollbild); höchstens so groß wie der Bildschirm",
+    "fullscreen": "Auch im Spiel mit F11 umschaltbar",
 }
 
 
@@ -42,10 +46,27 @@ class OptionsScene(UiScene):
     def _save(self) -> None:
         save_options(self.options)
 
+    def _display(self) -> None:
+        self._save()
+        display.request_apply()  # the game applies window and canvas before the next frame
+
+    def _canvas_note(self) -> str:
+        width, height = display.size()
+        return f"Spielfläche jetzt: {width} × {height} (Höhe immer 720, wird aufs Fenster skaliert)"
+
+    def after_change(self) -> None:
+        self.rebuild()  # the note shows the new size
+
     def build(self) -> list[Widget]:
         tab = TABS[self.tab]
         widgets: list[Widget] = []
         if tab == "Grafik":
+            widgets += [Heading("Anzeige")]
+            widgets += [
+                field_widget(self.options, name, self._display, HINTS[name])
+                for name in ("aspect", "window", "fullscreen")
+            ]
+            widgets += [Note(self._canvas_note())]
             widgets += [Heading("Darstellung")]
             widgets += [self._field(n) for n in ("effects", "zoom", "summary", "spectator_menu")]
         elif tab == "Ton":
