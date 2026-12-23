@@ -63,7 +63,7 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
   alle Waffen außer den Werkzeugen, läuft für Nahkampf und Dynamit an Gegner heran und flieht danach.
   Die Stufe Experte teleportiert sich auf Kisten oder fliegt mit dem Jetpack heran, wenn kein Schuss
   lohnt
-- Kamera folgt Würmern und Geschossen, virtuelle Auflösung 1280×720 mit Letterboxing
+- Kamera folgt Würmern und Geschossen, Leinwand 720 Pixel hoch und so breit wie das Bildformat
 - **Drei Sprungarten**: Vorwärtssprung, Hochsprung und Rückwärtssalto
 - **Lebendige Würmer**: prozedurale Kriech-Animation aus Körpersegmenten, Blinzeln, Atmen,
   Umschauen, Quetschen und Dehnen bei Sprung und Landung, Staubwölkchen, Schreck beim Fallen,
@@ -80,6 +80,11 @@ Hauptmenü („Physik: Rust“ / „Physik: Python“).
   (neu würfeln, Seed festhalten, Karten-Code), Teams als Karten mit Vorschau, Schema-Editor
   mit Waffentabelle, Kampagne als Kapitelpfade mit Medaillen, Tastenbelegung mit markierten
   Doppelbelegungen. Alle Bildschirme gehen mit Tastatur, Maus und Gamepad
+- **Breitbild**: Bildformat (automatisch, 16:9, 16:10, 21:9, 32:9), Fenstergröße und Vollbild in
+  den Optionen. Auf breiten Bildschirmen zeigt das Spiel mehr Schlachtfeld statt schwarzer Ränder
+- **HUD, Pause und Ergebnis**: Zugzeit-Ring, Teamleisten mit einem Punkt je Wurm, Wind mit
+  treibenden Partikeln, Pausen-Panel mit Schnelloptionen, Ergebniskarten je Team mit „Wurm der
+  Partie“ und Revanche (im LAN durch den Gastgeber)
 - **Wurm-Kollision** (im Schema): Würmer gehen durcheinander hindurch, blockieren sich oder werden
   überkrochen (Standard). Wer auf einem Wurm landet, rutscht ab
 - KI läuft und springt zu besseren Schusspositionen
@@ -307,7 +312,7 @@ py-worms-claude/
 │   ├── maps.py         # Karten laden (Zufall oder PNG)
 │   ├── controls.py     # Aktions-Mapping und Tastenbelegung
 │   ├── jump_input.py   # Doppeltipp-Erkennung für den Rückwärtssalto
-│   ├── main.py         # Game-Loop, Fenster, Letterboxing
+│   ├── main.py         # Game-Loop, Fenster, Bildformat (display.py)
 │   ├── settings.py     # Darstellung: Auflösung, Farben, Team-Vorgaben
 │   ├── tools.py        # Format & Lint Helfer
 │   └── build.py        # PyInstaller Build-Skript
