@@ -736,34 +736,35 @@ def test_scheme_editor_options_and_key_bindings() -> None:
 
     editor = SchemeEditorScene()
     game = Game(editor)
-    for tab in range(1, len(editor.tabs)):  # (tab 0, item 0 would load another scheme)
-        editor.tab = tab
-        editor.selected = 0
+    for tab in range(1, len(editor.tabs)):  # (tab 0, first widget would load another scheme)
+        editor.switch_tab(tab)
         game.draw()
         post(pygame.KEYDOWN, key=pygame.K_RIGHT)
         game.step(DT)
-    editor.tab = editor.tabs.index("Runden")
-    editor.selected = 0
+    editor.switch_tab(editor.tabs.index("Runden"))
     editor.scheme.turn.turn_time = 45.0
+    assert editor.form.focus_key("turn_time")
     post(pygame.KEYDOWN, key=pygame.K_LEFT)  # turn time 45 -> 40
     game.step(DT)
     assert editor.scheme.turn.turn_time == 40
-    editor.tab = editor.tabs.index("Waffen")
-    editor.selected = 0
+    editor.switch_tab(editor.tabs.index("Waffen"))
     editor.scheme.weapon("bazooka").delay = 0
+    game.draw()
+    assert editor.form.focus_key("bazooka.ammo")
     post(pygame.KEYDOWN, key=pygame.K_e)  # column: delay
     post(pygame.KEYDOWN, key=pygame.K_RIGHT)
     game.step(DT)
+    assert editor.form.focused.key == "bazooka.delay"
     assert editor.scheme.weapon("bazooka").delay == 1
-    editor.tab = 0
-    editor.selected = 1  # name
+    editor.switch_tab(0)
+    assert editor.form.focus_key("name")
     post(pygame.KEYDOWN, key=pygame.K_RETURN)
     for char in "Test":
         post(pygame.KEYDOWN, key=ord(char.lower()), unicode=char)
     post(pygame.KEYDOWN, key=pygame.K_RETURN)
     game.step(DT)
     assert editor.scheme.name == "StandardTest"
-    editor.selected = 2  # save
+    assert editor.form.focus_key("save")
     post(pygame.KEYDOWN, key=pygame.K_RETURN)
     game.step(DT)
     assert "StandardTest" in list_schemes()

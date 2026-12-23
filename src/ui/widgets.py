@@ -112,9 +112,22 @@ class Value(Widget):
     focusable: bool = False
     text: str = ""
     height: int = 34
+    center: bool = False  # table headers
 
     def value(self) -> str:
         return self.text
+
+    def draw(self, canvas: pygame.Surface, theme: Theme, focused: bool) -> None:
+        if not self.span:
+            super().draw(canvas, theme, focused)
+            return
+        size = 17 if self.center else 20
+        color = theme.muted if self.center else theme.text
+        label = fonts.styled(self.label, theme.body_face, size, color)
+        if self.center:
+            canvas.blit(label, label.get_rect(center=self.rect.center))
+        else:
+            canvas.blit(label, label.get_rect(midleft=(self.rect.left + 40, self.rect.centery)))
 
 
 @dataclass(eq=False)
@@ -148,6 +161,35 @@ class Swatch(Widget):
             for text, x in (("‹", field.left - 10), ("›", self.rect.right - 16)):
                 arrow = fonts.styled(text, theme.item_face, 26, theme.accent)
                 canvas.blit(arrow, arrow.get_rect(midright=(x, self.rect.centery - 1)))
+
+
+@dataclass(eq=False)
+class Stepper(Widget):
+    """A small cell in a table: left/right step its value (weapon table of the scheme editor)."""
+
+    span: int = 90
+    height: int = 32
+    get: Callable[[], Any] = lambda: 0
+    step: Callable[[int], None] = lambda _d: None
+    fmt: Callable[[Any], str] = str
+
+    def on_key(self, action: str) -> bool:
+        if not self.enabled or action == "confirm":
+            return False
+        self.step(-1 if action == "left" else 1)
+        return True
+
+    def on_click(self, pos: tuple[int, int], button: int) -> bool:
+        return self.on_key("right" if button == 1 else "left")
+
+    def draw(self, canvas: pygame.Surface, theme: Theme, focused: bool) -> None:
+        rect = self.rect.inflate(-6, -4)
+        if focused:
+            pygame.draw.rect(canvas, theme.field, rect, 0, theme.radius)
+            pygame.draw.rect(canvas, theme.accent, rect, 1, theme.radius)
+        color = self.text_color(theme, focused)
+        label = fonts.styled(self.fmt(self.get()), theme.body_face, 19, color)
+        canvas.blit(label, label.get_rect(center=rect.center))
 
 
 @dataclass(eq=False)
@@ -252,7 +294,10 @@ class Slider(Widget):
     changeable = True
 
     def _track(self) -> pygame.Rect:
-        track = pygame.Rect(0, 0, self.width, 6)
+        """The bar; shorter when a long name needs the room."""
+        name = fonts.styled(self.label, THEME.item_face, 24, THEME.text).get_width()
+        room = self.rect.right - 76 - (self.rect.left + 40 + name + 24)
+        track = pygame.Rect(0, 0, max(60, min(self.width, room)), 6)
         track.midright = (self.rect.right - 76, self.rect.centery)
         return track
 
