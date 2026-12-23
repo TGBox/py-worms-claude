@@ -2,7 +2,8 @@
 
 ## SemVer v2.2.0
 
-- 2026-12-23 (1213f58): feat(animation): WormAnim mit Überblenden, Squash-Feder, Schreck, Sternen und Langeweile
+- 2026-12-23 (64253ac): test(animation): Posen, Überblenden, Waffe in der Hand und Effekte prüfen
+- 2026-12-23 (461146e): feat(animation): WormAnim mit Überblenden, Squash-Feder, Schreck, Sternen und Langeweile
 - 2026-12-23 (8a99fc3): feat(effects): Ertrinken mit Blasen, Rauchwolke und fallender Grabstein, Staubwolken
 - 2026-12-22 (cec0dcb): chore(release): v2.2.0
 
