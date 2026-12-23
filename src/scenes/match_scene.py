@@ -2,6 +2,7 @@
 
 import copy
 import math
+import random
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -83,6 +84,9 @@ class MatchScene(Scene):
     ) -> None:
         """`prepared`: an existing match and its map (remote games, missions, replays)."""
         super().__init__()
+        self.configs = list(configs)  # for the rematch (plan 3, 21.4)
+        self.requested_map = map_name
+        self.rematch_scheme = copy.deepcopy(scheme)
         water_level = scheme.terrain.water_level
         if prepared is not None:
             match, loaded = prepared
@@ -209,7 +213,9 @@ class MatchScene(Scene):
             if self.menu.open and self._menu_key(key):
                 return
             if match.phase == Phase.GAME_OVER:
-                if controls.matches(Action.BACK, key) or controls.matches(Action.CONFIRM, key):
+                if controls.matches(Action.CONFIRM, key) and self.results_screen:
+                    self._show_results()
+                elif controls.matches(Action.BACK, key) or controls.matches(Action.CONFIRM, key):
                     self._back_to_menu()
             elif controls.matches(Action.BACK, key) or controls.matches(Action.PAUSE, key):
                 if self.paused and self.pause is not None:
@@ -592,6 +598,38 @@ class MatchScene(Scene):
         MatchRecord.from_match(self.match, self.map_name).save(path)
         self.effects.banner = (f"Partie gespeichert: {path.name}", 2.5)
         return path
+
+    results_screen = True  # Enter after the match: result cards (missions have their own)
+
+    def _show_results(self) -> None:
+        from src.scenes.result_scene import ResultScene
+
+        self.next_scene = ResultScene(self)
+
+    @property
+    def rematch_available(self) -> bool:
+        return bool(self.configs)
+
+    @property
+    def rematch_note(self) -> str:
+        if not self.rematch_available:
+            return ""
+        if self.requested_map == RANDOM_MAP:
+            return "Gleiche Teams und Regeln auf einer neuen Zufallskarte"
+        return "Gleiche Teams, Regeln und Karte"
+
+    def rematch(self) -> "Scene | None":
+        """Same teams and rules, same map; a random map gets a new seed (plan 3, 21.4)."""
+        if not self.rematch_available:
+            return None
+        seed = self.seed
+        if self.requested_map == RANDOM_MAP:
+            seed = random.Random().randrange(1_000_000)
+            while seed == self.seed:
+                seed = random.Random().randrange(1_000_000)
+        scene = MatchScene(self.configs, self.requested_map, self.rematch_scheme, seed)
+        scene.exit_scene = self.exit_scene
+        return scene
 
     def _back_to_menu(self) -> None:
         if self.exit_scene is not None:  # editor test play, missions: back where we came from
