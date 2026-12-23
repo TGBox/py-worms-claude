@@ -53,7 +53,8 @@ SHADES_AFTER = 4.0  # s of boredom until the sunglasses come out
 DRAW_TIME = 0.15  # drawing or holstering the weapon
 RECOIL_TIME = 0.12
 FLASH_MUZZLE = 0.05
-HELD_SIZE = 30  # world px of a held weapon
+HELD_SIZE = 26  # world px of a held gun or launcher
+HELD_SMALL = 15  # world px of anything else held up (grenades, animals, tools)
 ANGLE_STEPS = 64  # cached rotations per weapon
 
 POSES = (
@@ -389,7 +390,8 @@ class WormAnimator:
         if cache_key not in self._rotated:
             if len(self._rotated) > 4096:
                 self._rotated.clear()
-            base = icon_surface(get_weapon(key).icon or key, HELD_SIZE)
+            size = HELD_SIZE if key in ICON_TILT else HELD_SMALL
+            base = icon_surface(get_weapon(key).icon or key, size)
             surface = None
             if base is not None:
                 surface = base
@@ -407,7 +409,7 @@ class WormAnimator:
         dx, dy = math.cos(anim.weapon_angle) * worm.facing, -math.sin(anim.weapon_angle)
         grow = anim.draw * anim.draw * (3 - 2 * anim.draw)  # drawn out of the body
         back = 3.0 * anim.recoil / RECOIL_TIME
-        reach = 4 * grow - back
+        reach = (4 if anim.weapon in ICON_TILT else 9) * grow - back
         center = (hand[0] + dx * reach, hand[1] + dy * reach)
         try:
             surface = self._held_surface(anim.weapon, anim.weapon_angle, worm.facing)
