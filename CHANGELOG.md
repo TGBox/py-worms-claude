@@ -2,7 +2,8 @@
 
 ## SemVer v2.5.0
 
-- 2026-12-23 (42d3f26): chore(release): v2.5.0
+- 2026-12-23 (cbe2598): fix(native): build-native lädt den alten Kernel nicht mehr und gibt veraltete DLLs frei
+- 2026-12-23 (5ba2f65): chore(release): v2.5.0
 
 ## SemVer v2.4.0
 

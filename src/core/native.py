@@ -145,6 +145,19 @@ def _bind(lib: ctypes.CDLL) -> None:
 problem = ""  # why the Python reference runs instead of the kernel (shown in the main menu)
 
 
+def _unload(lib: ctypes.CDLL) -> None:
+    """Release a library that is not used, so that Windows does not keep the file locked."""
+    try:
+        if sys.platform == "win32":
+            ctypes.windll.kernel32.FreeLibrary(ctypes.c_void_p(lib._handle))  # type: ignore[attr-defined]
+        else:
+            import _ctypes
+
+            _ctypes.dlclose(lib._handle)  # type: ignore[attr-defined]
+    except (AttributeError, OSError):
+        pass
+
+
 def load() -> ctypes.CDLL | None:
     """Load and initialise the kernel; None when unavailable or disabled (see `problem`)."""
     global problem
@@ -164,9 +177,11 @@ def load() -> ctypes.CDLL | None:
             _bind(lib)
         except AttributeError:  # built before functions of a newer kernel version existed
             problem = "veraltet: uv run build-native"
+            _unload(lib)
             continue
         if lib.wk_version() != KERNEL_VERSION:
             problem = "veraltet: uv run build-native"
+            _unload(lib)
             continue
         flat = [value for point in CIRCLE_POINTS for value in point]
         points = (_double * len(flat))(*flat)
