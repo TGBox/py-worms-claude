@@ -2,7 +2,8 @@
 
 ## SemVer v2.4.0
 
-- 2026-12-23 (3c7bd83): fix(native): Hauptmenü nennt den Grund, wenn der Rust-Kern fehlt oder veraltet ist
+- 2026-12-23 (148b84e): test(menus): Bedienbarkeit aller Bildschirme, gleiche TeamConfigs, Teams per Karte und Dialog
+- 2026-12-23 (2d114a9): fix(native): Hauptmenü nennt den Grund, wenn der Rust-Kern fehlt oder veraltet ist
 - 2026-12-23 (39261fc): feat(editor): Werkzeugleiste und Statusleiste des Karten-Editors im neuen Stil
 - 2026-12-23 (a35b9e6): feat(tasten): Tastenbelegung als Tabelle mit Gruppen und markierten Doppelbelegungen
 - 2026-12-23 (28c6f16): feat(kampagne): Kapitelpfade mit Medaillen und Briefing-Panel, Tutorial und Ergebnis im Baukasten
