@@ -51,6 +51,7 @@ class Particle:
     size: float
     gravity: float = 1.0
     solid: bool = False  # stops on terrain (clods of earth)
+    ring: bool = False  # drawn as a ring (air bubbles)
 
 
 @dataclass
@@ -74,7 +75,14 @@ class Gravestone:
     y: float
     style: str = "stein"
     color: tuple[int, int, int] = (150, 150, 160)
+    drop: float = 0.0  # px above its place; it falls down with a plop after the death puff
 
+
+SINK_TIME = 2.0  # s a drowning worm struggles and sinks
+BUBBLE_RATE = 14.0  # bubbles per second while sinking
+GRAVESTONE_DROP = 26.0  # px the gravestone falls after the death puff
+GRAVESTONE_SPEED = 260.0  # px/s
+DUST = (176, 150, 112)
 
 SHAKE_MAX = 6.0  # px
 SHAKE_PER_DAMAGE = 0.12
@@ -256,7 +264,7 @@ class Effects:
             )
         elif isinstance(event, (Splash, WormDrowned)):
             if isinstance(event, WormDrowned):
-                self.timed.append(TimedEffect("sink", event.x, event.y, 1.6, 1.6))
+                self.timed.append(TimedEffect("sink", event.x, event.y, SINK_TIME, SINK_TIME))
             for _ in range(24):
                 self.particles.append(
                     Particle(
@@ -276,7 +284,8 @@ class Effects:
                 if self.gravestone_style
                 else ("stein", (150, 150, 160))
             )
-            self.gravestones.append(Gravestone(event.x, event.y, style, color))
+            self.gravestones.append(Gravestone(event.x, event.y, style, color, GRAVESTONE_DROP))
+            self._puff(event.x, event.y)
         elif isinstance(event, Lightning):
             self.timed.append(TimedEffect("lightning", event.x, event.y, 0.45, 0.45))
             self.shake = min(SHAKE_MAX, self.shake + 4 * self.level)
@@ -322,6 +331,45 @@ class Effects:
     ) -> None:
         self.timed.append(TimedEffect("text", x, y, life, life, text=text, color=color))
 
+    def _puff(self, x: float, y: float) -> None:
+        """A worm vanishes in a puff of smoke before its gravestone drops in."""
+        self.timed.append(TimedEffect("puff", x, y, 0.4, 0.4, radius=16))
+        for _ in range(int(14 * max(0.4, self.level))):
+            angle = self.rng.uniform(0, math.tau)
+            speed = self.rng.uniform(30, 90)
+            self.particles.append(
+                Particle(
+                    x,
+                    y,
+                    math.cos(angle) * speed,
+                    math.sin(angle) * speed - 20,
+                    life := self.rng.uniform(0.4, 0.8),
+                    life,
+                    (self.rng.randint(200, 235),) * 3,
+                    self.rng.uniform(3, 5),
+                    gravity=-0.05,
+                )
+            )
+
+    def dust(self, x: float, y: float, amount: int = 2) -> None:
+        """Small puffs of dust (crawling worms, hard landings)."""
+        if self.level <= 0:
+            return
+        for _ in range(amount):
+            self.particles.append(
+                Particle(
+                    x + self.rng.uniform(-3, 3),
+                    y,
+                    self.rng.uniform(-30, 30),
+                    self.rng.uniform(-30, -8),
+                    life := self.rng.uniform(0.25, 0.5),
+                    life,
+                    DUST,
+                    self.rng.uniform(1.2, 2.4),
+                    gravity=0.2,
+                )
+            )
+
     def smoke_trail(self, x: float, y: float) -> None:
         if self.rng.random() < 0.6:
             self.particles.append(
@@ -345,6 +393,22 @@ class Effects:
         self.particles = [p for p in self.particles if p.life > 0]
         for effect in self.timed:
             effect.life -= dt
+            if effect.kind == "sink" and self.rng.random() < BUBBLE_RATE * dt:
+                depth = (1 - effect.life / effect.max_life) * 40
+                self.particles.append(
+                    Particle(
+                        effect.x + self.rng.uniform(-5, 5),
+                        effect.y + depth - 4,
+                        self.rng.uniform(-8, 8),
+                        self.rng.uniform(-60, -35),
+                        life := self.rng.uniform(0.4, 0.7),
+                        life,
+                        (200, 230, 255),
+                        self.rng.uniform(1.5, 2.8),
+                        gravity=0.0,
+                        ring=True,
+                    )
+                )
             if effect.kind in ("number", "text"):
                 effect.y -= 25 * dt
         if self.banner is not None:
@@ -352,12 +416,17 @@ class Effects:
             self.banner = (text, life - dt) if life > dt else None
         self.timed = [e for e in self.timed if e.life > 0]
         for stone in self.gravestones:  # let gravestones drop when the ground is blown away
-            if not terrain.is_solid(stone.x, stone.y + 8) and stone.y < water_level + 20:
+            if stone.drop > 0:
+                stone.drop = max(0.0, stone.drop - GRAVESTONE_SPEED * dt)
+            elif not terrain.is_solid(stone.x, stone.y + 8) and stone.y < water_level + 20:
                 stone.y += 120 * dt
 
     def draw(self, canvas: pygame.Surface, camera: Camera) -> None:
         for stone in self.gravestones:
-            draw_gravestone(canvas, stone.style, camera.to_screen(stone.x, stone.y), stone.color)
+            if stone.drop >= GRAVESTONE_DROP:
+                continue  # still hidden behind the death puff
+            position = camera.to_screen(stone.x, stone.y - stone.drop)
+            draw_gravestone(canvas, stone.style, position, stone.color)
         for effect in self.timed:
             t = effect.life / effect.max_life
             sx, sy = camera.to_screen(effect.x, effect.y)
@@ -390,13 +459,31 @@ class Effects:
                 end = camera.to_screen(effect.x2, effect.y2)
                 color = (255, int(200 + 55 * t), 120)
                 pygame.draw.line(canvas, color, (sx, sy), end, max(1, int(3 * t)))
-            elif effect.kind == "sink":  # a drowning worm sinks and fades out
-                sink = pygame.Surface((24, 30), pygame.SRCALPHA)
-                alpha = int(200 * t)
-                for i, (ox, oy, r) in enumerate(((12, 22, 4), (12, 16, 5), (12, 9, 6))):
-                    wobble = math.sin(effect.life * 8 + i) * 2
-                    pygame.draw.circle(sink, (255, 168, 176, alpha), (ox + wobble, oy), r)
-                canvas.blit(sink, (sx - 12, sy - 15 + int((1 - t) * 40)))
+            elif effect.kind == "sink":  # a drowning worm struggles, sinks and fades out
+                sink = pygame.Surface((28, 34), pygame.SRCALPHA)
+                alpha = int(220 * t)
+                struggle = t * t  # thrashes at first, then gives up
+                bob = math.sin(effect.life * 11) * 3 * struggle
+                for i, (ox, oy, r) in enumerate(((14, 25, 4), (14, 19, 5), (14, 12, 6))):
+                    wobble = math.sin(effect.life * (8 + 10 * struggle) + i * 1.3) * (
+                        2 + 3 * struggle
+                    )
+                    pygame.draw.circle(sink, (255, 168, 176, alpha), (ox + wobble, oy + bob), r)
+                head = (
+                    14 + math.sin(effect.life * (8 + 10 * struggle) + 2.6) * (2 + 3 * struggle),
+                    12 + bob,
+                )
+                for dx in (-2, 2):  # wide, frightened eyes
+                    pygame.draw.circle(sink, (255, 255, 255, alpha), (head[0] + dx, head[1] - 2), 2)
+                    pygame.draw.circle(sink, (20, 20, 24, alpha), (head[0] + dx, head[1] - 2), 1)
+                canvas.blit(sink, (sx - 14, sy - 17 + int((1 - t) * 40)))
+            elif effect.kind == "puff":  # expanding smoke ring where a worm died
+                radius = int(effect.radius * (1.6 - 0.6 * t))
+                ring = pygame.Surface((radius * 2 + 4, radius * 2 + 4), pygame.SRCALPHA)
+                pygame.draw.circle(
+                    ring, (235, 235, 235, int(200 * t)), (radius + 2, radius + 2), radius, 3
+                )
+                canvas.blit(ring, (sx - radius - 2, sy - radius - 2))
             elif effect.kind == "number":
                 label = fonts.outlined(f"-{effect.value}", 24, COLOR_TEXT)
                 canvas.blit(label, label.get_rect(center=(sx, sy)))
@@ -405,4 +492,7 @@ class Effects:
                 canvas.blit(label, label.get_rect(center=(sx, sy)))
         for p in self.particles:
             sx, sy = camera.to_screen(p.x, p.y)
-            pygame.draw.circle(canvas, p.color, (sx, sy), max(1, int(p.size)))
+            if p.ring:
+                pygame.draw.circle(canvas, p.color, (sx, sy), max(2, int(p.size)), 1)
+            else:
+                pygame.draw.circle(canvas, p.color, (sx, sy), max(1, int(p.size)))

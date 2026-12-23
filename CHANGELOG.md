@@ -2,7 +2,8 @@
 
 ## SemVer v2.2.0
 
-- 2026-12-22 (6a84f57): chore(release): v2.2.0
+- 2026-12-23 (f2681d1): feat(effects): Ertrinken mit Blasen, Rauchwolke und fallender Grabstein, Staubwolken
+- 2026-12-22 (cec0dcb): chore(release): v2.2.0
 
 ## SemVer v2.1.0
 
